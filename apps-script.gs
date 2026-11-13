@@ -6,6 +6,8 @@
    Version: New version — that KEEPS the existing /exec URL. A brand-new deployment would
    mint a different URL than the one pasted into the phone.
 
+   v4: timed holds — a "Seconds" column at the END of the Workouts tab (existing tabs keep their columns;
+   the header is added in place), and the Id column is found by its header text.
    v3: dedup by entry id. Both the phone ("End Day") and Claude (server-side export) can
    push the same rows — whichever arrives second gets skipped, so a row can never appear
    twice no matter the ordering or how stale either side's bookkeeping is. The sheet itself
@@ -23,8 +25,8 @@ function doPost(e) {
   const workoutRows = data.workoutRows || data.rows || [];
   if (workoutRows.length) {
     const r = appendUnique(ss, "Workouts",
-      ["Date", "Day", "Exercise", "Weight (lb)", "Sets", "Reps", "Synced At", "Id"],
-      workoutRows, r => [r.date, r.day, r.exercise, r.weight, r.sets, r.reps, now, r.id || ""]);
+      ["Date", "Day", "Exercise", "Weight (lb)", "Sets", "Reps", "Synced At", "Id", "Seconds"],
+      workoutRows, r => [r.date, r.day, r.exercise, r.weight, r.sets, r.reps, now, r.id || "", r.sec == null ? "" : r.sec]);
     added += r.added; skipped += r.skipped;
   }
 
@@ -42,7 +44,7 @@ function doPost(e) {
 
 function appendUnique(ss, name, headers, rows, toRow) {
   const sheet = getOrCreateSheet(ss, name, headers);
-  const idCol = ensureIdColumn(sheet, headers);
+  const idCol = ensureHeaders(sheet, headers);
   const seen = new Set();
   const last = sheet.getLastRow();
   if (last > 1) {
@@ -61,12 +63,15 @@ function appendUnique(ss, name, headers, rows, toRow) {
   return { added: added, skipped: skipped };
 }
 
-function ensureIdColumn(sheet, headers) {
-  const idCol = headers.length; // Id is always the last header
-  const width = sheet.getLastColumn();
-  if (width < idCol || String(sheet.getRange(1, idCol).getValue()).trim() !== "Id") {
-    sheet.getRange(1, idCol).setValue("Id"); // pre-v3 tab: add the missing header cell
-  }
+/* Fills any blank header cell an older tab is missing (pre-v3 had no Id, pre-v4 no Seconds) and
+   returns the Id column, found by its header text. Columns are positional, so a header is only ever
+   added in its own position, never moved. */
+function ensureHeaders(sheet, headers) {
+  const width = Math.max(sheet.getLastColumn(), headers.length);
+  const row = sheet.getRange(1, 1, 1, width).getValues()[0].map(v => String(v).trim());
+  headers.forEach((h, i) => { if (!row[i]) { sheet.getRange(1, i + 1).setValue(h); row[i] = h; } });
+  const idCol = row.indexOf("Id") + 1;
+  if (!idCol) throw new Error(sheet.getName() + ": no Id header — dedup would be impossible");
   return idCol;
 }
 
