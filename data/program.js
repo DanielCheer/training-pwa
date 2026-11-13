@@ -130,6 +130,9 @@ const DAYS=[
 const asSession=(id,lbl,d,main)=>({id,lbl,focus:d.focus,time:"anytime",fin:d.fin,map:d.map,note:d.note,secs:{...d.secs,...(main?{main}:{})}});
 const dayOf=k=>DAYS.find(d=>d.k===k);
 const GYM_SESSIONS_LEGACY=[];
+/* The stored "No gym" pick: on a weekday that defaults to a session (`sess`), it records the skip. */
+const GYM_REST={id:"rest",lbl:"No gym",focus:"Rest — no gym today",time:"—",fin:"no finisher — rest day",map:[],
+ note:"Marked as a skipped session.",secs:{warm:[],power:[],main:[],core:[],prep:[],str:[]}};
 const GYM_SESSIONS=[
  asSession("upA","Upper A",dayOf("mon"),MON_VARIANTS[0]),
  asSession("lowA","Lower A",dayOf("tue")),

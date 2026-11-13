@@ -15,7 +15,7 @@ function localDayKey(){return fmtDayKey(new Date())}
    missing global at once, show the config banner, and stop the engine here. */
 const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','SEASON_STR','PHASES','PHW','TOTAL_WEEKS',
  'BUILD_PHASE','BUILD_START','HOLD_AT_PHASE','HOLD_END_WEEK','LD_BY_NAME','TARGETS','MON_VARIANTS','DAYS',
- 'BASE_EPOCHS','GYM_SESSIONS','GYM_SESSIONS_LEGACY','WEEK_OVERRIDES','DAY_TARGETS','TEE',
+ 'BASE_EPOCHS','GYM_SESSIONS','GYM_SESSIONS_LEGACY','GYM_REST','WEEK_OVERRIDES','DAY_TARGETS','TEE',
  'FOODS','STACK','APT'];
 (function contractGuard(){
  const missing=DATA_CONTRACT.filter(n=>{try{return (0,eval)('typeof '+n)==='undefined'}catch(e){return true}});
@@ -45,23 +45,23 @@ const WD_KEYS=["sun","mon","tue","wed","thu","fri","sat"];
 function wdKeyOf(dk){const p=String(dk||'').split('-');return WD_KEYS[new Date(+p[0],+p[1]-1,+p[2],12).getDay()]}
 function sessKey(dk){return 'dj-session-'+(dk||localDayKey())}
 function pickedSession(dk){try{return localStorage.getItem(sessKey(dk))}catch(e){return null}}
-/* Suggest the next session in the A→B→C rotation, derived from the most recent day he actually
-   picked one — so the default is always "the one you haven't done", with no manual bookkeeping. */
+/* A stored pick's session: a live one, the rest pick (GYM_REST), or a retired id (GYM_SESSIONS_LEGACY). */
+function sessionById(id){return id?(GYM_SESSIONS.find(x=>x.id===id)||(GYM_REST.id===id?GYM_REST:null)||GYM_SESSIONS_LEGACY.find(x=>x.id===id)||null):null}
+/* What a date actually resolved to: its pick, else its weekday's default session (a base day can name
+   one with `sess`). null on a day with neither. */
+function effectiveSession(dk){const D=dayObj(wdKeyOf(dk),dk);return D._sess||D.sess||null}
+/* Suggest the session after the last one trained (a pick or a weekday default, skipping a rest pick),
+   looking back no further than the first epoch with a picker — so the suggestion is always "the one
+   you haven't done", with no manual bookkeeping. A session whose `avoid` lists today's weekday is never
+   suggested; the picker itself stays fully manual. */
 function nextSession(){
- let latest=null,lid=null;
- try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
-  if(!k||k.indexOf('dj-session-')!==0)continue;const d=k.slice(11);
-  if(d<localDayKey()&&(!latest||d>latest)){latest=d;lid=localStorage.getItem(k)}}}catch(e){}
- const i=GYM_SESSIONS.findIndex(s=>s.id===lid);
- let nid=GYM_SESSIONS[i<0?0:(i+1)%GYM_SESSIONS.length].id;
- // fbLegs is never SUGGESTED for a Saturday (Sunday's the game — see GYM_SESSIONS comment).
- // The picker stays fully manual, this only steers the default.
- if(nid==='fbLegs'&&wdKeyOf(localDayKey())==='sat'){
-  const li=GYM_SESSIONS.findIndex(s=>s.id==='fbLegs');
-  nid=GYM_SESSIONS[(li+1)%GYM_SESSIONS.length].id;
- }
- return nid;
-}
+ const today=localDayKey(),wd=wdKeyOf(today),ep=BASE_EPOCHS.find(e=>e.sessionPicker),floor=ep&&ep.from?ep.from:fmtDayKey(START);
+ const p=today.split('-'),d=new Date(+p[0],+p[1]-1,+p[2],12);let lid=null;
+ for(;;){d.setDate(d.getDate()-1);const dk=fmtDayKey(d);if(dk<floor)break;
+  const s=effectiveSession(dk);if(s&&s!==GYM_REST.id){lid=s;break}}
+ const n=GYM_SESSIONS.length,i=GYM_SESSIONS.findIndex(s=>s.id===lid);
+ for(let step=1;step<=n;step++){const s=GYM_SESSIONS[(i+step)%n];if(!(s.avoid||[]).includes(wd))return s.id}
+ return null}
 function setGymSession(id){
  try{if(id)lsSet(sessKey(),id);else localStorage.removeItem(sessKey())}catch(e){}
  const S=dayObj(day).secs;
@@ -87,7 +87,7 @@ function dayObj(k,dk){dk=dk||localDayKey();
  /* v114: a gym session PICKED for this date wins over the weekday base (and over a dated override —
     a manual pick is the most specific statement of what he actually trained). Applies only to the
     weekday that date really falls on, so browsing other day tabs still shows their own content. */
- const sid=pickedSession(dk),S=sid&&(GYM_SESSIONS.find(x=>x.id===sid)||GYM_SESSIONS_LEGACY.find(x=>x.id===sid));
+ const S=sessionById(pickedSession(dk));
  if(S&&wdKeyOf(dk)===k)out={...out,...S,k,l:base.l,secs:{...out.secs,...S.secs},_sess:S.id};
  return out}
 
@@ -105,7 +105,19 @@ function dayObj(k,dk){dk=dk||localDayKey();
  (BASE_EPOCHS||[]).forEach((ep,i)=>{
   if(i&&(!dRx.test(ep.from||'')||ep.from<=BASE_EPOCHS[i-1].from))cfgFail('BASE_EPOCHS['+i+'].from "'+ep.from+'" must be YYYY-MM-DD and after the previous epoch.');
   if(!Array.isArray(ep.days)||!Array.isArray(ep.why))cfgFail('BASE_EPOCHS['+i+'] needs days[] and why[].');
-  (ep.days||[]).forEach(d=>Object.entries(d.secs).forEach(([sname,l])=>chk(l,(i?'v'+(i+1)+' ':'')+d.k+'/'+sname)))});
+  (ep.days||[]).forEach(d=>Object.entries(d.secs).forEach(([sname,l])=>chk(l,(i?'v'+(i+1)+' ':'')+d.k+'/'+sname)));
+  // a weekday that names a default session must BE that session: same secs object, a live id, a picker to change it
+  (ep.days||[]).forEach(d=>{if(d.sess==null)return;const S=GYM_SESSIONS.find(s=>s.id===d.sess),where='BASE_EPOCHS['+i+'] '+d.k;
+   if(!S){cfgFail(where+'.sess "'+d.sess+'" is not a live GYM_SESSIONS id.');return}
+   if(d.secs!==S.secs)cfgFail(where+' must share session "'+S.id+'"\'s secs by reference, or the day and its chip drift apart.');
+   if((S.avoid||[]).includes(d.k))cfgFail(where+' defaults to "'+S.id+'", whose avoid list excludes '+d.k+'.');
+   if(!ep.sessionPicker)cfgFail(where+' names a default session but the epoch has no sessionPicker to change it.')})});
+ // session ids are what a stored pick resolves by — one meaning each, forever
+ const seen={};[...GYM_SESSIONS,GYM_REST,...GYM_SESSIONS_LEGACY].forEach(s=>{
+  if(seen[s.id])cfgFail('Gym session id "'+s.id+'" is declared twice — a stored pick would resolve ambiguously.');seen[s.id]=1;
+  (s.avoid||[]).forEach(w=>{if(!WD_KEYS.includes(w))cfgFail('Gym session "'+s.id+'" avoid: "'+w+'" is not a weekday key ('+WD_KEYS.join('/')+').')})});
+ if(!GYM_REST.lbl)cfgFail('GYM_REST needs a lbl — it labels the "No gym" chip.');
+ SECTIONS.filter(s=>!s.special).forEach(s=>{if(!Array.isArray((GYM_REST.secs||{})[s.k]))cfgFail('GYM_REST.secs.'+s.k+' must be an array (empty) — a rest pick blanks every section.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
  // every TARGETS key must resolve a load type, or fmtTarget can't derive its unit (rename footgun)
  Object.keys(TARGETS).forEach(n=>{if(!ldOf(n))cfgFail('TARGETS "'+n+'" has no load type in LD_BY_NAME — target unit can\'t be derived (renamed?).');});
@@ -199,13 +211,15 @@ function renderDay(){
  $("mmap").innerHTML=bodySVG(0,D.map)+bodySVG(1,D.map);
  const tt=$("sessRow");
  /* v114: on TODAY's tab, in an epoch with sessionPicker, this row is the gym-session picker — tap
-    whichever session you're doing, on whatever day you're in the gym. The un-picked default
-    highlights nextSession() so the rotation self-advances. Hidden everywhere else. */
+    whichever session you're doing, on whatever day you're in the gym. A weekday that names a default
+    session (`sess`) lights it; on a day without one, the un-picked state marks nextSession() so the
+    rotation self-advances. GYM_REST's chip on a default day STORES the skip (history shows it); on a
+    day without a default it just clears the pick. Hidden everywhere else. */
  if(day===wdKeyOf(localDayKey())&&epochFor().sessionPicker){
-  const cur=pickedSession(),sug=nextSession();
+  const eff=pickedSession()||D.sess||null,sug=eff?null:nextSession();
   tt.style.display="flex";
-  tt.innerHTML=GYM_SESSIONS.map(s=>`<button class="${cur===s.id?'on':''}" onclick="setGymSession('${s.id}')">${s.lbl}${!cur&&s.id===sug?' ·next':''}</button>`).join('')
-   +`<button class="${cur?'':'on'}" onclick="setGymSession('')">No gym</button>`;
+  tt.innerHTML=GYM_SESSIONS.map(s=>`<button class="${eff===s.id?'on':''}" onclick="setGymSession('${s.id}')">${s.lbl}${s.id===sug?' ·next':''}</button>`).join('')
+   +`<button class="${!eff||eff===GYM_REST.id?'on':''}" onclick="setGymSession('${D.sess?GYM_REST.id:''}')">${GYM_REST.lbl}</button>`;
  }
  else tt.style.display="none";
  const S=D.secs;
