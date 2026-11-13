@@ -73,7 +73,9 @@ Nothing about the schedule is stored per day. `dayObj(weekday, date)` computes i
    over the base (`{...base, ...override, secs: {...base.secs, ...override.secs}}`). Blocks expire on their
    own and are never deleted.
 4. **Picked session.** In an epoch with a session picker, a gym session picked for that date
-   (`dj-session-<date>`) wins over both, because it records what was actually trained.
+   (`dj-session-<date>`) wins over both, because it records what was actually trained. A base day can
+   name a default session (`sess`, sharing that session's `secs` by reference); its chip is lit with no
+   tap, and the `GYM_REST` pick records a skipped day.
 
 Logged sets and notes are keyed by `day + section + index` (`dj-exlog-wedmain0`) plus a date, so
 `exNameFromExlogKey(slot, date)` resolves any historical note back to an exercise name through the same

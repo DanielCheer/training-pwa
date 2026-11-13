@@ -81,8 +81,9 @@ demo works offline.
 | `TARGETS` | `{exerciseName: {t0, inc?, hold?}}` | Build-phase 🎯 seeds; `hold` = never ramp (a string is the reason shown); every key needs a load type |
 | `MON_VARIANTS` | `[[exercise…], …]` | Monday's main block rotates weekly through these (`DAYS` Monday) |
 | `DAYS` | 7 day objects, keys `mon`…`sun` | the first base week |
-| `BASE_EPOCHS` | `[{from, days, why, sessionPicker?}]` | ascending; the first has `from:''`; history resolves through the epoch of its own date |
-| `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever |
+| `BASE_EPOCHS` | `[{from, days, why, sessionPicker?}]`; a day may carry `sess` (a default `GYM_SESSIONS` id) | ascending; the first has `from:''`; history resolves through the epoch of its own date |
+| `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, avoid?, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever; `avoid` lists weekday keys the session is never suggested for |
+| `GYM_REST` | `{id, lbl, focus, …, secs}` with every section empty | the stored "No gym" pick; on a weekday with a default session it records the skip |
 
 Day object: `{k, l, time, focus, map:[muscle keys], fin?, note, secs:{warm, power, main, core, prep?, str}}`.
 Every day needs `secs.power` (may be empty). Exercise: `{n, d?, v?, rx:[1 or PHASES.length entries],

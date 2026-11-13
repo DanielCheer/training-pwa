@@ -172,8 +172,6 @@ I didn't type.
 - The PC side assumes Windows for process flags and scheduling (Task Scheduler, a Startup launcher).
 - The meal-count call may read any file the user can; restricting it to the photo folder would close the
   residual prompt-injection path described in the threat model.
-- `nextSession()` still carries one hardcoded scheduling rule from the original owner's week; it belongs in
-  the session data.
 - The program model is a fixed-length block of phases; an open-ended goal is handled by holding a phase,
   not by a real long-term progression model.
 
