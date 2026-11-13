@@ -2,6 +2,13 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v127
+App:
+- Each day tab shows the program for the date it stands for: the Friday tab on a Thursday shows Friday's session, and the Home week cards match.
+- Sets log only on today's tab; another day's tab says to log on today's tab (the session chips cover training another day's session today).
+- Timed holds: exercises with a timed load type (`hold`, `dbhold`) log seconds per set. The target says "beat N s" and never "+weight", and the time shows in set lists, history and the CSV (new Seconds column).
+- apps-script.gs v4 adds a Seconds column at the end of the Workouts tab.
+
 ## v126
 App:
 - A weekday can default to a gym session: its chip is lit with no tap, and "No gym" on that day stores the skip so history shows it.
