@@ -43,6 +43,14 @@ function baseDaysFor(dk){return epochFor(dk).days}
 
 const WD_KEYS=["sun","mon","tue","wed","thu","fri","sat"];
 function wdKeyOf(dk){const p=String(dk||'').split('-');return WD_KEYS[new Date(+p[0],+p[1]-1,+p[2],12).getDay()]}
+/* The real date of weekday k in the DAYS week (it starts at DAYS[0].k) that contains refDk (default
+   today). The day tabs ARE that week, so a tab other than today's resolves epochs, overrides and picks
+   on the date it stands for — Friday's tab on a Thursday shows Friday's program, not Thursday's era. */
+function tabDate(k,refDk){refDk=refDk||localDayKey();
+ const i=WD_KEYS.indexOf(k),w0=WD_KEYS.indexOf(DAYS[0].k);
+ if(i<0||w0<0){cfgFail('tabDate: "'+k+'" / DAYS[0].k "'+DAYS[0].k+'" is not a weekday key');return refDk}
+ const p=refDk.split('-'),d=new Date(+p[0],+p[1]-1,+p[2],12);
+ d.setDate(d.getDate()+((i-w0+7)%7)-((d.getDay()-w0+7)%7));return fmtDayKey(d)}
 function sessKey(dk){return 'dj-session-'+(dk||localDayKey())}
 function pickedSession(dk){try{return localStorage.getItem(sessKey(dk))}catch(e){return null}}
 /* A stored pick's session: a live one, the rest pick (GYM_REST), or a retired id (GYM_SESSIONS_LEGACY). */
@@ -79,7 +87,7 @@ function progWeekOf(dk){const p=String(dk||localDayKey()).split('-');
    READ time for the date asked about: resolveWeek() used to write today's variant into DAYS, so
    every past Monday read back as this week's variant. Later epochs' Mondays don't rotate. */
 function monVariantDay(base,dk){return {...base,secs:{...base.secs,main:MON_VARIANTS[progWeekOf(dk)%MON_VARIANTS.length]}}}
-function dayObj(k,dk){dk=dk||localDayKey();
+function dayObj(k,dk){dk=dk||tabDate(k);
  const days=baseDaysFor(dk);let base=days.find(d=>d.k==k);
  if(k==='mon'&&days===DAYS&&MON_VARIANTS.length)base=monVariantDay(base,dk);
  const o=activeOverride(dk),ov=o&&o.days[k];
@@ -101,6 +109,7 @@ function dayObj(k,dk){dk=dk||localDayKey();
  if(PHW.length!==PHASES.length)cfgFail('PHW has '+PHW.length+' entries but PHASES has '+PHASES.length+' — every phase needs a week count.');
  const chk=(list,where)=>(list||[]).forEach(e=>{if(e&&Array.isArray(e.rx)&&e.rx.length!==1&&e.rx.length!==PHASES.length)cfgFail('"'+e.n+'" ('+where+'): '+e.rx.length+' rx entries — needs 1 or '+PHASES.length+'.')});
  const dRx=/^\d{4}-\d{2}-\d{2}$/;
+ if(DAYS.length!==7||new Set(DAYS.map(d=>d.k)).size!==7||DAYS.some(d=>!WD_KEYS.includes(d.k)))cfgFail('DAYS must list the 7 weekday keys once each — tabDate() derives the week from DAYS[0].k.');
  if(!Array.isArray(BASE_EPOCHS)||!BASE_EPOCHS.length||BASE_EPOCHS[0].from!=='')cfgFail('BASE_EPOCHS must be a non-empty list whose first epoch has from:"".');
  (BASE_EPOCHS||[]).forEach((ep,i)=>{
   if(i&&(!dRx.test(ep.from||'')||ep.from<=BASE_EPOCHS[i-1].from))cfgFail('BASE_EPOCHS['+i+'].from "'+ep.from+'" must be YYYY-MM-DD and after the previous epoch.');

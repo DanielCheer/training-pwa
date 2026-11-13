@@ -336,8 +336,8 @@ function plateSub(e){if(!e.plates)return "";return `<div style="font-size:10px;c
 function exNameFromExlogKey(slot,date){
  const m=slot.match(EXLOG_SLOT_RX);
  if(!m)return null;
- const D=dayObj(m[1],date);if(!D)return null;
- const list=D.secs[m[2]]; // dayObj resolves the Monday rotation for the NOTE's date
+ const D=dayObj(m[1],date?tabDate(m[1],date):undefined);if(!D)return null; // the slot's tab in the note's week — what the tab showed when it was written
+ const list=D.secs[m[2]]; // dayObj resolves the Monday rotation for that date
  const idx=+m[3];return list&&list[idx]?list[idx].n:null;
 }
 function correctionNotes(){

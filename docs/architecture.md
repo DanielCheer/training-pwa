@@ -62,7 +62,9 @@ at startup (`DATA_CONTRACT`) and stops with a banner naming any that are missing
 
 ### What a day shows: read-time resolution
 
-Nothing about the schedule is stored per day. `dayObj(weekday, date)` computes it every time it is asked:
+Nothing about the schedule is stored per day. `dayObj(weekday, date)` computes it every time it is asked.
+With no date, a weekday resolves on its own date in the current tab week (`tabDate`: the `DAYS` week that
+contains today), so the Friday tab on a Thursday shows Friday's program, not Thursday's:
 
 1. **Base epoch.** `BASE_EPOCHS` is an ascending list of `{from, days, why}`. The epoch whose `from` is the
    latest one on or before the date supplies the base week. A program change adds an epoch instead of

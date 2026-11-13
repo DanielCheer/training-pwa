@@ -149,11 +149,12 @@ renderPhaseRow();renderDayRow();renderDay();
    rotation if the local date changed while the app stayed open; (b) a week-override window that
    started/ended. Re-render only when something actually changed, so a normal foreground can't
    wipe unsaved note-textarea text mid-session. */
-let ovSig=(activeOverride()||{}).from||'';
+const weekSig=()=>DAYS.map(d=>{const dk=tabDate(d.k);return ((activeOverride(dk)||{}).from||'')+'/'+epochFor(dk).from}).join(); // every tab resolves on its own date
+let ovSig=weekSig();
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState!=='visible')return;
  const rolled=dayRoll();
- const s=(activeOverride()||{}).from||'';
+ const s=weekSig();
  if(rolled||s!==ovSig){ovSig=s;renderPhaseRow();renderWk();renderDayRow();renderDay();
   renderFoodLog();renderMealHistory();renderDayReview();renderCardio()}
  const fd=todayKey(); // v116: the food day rolls at FOOD_DAY_ROLL_HOUR, not midnight — re-render the food cards on THAT boundary too

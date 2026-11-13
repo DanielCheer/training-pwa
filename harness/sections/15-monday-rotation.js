@@ -14,8 +14,10 @@ const probe=`(function(){var R={};
   if(baseDaysFor(dk)!==DAYS||activeOverride(dk)&&activeOverride(dk).days.mon||pickedSession(dk))continue;
   var want=MON_VARIANTS[progWeekOf(dk)%L],got=dayObj('mon',dk).secs.main;R.checked++;R.weeksSeen[progWeekOf(dk)%L]=1;
   if(got!==want)R.bad.push(dk+' main');
-  if(want[0]&&exNameFromExlogKey('monmain0',dk)!==want[0].n)R.bad.push(dk+' exName');}
- R.today=(baseDaysFor()!==DAYS||activeOverride()&&activeOverride().days.mon)?'n/a':(dayObj('mon').secs.main===MON_VARIANTS[wkNow%L]);
+  // a note dated dk on the Mon tab resolves through that week's Monday (the tab it was written on)
+  var md=tabDate('mon',dk),wantN=MON_VARIANTS[progWeekOf(md)%L];
+  if(baseDaysFor(md)===DAYS&&!(activeOverride(md)&&activeOverride(md).days.mon)&&!pickedSession(md)&&wantN[0]&&exNameFromExlogKey('monmain0',dk)!==wantN[0].n)R.bad.push(dk+' exName');}
+ var tm=tabDate('mon');R.today=(baseDaysFor(tm)!==DAYS||activeOverride(tm)&&activeOverride(tm).days.mon)?'n/a':(dayObj('mon').secs.main===MON_VARIANTS[progWeekOf(tm)%L]); // the Mon tab = this week's Monday
  R.stillUntouched=JSON.stringify(DAYS)===__DAYS0;
  return R})()`;
 const patch=s=>s.replace('const BASE_EPOCHS=','globalThis.__DAYS0=JSON.stringify(DAYS);const BASE_EPOCHS=');

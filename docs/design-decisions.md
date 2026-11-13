@@ -83,6 +83,10 @@ every logged note from before the change.
 **Why.** History stays correct by construction: a past date always resolves through the week that was live
 then, with no migration and no rewrite of logged data.
 
+**Tabs are dated.** Each day tab stands for a real date: the `DAYS` week (starting at `DAYS[0].k`) that
+contains today. Until v127 every tab resolved on today's date, so the day before a new epoch began, its
+first day's tab still showed the old week.
+
 ## No framework, no bundler, no dependencies
 
 **Decision.** Plain HTML, CSS and JavaScript as classic scripts; Python standard library on the server.
