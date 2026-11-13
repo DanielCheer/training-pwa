@@ -2,6 +2,12 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v126
+App:
+- A weekday can default to a gym session: its chip is lit with no tap, and "No gym" on that day stores the skip so history shows it.
+- The never-on-Saturday suggestion rule lives in session data (`avoid`) instead of the engine, and the rotation follows the last session actually trained.
+- The owner's program moves to full body only from Fri 2026-11-13: Thu legs lead, Fri push lead, Sat upper + arms with no leg work, Sunday game day.
+
 ## v125
 App:
 - Text boxes are 16px, so tapping one on iPhone no longer zooms the page in and leaves it scrolling sideways.
