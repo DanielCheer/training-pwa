@@ -77,7 +77,7 @@ demo works offline.
 | `PHASES` | `[{n, d, c, bg, bd, t, heavy?}]` | `d` is filled by the date generator (keep it) |
 | `PHW` | `[weeks per phase]` | same length as `PHASES` (cfgFail otherwise) |
 | `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE`, `HOLD_END_WEEK` | derived | keep the derivation lines as in the demo; `HOLD_AT_PHASE` = a phase index to hold at, or `null` |
-| `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js` |
+| `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js`; a type with `effort:'sec'` (`hold`, `dbhold`) makes the exercise a timed hold: its sets log seconds |
 | `TARGETS` | `{exerciseName: {t0, inc?, hold?}}` | Build-phase 🎯 seeds; `hold` = never ramp (a string is the reason shown); every key needs a load type |
 | `MON_VARIANTS` | `[[exercise…], …]` | Monday's main block rotates weekly through these (`DAYS` Monday) |
 | `DAYS` | 7 day objects, keys `mon`…`sun` | the first base week |

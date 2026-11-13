@@ -23,6 +23,8 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','
   throw new Error('data contract: missing '+missing.join(', '))}})();
 
 function ldOf(name){return LD_BY_NAME[name]}
+function ldCfg(name){const t=ldOf(name);return t?LOAD_TYPES[t]:null}
+function isTimed(name){const c=ldCfg(name);return !!(c&&c.effort==='sec')} // a timed hold: sets log seconds
 function loadBaseOverrides(){try{return JSON.parse(localStorage.getItem('dj-plate-base')||'{}')}catch(e){return{}}}
 function saveBaseOverride(name,lb){const m=loadBaseOverrides();if(lb==null||isNaN(lb))delete m[name];else m[name]=lb;lsSet('dj-plate-base',JSON.stringify(m));schedulePush()}
 function baseFor(name){const o=loadBaseOverrides();if(name in o)return o[name];const t=ldOf(name),c=t?LOAD_TYPES[t]:null;return c&&typeof c.base=='number'?c.base:0}
@@ -127,6 +129,8 @@ function dayObj(k,dk){dk=dk||tabDate(k);
   (s.avoid||[]).forEach(w=>{if(!WD_KEYS.includes(w))cfgFail('Gym session "'+s.id+'" avoid: "'+w+'" is not a weekday key ('+WD_KEYS.join('/')+').')})});
  if(!GYM_REST.lbl)cfgFail('GYM_REST needs a lbl — it labels the "No gym" chip.');
  SECTIONS.filter(s=>!s.special).forEach(s=>{if(!Array.isArray((GYM_REST.secs||{})[s.k]))cfgFail('GYM_REST.secs.'+s.k+' must be an array (empty) — a rest pick blanks every section.')});
+ Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.effort!=null&&c.effort!=='sec')cfgFail('LOAD_TYPES.'+k+'.effort must be "sec" or absent.')});
+ Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
  // every TARGETS key must resolve a load type, or fmtTarget can't derive its unit (rename footgun)
  Object.keys(TARGETS).forEach(n=>{if(!ldOf(n))cfgFail('TARGETS "'+n+'" has no load type in LD_BY_NAME — target unit can\'t be derived (renamed?).');});

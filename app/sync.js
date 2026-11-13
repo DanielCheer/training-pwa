@@ -43,6 +43,7 @@ function applySharedEntries(entries){
      weight:typeof e.weight=='number'?e.weight:null,
      sets:typeof e.sets=='number'?e.sets:1,
      reps:typeof e.reps=='number'?e.reps:null,
+     ...(typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0?{sec:e.sec}:{}), // a timed hold (v127)
      ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...extra,src:'c'});
     lsSet('dj-workout-log',JSON.stringify(wlog));
     touchedWorkout=true;continue}
@@ -55,7 +56,8 @@ function applySharedEntries(entries){
     const tgt=wlog[idx];
     if(typeof e.exercise=='string')tgt.exercise=e.exercise;
     if(typeof e.weight=='number'&&isFinite(e.weight))tgt.weight=e.weight; else if(e.weight===null)tgt.weight=null;
-    if(typeof e.reps=='number'&&isFinite(e.reps))tgt.reps=e.reps;
+    if(typeof e.reps=='number'&&isFinite(e.reps))tgt.reps=e.reps; else if(e.reps===null)tgt.reps=null;
+    if(typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0)tgt.sec=e.sec; else if(e.sec===null)delete tgt.sec;
     if(typeof e.unit=='string')tgt.unit=e.unit;
     if(typeof e.ld=='string')tgt.ld=e.ld;
     if(typeof e.note=='string')tgt.note=e.note;

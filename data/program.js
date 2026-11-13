@@ -41,7 +41,7 @@ const LD_BY_NAME={
  "Cable Pushdown":"stack","Leg Extension":"stack","Lying Hamstring Curl":"stack","Cable Crunch":"stack",
  "Medicine Ball Chest Pass":"held","Overhead Med Ball Throw":"held",
  "Box Jump":"box",
- "Pull-up":"bw","Ab Wheel Rollout":"bw","Hollow Hold":"bw","Bird Dog":"bw","Stir the Pot":"bw","Plyo Push-up":"bw","Standing Hip Flexor March":"bw"
+ "Pull-up":"bw","Ab Wheel Rollout":"bw","Hollow Hold":"hold","Bird Dog":"bw","Stir the Pot":"bw","Plyo Push-up":"bw","Standing Hip Flexor March":"bw"
 };
 
 /* Build-phase 🎯 seeds — t0 = week-1 load in the exercise's own log unit, inc = per-week bump,

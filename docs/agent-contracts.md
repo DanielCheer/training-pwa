@@ -58,8 +58,8 @@ Entry types:
 | `type` | Shape | Effect |
 |---|---|---|
 | *(none)* | `{id, date, n, kcal, p, c, f, sugar?, fiber?, satf?, photo?}` | a new counted meal on that food day |
-| `workout` | `{id, date, day, exercise, weight, sets, reps, note?, unit?, ld?, plates?}` | a logged set (one entry per set); `unit`, `ld` and `plates` are type-checked before they are kept |
-| `workout-update` | `{id, date, target, weight?, reps?, unit?, ld?, note?, plates?, exercise?}` | patches the set whose `id === target` |
+| `workout` | `{id, date, day, exercise, weight, sets, reps, sec?, note?, unit?, ld?, plates?}` | a logged set (one entry per set); a timed hold sends `sec` (seconds) with `reps: null`; `unit`, `ld` and `plates` are type-checked before they are kept |
+| `workout-update` | `{id, date, target, weight?, reps?, sec?, unit?, ld?, note?, plates?, exercise?}` | patches the set whose `id === target`; `reps: null` / `sec: null` clear the field |
 | `cardio` | `{id, date, activity, min}` | a cardio entry |
 | `weigh` | `{id, date, w}` | a weigh-in (one per day; an existing one wins) |
 | `food-update` | `{id, date, target, kcal?, p?, c?, f?, n?, photo?, sugar?, fiber?, satf?}` | patches a meal in place; carrying **all four** of kcal/p/c/f also clears `pending` |

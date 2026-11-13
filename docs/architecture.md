@@ -89,7 +89,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 
 | Key | Holds |
 |---|---|
-| `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, unit?, ld?, plates?, note?}` |
+| `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?}`; a timed hold has `sec` (seconds) and `reps: null` |
 | `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
 | `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive End Workout moves them into |

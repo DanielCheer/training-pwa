@@ -14,11 +14,15 @@ const LOAD_TYPES={
  ez:   {lbl:"EZ bar",    base:25, dbl:true,  plates:true},
  sled: {lbl:"sled",      base:0,  dbl:true,  plates:true},   // plate machine, plates per side, base set per-machine
  belt: {lbl:"belt/lever",base:0,  dbl:true,  plates:true},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
- db:   {ph:"per hand (lb)",  unit:"lb"},
+ db:   {ph:"per hand (lb)",  unit:"lb", perHand:true},
  stack:{ph:"stack (lb)",     unit:"lb"},
  held: {ph:"implement (lb)", unit:"lb"},
  box:  {ph:"box height (in)",unit:"in"},
- bw:   {optionalLoad:true}   // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
+ bw:   {optionalLoad:true},  // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
+ /* Timed holds (v127): `effort:'sec'` logs each set as SECONDS (`sec`, reps null) and the target says
+    "beat N s" — a hold never earns the reps-based "+weight". Load axis = the base type's. */
+ hold:  {optionalLoad:true, effort:'sec'},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
+ dbhold:{ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec'} // loaded hold, weight per hand (KB split-squat iso)
 };
 const PLATE_SIZES=[45,25,10,5,2.5];
 

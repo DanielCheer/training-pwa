@@ -15,12 +15,13 @@
    assist), which is exactly the right direction. */
 function incFor(name){const t=TARGETS[name];return (t&&t.inc)||5}
 function lastTopSetByName(name){
- const today=localDayKey();
- const prior=loadWorkoutLog().filter(e=>e&&e.exercise===name&&e.date<today&&e.weight!=null);
+ const today=localDayKey(),timed=isTimed(name);
+ // a hold's history is its TIMED rows (old reps-logged holds stay history, not a target); a lift's is its weighted rows
+ const prior=loadWorkoutLog().filter(e=>e&&e.exercise===name&&e.date<today&&(timed?e.sec!=null:e.weight!=null));
  if(!prior.length)return null;
  const d=prior.reduce((m,e)=>e.date>m?e.date:m,prior[0].date); // latest prior session
  return prior.filter(e=>e.date===d)
-   .reduce((b,s)=>((s.weight>b.weight)||(s.weight===b.weight&&(s.reps||0)>(b.reps||0)))?s:b);
+   .reduce((b,s)=>(((s.weight||0)>(b.weight||0))||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b);
 }
 function targetLine(name){
  if(phase<BUILD_PHASE)return '';                // BEFORE Build (P1 Foundation) = pure feel-out week, no numbers yet
@@ -34,6 +35,8 @@ function targetLine(name){
     since what he actually lifted IS the current truth. Seeds/guardrails only apply with no history. */
  const hist=lastTopSetByName(name);
  if(hist){
+  if(c.effort==='sec')return wrap((hist.weight!=null?fmtTarget(name,hist.weight)+' · ':'')+'beat '+hist.sec+' s'
+    +` <span style="color:${MU};font-weight:600">· hold longer before adding load</span>`,'var(--gr)'); // a hold progresses in TIME, never by the reps rule
   const earned=(hist.reps||0)>=REP_CAP,val=hist.weight+(earned?incFor(name):0);
   return wrap(fmtTarget(name,val)+` <span style="color:${MU};font-weight:600">· ${earned?'you hit '+hist.reps+' last time — go up':'beat '+(hist.reps||'?')+' reps at this weight'}</span>`,'var(--gr)');
  }
@@ -43,11 +46,12 @@ function targetLine(name){
  if(tg&&tg.t0!=null){                           // seeded → current-week ramped number
   const val=tg.t0+(tg.inc||0)*w;
   // a NEGATIVE bw target is assistance (v106): progress is the assist shrinking, so say so instead of a week tag
-  if(val<0&&t=='bw')return wrap(fmtTarget(name,val)+` <span style="color:${MU};font-weight:600">· drop the assist over time, then add load</span>`,'var(--gr)');
+  if(val<0&&c.optionalLoad)return wrap(fmtTarget(name,val)+` <span style="color:${MU};font-weight:600">· drop the assist over time, then add load</span>`,'var(--gr)');
   return wrap('~'+fmtTarget(name,val)+wkTag,'var(--gr)');
  }
  if(sec=='power')return '';                     // power = intent/%-based (Speed Bench etc.); seeded power like Box Jump already returned above
- if(!(c.plates||t=='db'||t=='stack'))return ''; // held/box/bw with no seed: load is secondary, rx carries it
+ if(c.effort)return '';                        // a hold with no history or seed: the rx carries the time
+ if(!(c.plates||c.perHand||t=='stack'))return ''; // held/box/bw with no seed: load is secondary, rx carries it
  if(!inBuild)return '';                         // outside Build, an UNSEEDED loadable lift shows nothing — the "establish wk1" cue is Build-only (it's not week 1 in-season)
  // v108: no RPE anywhere DJ can see — his standard is every working set to FAILURE at 5–6 reps
  return wrap(`establish the weight <span style="color:${MU};font-weight:600">· to failure at 5–6 reps, +weight when you get 7</span>`,MU);
@@ -155,9 +159,9 @@ function addSet(id){
     under the wrong weekday. Training another day's session today is what the session chips are for. */
  const wd=wdKeyOf(localDayKey());
  if(day!==wd){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Log sets on today's tab (${(DAYS.find(d=>d.k===wd)||{}).l||wd}) — pick this session there if you're training it today.</div>`;return}
- const reps=parseInt(rEl.value);if(!reps){rEl.focus();return}
+ const n=parseInt(rEl.value);if(!n){rEl.focus();return} // reps, or seconds for a timed hold
  const name=exName(id);if(!name)return;
- const t=ldOf(name),c=t?LOAD_TYPES[t]:null;
+ const t=ldOf(name),c=t?LOAD_TYPES[t]:null,timed=!!(c&&c.effort==='sec');
  const wEl=$("setw-"+id);
  let weight=null,plates=null;
  if(!wEl&&c&&c.plates){ // plate picker is active (no typed input present)
@@ -166,13 +170,14 @@ function addSet(id){
  } else if(wEl){
   weight=wEl.value.trim()!==''?parseFloat(wEl.value):null;
  }
- const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps};
+ const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps:timed?null:n};
+ if(timed)entry.sec=n;
  if(t)entry.ld=t;
  if(weight!=null)entry.unit=(c&&c.unit)||'lb';
  if(plates)entry.plates=plates;
  const log=loadWorkoutLog();log.push(entry);
  lsSet('dj-workout-log',JSON.stringify(log));
- rEl.value=""; // reps clear; weight/plate stack stay — next set is usually the same or nearby
+ rEl.value=""; // reps/seconds clear; weight/plate stack stay — next set is usually the same or nearby
  renderSetList(id);schedulePush()}
 function todaySets(id){
  const name=exName(id);if(!name)return[];
@@ -192,12 +197,12 @@ function lastLine(id){
  const sets=lastSessionSets(id);if(!sets.length)return'';
  const withW=sets.filter(s=>s.weight!=null);
  // top working set: max weight, tie-break max reps; all-bodyweight → max reps
- const top=(withW.length?withW:sets).reduce((b,s)=>((s.weight||0)>(b.weight||0)||((s.weight||0)===(b.weight||0)&&(s.reps||0)>(b.reps||0)))?s:b);
+ const top=(withW.length?withW:sets).reduce((b,s)=>((s.weight||0)>(b.weight||0)||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b);
  return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort(top)}</div>`;
 }
 function setListHtml(id){
  return todaySets(id).map((x,n)=>
-  `<div class="logentry" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">Set ${n+1}:</b> ${fmtSetWeight(x.e)}${x.e.reps??"?"} reps${plateSub(x.e)}</div><button class="del" aria-label="Delete set" onclick="delSet('${id}','${x.e.id||''}')">×</button></div>`).join("")}
+  `<div class="logentry" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">Set ${n+1}:</b> ${fmtSetWeight(x.e)}${fmtEffort(x.e)}${plateSub(x.e)}</div><button class="del" aria-label="Delete set" onclick="delSet('${id}','${x.e.id||''}')">×</button></div>`).join("")}
 function renderSetList(id){const el=$("setlist-"+id);if(el)el.innerHTML=setListHtml(id)}
 function delSet(id,entryId){ // delete by entry id, not index — a stale index from another open card would splice the wrong set
  const log=loadWorkoutLog();const i=log.findIndex(e=>e&&e.id===entryId);
@@ -213,15 +218,19 @@ function renderWorkoutStats(){
  el.innerHTML=warn+`<span>${log.length?`${log.length} set${log.length==1?'':'s'} logged`:"No sets logged yet — open an exercise and log your sets."}</span>`;renderWorkoutHistory()}
 /* Workout history — every logged day, newest first, collapsible; sets grouped by exercise.
    Rendered from the same dj-workout-log the plan cards and CSV export read. */
+/* A set's effort: seconds for a timed hold (`sec`), reps otherwise. */
+function effVal(s){return s.sec!=null?s.sec:(s.reps||0)}
+function fmtEffort(s){return s.sec!=null?s.sec+' s':(s.reps??'?')+' reps'}
 function fmtSetShort(s){
- if(s.weight==null)return (s.reps??'?')+'r';
- const u=s.unit||'lb';
+ const eff=s.sec!=null?s.sec+'s':null;
+ if(s.weight==null)return eff||(s.reps??'?')+'r';
+ const u=s.unit||'lb',c=LOAD_TYPES[s.ld]||{};
  let w;
  if(u=='in')w=s.weight+'″';
- else if(s.ld=='db')w=s.weight+'/hand';
- else if(s.ld=='bw')w=s.weight<0?(-s.weight)+'lb asst':'+'+s.weight+'lb'; // negative = assistance
+ else if(c.perHand)w=s.weight+'/hand';
+ else if(c.optionalLoad)w=s.weight<0?(-s.weight)+'lb asst':'+'+s.weight+'lb'; // negative = assistance
  else w=s.weight+'lb';
- return w+'×'+(s.reps??'?');
+ return w+'×'+(eff||(s.reps??'?'));
 }
 function renderWorkoutHistory(){
  const el=$("workoutHistory");if(!el)return;
@@ -248,7 +257,7 @@ function renderWorkoutHistory(){
 const INP_STY='flex:1;min-width:0;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit';
 const BTN_STY='background:var(--gr);color:#00110F;font-weight:800;border-radius:8px;padding:9px 14px;font-size:13px;white-space:nowrap';
 function rnd1(n){return Math.round(n*10)/10}
-function repsAndSet(id){return `<label class="vh" for="setr-${id}">Reps</label><input id="setr-${id}" type="number" inputmode="numeric" placeholder="reps" style="${INP_STY}"><button onclick="addSet('${id}')" style="${BTN_STY}">+ Set</button>`}
+function repsAndSet(id){const ph=isTimed(exName(id)||'')?'seconds':'reps';return `<label class="vh" for="setr-${id}">${ph[0].toUpperCase()+ph.slice(1)}</label><input id="setr-${id}" type="number" inputmode="numeric" placeholder="${ph}" style="${INP_STY}"><button onclick="addSet('${id}')" style="${BTN_STY}">+ Set</button>`}
 function numRow(id,ph,step){return `<div style="display:flex;gap:6px;margin-bottom:7px"><label class="vh" for="setw-${id}">${ph}</label><input id="setw-${id}" type="number" inputmode="decimal" step="${step||'0.5'}" placeholder="${ph}" style="${INP_STY}">${repsAndSet(id)}</div>`}
 /* Bodyweight lifts carry ONE signed load axis: positive = weight added, NEGATIVE = machine/band
    ASSISTANCE. That keeps pull-up progression a single continuous number (−40 → −25 → 0 → +10)
@@ -320,8 +329,9 @@ function fmtSetWeight(e){
  if(e.weight==null)return "";
  const u=e.unit||'lb';
  if(u=='in')return e.weight+"″ × ";
- if(e.ld=='db')return e.weight+" lb/hand × ";
- if(e.ld=='bw')return e.weight<0?(-e.weight)+" lb assist × ":"+"+e.weight+" lb × "; // negative = assistance
+ const c=LOAD_TYPES[e.ld]||{};
+ if(c.perHand)return e.weight+" lb/hand × ";
+ if(c.optionalLoad)return e.weight<0?(-e.weight)+" lb assist × ":"+"+e.weight+" lb × "; // negative = assistance
  return e.weight+" lb × ";
 }
 /* Target load in the SAME unit the log stores for this exercise's load type — parallels
@@ -329,8 +339,8 @@ function fmtSetWeight(e){
 function fmtTarget(name,val){
  const t=ldOf(name),c=t?LOAD_TYPES[t]:null;
  if(c&&c.unit=='in')return val+'″';        // box   → inches
- if(t=='db')return val+' lb/hand';          // db    → per hand
- if(t=='bw')return val<0?(-val)+' lb assist':'+'+val+' lb'; // bw → signed: + added load, − assistance
+ if(c&&c.perHand)return val+' lb/hand';    // db/dbhold → per hand
+ if(c&&c.optionalLoad)return val<0?(-val)+' lb assist':'+'+val+' lb'; // bw → signed: + added load, − assistance
  return val+' lb';                          // bar/trap/ez/sled/belt/stack/held → total
 }
 function plateSub(e){if(!e.plates)return "";return `<div style="font-size:10px;color:var(--dim);margin-top:1px">${e.plates.base} + [${(e.plates.side||[]).join('·')||'0'}]/side</div>`}
@@ -395,17 +405,16 @@ function clearWorkoutNotes(days){ // called from endDay with the day tab(s) ACTU
  if(drop){console.warn('notes archive: dropped the '+drop+' oldest of '+(drop+NOTES_ARCHIVE_MAX));
   appBanner('notes-archive','Notes archive is full ('+NOTES_ARCHIVE_MAX+'): the '+drop+' oldest archived note'+(drop==1?' was':'s were')+' removed from this phone. Each one is in the workout CSV exported the day it was archived.','warn')}
 }
-function exportWorkoutCSV(){
- const log=loadWorkoutLog();
- if(!log.length){alert("Nothing to export yet.");return}
- const flags=correctionFlagSet();
- const rows=[["Date","Day","Exercise","Weight","Unit","Sets","Reps","Plates","Flag"]];
+/* The workout CSV's rows (sets, then the archived notes) — split from the download so it can be read. */
+function workoutCSVRows(){
+ const log=loadWorkoutLog(),flags=correctionFlagSet();
+ const rows=[["Date","Day","Exercise","Weight","Unit","Sets","Reps","Seconds","Plates","Flag"]];
  for(const r of log){
   const plates=r.plates?r.plates.base+"+"+(r.plates.side||[]).join("+"):"";
   const unit=r.unit||(r.weight!=null?"lb":"");
-  const unitOut=r.ld=="db"&&unit=="lb"?"lb/hand":unit;
+  const unitOut=(LOAD_TYPES[r.ld]||{}).perHand&&unit=="lb"?"lb/hand":unit;
   const flag=flags.has(r.date+"|"+r.exercise)?"CHECK UNITS":"";
-  rows.push([r.date,r.day,r.exercise,r.weight??"",unitOut,r.sets??"",r.reps??"",plates,flag]);
+  rows.push([r.date,r.day,r.exercise,r.weight??"",unitOut,r.sets??"",r.reps??"",r.sec??"",plates,flag]);
  }
  const notes=allWorkoutNotes(); // v87: archive the free-text notes into the CSV so they're never lost when they get cleared on End Workout
  if(notes.length){
@@ -414,6 +423,10 @@ function exportWorkoutCSV(){
   rows.push(["Date","Exercise","Note"]);
   for(const nt of notes)rows.push([nt.date,nt.exercise,nt.note]);
  }
+ return rows}
+function exportWorkoutCSV(){
+ if(!loadWorkoutLog().length){alert("Nothing to export yet.");return}
+ const rows=workoutCSVRows();
  const csv=rows.map(row=>row.map(v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(",")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
  const url=URL.createObjectURL(blob);
