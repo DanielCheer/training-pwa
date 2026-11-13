@@ -28,4 +28,9 @@ ok(R.round&&R.today,'tabDate() gives each weekday its date inside one DAYS week,
 const p=run(MOD,...PIN,{patch,probe:`(function(){if(!GYM_SESSIONS.length)return {na:1};var id=GYM_SESSIONS[0].id;localStorage.setItem('dj-session-${FRI}',id);return {got:dayObj('fri')._sess||null,want:id}})()`});
 if(p.fatal){ok(false,'pick run threw '+p.fatal.split('\n')[0]);return}
 ok(p.probe.na||p.probe.got===p.probe.want,'a session picked for Friday shows on the FRI tab from Thursday ('+(p.probe.got||p.probe.na&&'no sessions')+')');
+// a set is stamped with today's date, so logging one on another day's tab is refused, visibly
+const q=run(MOD,...PIN,{probe:`(function(){setDay('fri');var id='fri'+sec+'0';var r=document.getElementById('setr-'+id);r.value='8';
+ var before=JSON.stringify(loadWorkoutLog());addSet(id);return {same:JSON.stringify(loadWorkoutLog())===before,msg:document.getElementById('setlist-'+id).innerHTML}})()`});
+if(q.fatal){ok(false,'non-today log run threw '+q.fatal.split('\n')[0]);return}
+ok(q.probe.same&&/today's tab \(THU\)/.test(q.probe.msg),'logging a set on the FRI tab on a Thursday adds nothing and says to use today\'s tab');
 };

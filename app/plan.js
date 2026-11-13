@@ -151,6 +151,10 @@ function exName(id){
  return list&&list[idx]?list[idx].n:null}
 function addSet(id){
  const rEl=$("setr-"+id);if(!rEl)return;
+ /* A set is stamped with today's date, so it only belongs on today's tab: on another tab it would file
+    under the wrong weekday. Training another day's session today is what the session chips are for. */
+ const wd=wdKeyOf(localDayKey());
+ if(day!==wd){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Log sets on today's tab (${(DAYS.find(d=>d.k===wd)||{}).l||wd}) — pick this session there if you're training it today.</div>`;return}
  const reps=parseInt(rEl.value);if(!reps){rEl.focus();return}
  const name=exName(id);if(!name)return;
  const t=ldOf(name),c=t?LOAD_TYPES[t]:null;
