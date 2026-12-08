@@ -106,6 +106,7 @@ function sectionNotesHtml(dk,sk){const id=dk+sk,lbl=((SECTIONS.find(s=>s.k==sk)|
   <div id="exlog-list-${id}">${exLogListHtml(id)}</div>
  </div>`}
 function renderContent(){
+ rollNotes(); // v129: yesterday's notes go to the archive before any box renders
  const D=dayObj(day),S=D.secs;let h="";
  const sd=SECTIONS.find(x=>x.k==sec);
  if(sd&&sd.special=="cardio"){$("content").innerHTML=cardioSectionHtml();renderCardio();return} // its own tab, not a day exercise list
@@ -363,48 +364,63 @@ function correctionNotes(){
   if(!EXLOG_SLOT_RX.test(slot))continue; // only scan real exercise slots (day+sec+idx); skip section-notes keys like "sunstr"
   for(const en of arr)if(en&&typeof en.t=='string'&&CORRECTION_RX.test(en.t))out.push({date:en.d||'',exercise:exNameFromExlogKey(slot,en.d)||slot,note:en.t});
  }
+ for(const a of loadNotesArchive())if(EXLOG_SLOT_RX.test(a.slot||'')&&CORRECTION_RX.test(a.note))out.push({date:a.date,exercise:a.exercise,note:a.note}); // v129: archived notes keep their flag
  for(const e of loadWorkoutLog())if(e&&typeof e.note=='string'&&CORRECTION_RX.test(e.note))out.push({date:e.date,exercise:e.exercise,note:e.note});
  return out;
 }
 function correctionFlagSet(){const s=new Set();for(const n of correctionNotes())s.add(n.date+"|"+n.exercise);return s}
-/* v87: every exlog note (for the CSV archive) + a clear-after-archive routine. On End Workout the
-   notes get written into the downloaded CSV (the durable backup) and then the just-trained day's
-   note slots are wiped so the next session starts with clean boxes (DJ's request — notes were
-   accumulating forever). The CSV is the archive of record; the Sheet sync stays notes-free. */
+/* v87: every exlog note (for the CSV archive) + the archive routine. Notes live per SLOT
+   (dj-exlog-<day><sec><idx>), not per date, so a slot would keep showing an old note in every later
+   session. They move to dj-exlog-archive (synced to the PC) and the CSV NOTES block reads both, so
+   nothing is lost when a box empties. The CSV is the archive of record; the Sheet sync stays notes-free. */
+const NOTES_ARCHIVE_KEY='dj-exlog-archive';
+function loadNotesArchive(){try{const a=JSON.parse(localStorage.getItem(NOTES_ARCHIVE_KEY)||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.note=='string'):[]}catch(e){return[]}}
+function noteExercise(slot,date){return EXLOG_SLOT_RX.test(slot)?(exNameFromExlogKey(slot,date)||slot):slot} // section-note keys (e.g. sunstr) keep the slot label
 function allWorkoutNotes(){
- const out=[];
+ const out=loadNotesArchive().map(a=>({date:a.date||'',exercise:a.exercise,note:a.note})); // v129: archived first (older), then what's still live
  for(let i=0;i<localStorage.length;i++){
-  const k=localStorage.key(i);if(!k||!k.startsWith('dj-exlog-'))continue;
+  const k=localStorage.key(i);if(!k||!k.startsWith('dj-exlog-')||k===NOTES_ARCHIVE_KEY)continue;
   let arr;try{arr=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){continue}
   const slot=k.slice('dj-exlog-'.length);
-  for(const en of arr)if(en&&typeof en.t=='string'){
-   const name=EXLOG_SLOT_RX.test(slot)?(exNameFromExlogKey(slot,en.d)||slot):slot; // section-note keys (e.g. sunstr) keep the slot label
-   out.push({date:en.d||'',exercise:name,note:en.t});
-  }
+  for(const en of arr)if(en&&typeof en.t=='string')out.push({date:en.d||'',exercise:noteExercise(slot,en.d),note:en.t});
  }
  return out;
 }
-function clearWorkoutNotes(days){ // called from endDay with the day tab(s) ACTUALLY trained today (not the viewed tab).
- if(!Array.isArray(days)||!days.length)return;                                  // Archives every note to dj-exlog-archive FIRST (survives a silently-failed CSV download), then empties the slots → clean boxes next session, zero data loss.
- let archive;try{archive=JSON.parse(localStorage.getItem('dj-exlog-archive')||'[]')}catch(e){archive=[]}
- const slots=[];
- for(const dk of days){
-  const pre='dj-exlog-'+dk; // this day's slots (day+sec+idx) + its section-note keys (day+sec)
-  for(let i=localStorage.length-1;i>=0;i--){
-   const k=localStorage.key(i);if(!k||k.indexOf(pre)!==0)continue;
-   let arr;try{arr=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){arr=[]}
-   const slot=k.slice('dj-exlog-'.length);
-   for(const en of arr)if(en&&typeof en.t=='string')archive.push({slot,exercise:EXLOG_SLOT_RX.test(slot)?(exNameFromExlogKey(slot,en.d)||slot):slot,date:en.d||'',note:en.t});
-   slots.push(k);
-  }
+/* v129: move every live note that pred(slot, entry) picks into the archive. Archive FIRST: a live
+   note is removed only after the archive write succeeded (storage full → banner, nothing lost).
+   Bounded at NOTES_ARCHIVE_MAX, never silently. Returns how many notes moved (-1 = archive not saved). */
+function archiveNotes(pred){
+ let archive=loadNotesArchive();
+ const keep={},n0=archive.length;
+ for(let i=localStorage.length-1;i>=0;i--){
+  const k=localStorage.key(i);if(!k||!k.startsWith('dj-exlog-')||k===NOTES_ARCHIVE_KEY)continue;
+  let arr;try{arr=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){continue} // unreadable slot: left as it is, never destroyed
+  if(!Array.isArray(arr))continue;
+  const slot=k.slice('dj-exlog-'.length),stay=[];let moved=0;
+  for(const en of arr){if(en&&typeof en.t=='string'&&pred(slot,en)){archive.push({slot,exercise:noteExercise(slot,en.d),date:en.d||'',note:en.t});moved++}else stay.push(en)}
+  if(moved)keep[k]=stay;
  }
- const drop=Math.max(0,archive.length-NOTES_ARCHIVE_MAX); // bounded, but never silently (below)
+ const moved=archive.length-n0;if(!moved)return 0;
+ const drop=Math.max(0,archive.length-NOTES_ARCHIVE_MAX);
  if(drop)archive=archive.slice(-NOTES_ARCHIVE_MAX);
- if(!lsSet('dj-exlog-archive',JSON.stringify(archive)))return; // archive not saved (storage full, banner shown) → keep the live notes: nothing is lost
- slots.forEach(k=>localStorage.removeItem(k)); // only now empty the live slots
+ if(!lsSet(NOTES_ARCHIVE_KEY,JSON.stringify(archive)))return -1; // archive not saved (storage full, banner shown) → keep the live notes
+ for(const k in keep){if(keep[k].length)lsSet(k,JSON.stringify(keep[k]));else localStorage.removeItem(k)} // only now empty the live slots
  if(drop){console.warn('notes archive: dropped the '+drop+' oldest of '+(drop+NOTES_ARCHIVE_MAX));
   appBanner('notes-archive','Notes archive is full ('+NOTES_ARCHIVE_MAX+'): the '+drop+' oldest archived note'+(drop==1?' was':'s were')+' removed from this phone. Each one is in the workout CSV exported the day it was archived.','warn')}
+ return moved;
 }
+/* End Workout: archive the note slots of the day tab(s) ACTUALLY trained today (not the viewed tab),
+   straight away, so the next session starts with clean boxes. */
+function clearWorkoutNotes(days){
+ if(!Array.isArray(days)||!days.length)return;
+ archiveNotes(slot=>days.some(dk=>slot.startsWith(dk)));
+}
+/* v129: once per local day, every live note not written today goes to the archive. End Workout used
+   to be the only path, so a skipped tap, a tap after midnight or a note on a tab with no sets left
+   the note in its slot for every later session. Runs from renderContent(); today's notes stay. */
+let _notesRolledDay=null;
+function rollNotes(){const today=localDayKey();if(_notesRolledDay===today)return;_notesRolledDay=today;
+ if(archiveNotes((slot,en)=>en.d!==today)>0)schedulePush()}
 /* The workout CSV's rows (sets, then the archived notes) — split from the download so it can be read. */
 function workoutCSVRows(){
  const log=loadWorkoutLog(),flags=correctionFlagSet();
@@ -492,19 +508,27 @@ function renderFuelTargets(){
   `<div class="mini"><div class="l">4 meals/day</div><div class="v" style="font-size:14px">${split(4)}</div></div>`+
   `<div class="mini"><div class="l">5 meals/day</div><div class="v" style="font-size:14px">${split(5)}</div></div>`;
 }
+/* v132: a day's food in layers, with NO flat kcal/p/c/f, so every consumer names the one it means:
+   final = counted meals only — the record (Meal History, verdict + review, Review-meals, CSV, Sheet);
+   draft = pending meals whose local draft is countable (draftCountable, app/food.js), n = how many;
+   prov  = final + draft — the Today card ONLY, marked ≈, until the final count replaces each draft
+           (the food-update merge clears `pending`, so a meal is never in both).
+   pend = pending meals; waiting = pending meals not in prov at all; unsure = held/duplicate drafts. */
 function dayFoodTotals(date){
  let all;try{all=JSON.parse(localStorage.getItem('dj-foodlog-'+date)||'[]')}catch(e){all=[]}
- const log=all.filter(e=>!e.pending); // v116: pending meals (awaiting the autofill estimate) are NOT counted — t.pend says how many are missing
- const t={n:all.length,pend:all.length-log.length,...log.reduce((a,e)=>({kcal:a.kcal+(+e.kcal||0),p:a.p+(+e.p||0),c:a.c+(+e.c||0),f:a.f+(+e.f||0)}),{kcal:0,p:0,c:0,f:0})};
- // v119: local-model DRAFTS of pending meals, summed apart — shown as "≈", never added to the counted macros above
- t.draft=all.filter(e=>e.pending&&sameDraftInputs(e)).reduce((a,e)=>({kcal:a.kcal+(+e.draft.kcal||0),p:a.p+(+e.draft.p||0),c:a.c+(+e.draft.c||0),f:a.f+(+e.draft.f||0),n:a.n+1}),{kcal:0,p:0,c:0,f:0,n:0});
- NUTRIENTS.forEach(nu=>{let sum=0,cnt=0;for(const e of log)if(typeof e[nu.k]=='number'){sum+=e[nu.k];cnt++;}t[nu.k]=sum;t[nu.k+'N']=cnt;});
- return t;
+ const sum=list=>list.reduce((a,m)=>({kcal:a.kcal+(+m.kcal||0),p:a.p+(+m.p||0),c:a.c+(+m.c||0),f:a.f+(+m.f||0)}),{kcal:0,p:0,c:0,f:0});
+ const fin=all.filter(e=>!e.pending),pend=all.filter(e=>e.pending),counted=pend.filter(draftCountable);
+ const final=sum(fin);
+ NUTRIENTS.forEach(nu=>{let s=0,cnt=0;for(const e of fin)if(typeof e[nu.k]=='number'){s+=e[nu.k];cnt++;}final[nu.k]=s;final[nu.k+'N']=cnt;});
+ const draft={...sum(counted.map(e=>e.draft)),n:counted.length};
+ const prov={kcal:final.kcal+draft.kcal,p:final.p+draft.p,c:final.c+draft.c,f:final.f+draft.f};
+ return {n:all.length,pend:pend.length,final,draft,prov,
+  unsure:pend.filter(e=>sameDraftInputs(e)&&!draftCountable(e)).length,waiting:pend.length-counted.length};
 }
 function rngTag(v,r,u){v=Math.round(v);if(v<r[0])return{cls:'under',s:(r[0]-v)+u+' under'};if(v>r[1])return{cls:'over',s:(v-r[1])+u+' over'};return{cls:'in',s:'on target'};}
 function dayVerdict(t){
  if(!t.n)return "No meals logged for today yet — nothing to review.";
- const kcal=Math.round(t.kcal),p=Math.round(t.p),kl=DAY_TARGETS.kcal[0],kh=DAY_TARGETS.kcal[1],pl=DAY_TARGETS.p[0],ph=DAY_TARGETS.p[1];
+ const kcal=Math.round(t.final.kcal),p=Math.round(t.final.p),kl=DAY_TARGETS.kcal[0],kh=DAY_TARGETS.kcal[1],pl=DAY_TARGETS.p[0],ph=DAY_TARGETS.p[1];
  const bits=[];
  if(p<pl-5)bits.push("**"+(pl-p)+"g short on protein** — a shake would fix it");
  else if(p>ph)bits.push("protein above target");
@@ -525,11 +549,11 @@ function renderDayReview(){
  el.innerHTML=`<div class="card" style="border:1px solid var(--gr);background:#07160F;margin:0">
   <div style="font-weight:800;color:var(--gr);font-size:13px;margin-bottom:5px">✓ Day saved &amp; reviewed</div>
   <div class="small" style="margin-bottom:8px">${sets} set${sets==1?'':'s'} logged · ${t.n} meal${t.n==1?'':'s'} · CSV backups downloaded</div>
-  ${line('Calories',t.kcal,DAY_TARGETS.kcal,'','var(--or)')}
-  ${line('Protein',t.p,DAY_TARGETS.p,'g','var(--cy)')}
-  ${line('Carbs',t.c,DAY_TARGETS.c,'g','var(--gr)')}
-  ${line('Fat',t.f,DAY_TARGETS.f,'g','var(--pu)')}
-  ${NUTRIENTS.filter(nu=>t[nu.k+'N']>0).map(nu=>line(nu.label,t[nu.k],nu.tgt,'g',nu.col)).join('')}
+  ${line('Calories',t.final.kcal,DAY_TARGETS.kcal,'','var(--or)')}
+  ${line('Protein',t.final.p,DAY_TARGETS.p,'g','var(--cy)')}
+  ${line('Carbs',t.final.c,DAY_TARGETS.c,'g','var(--gr)')}
+  ${line('Fat',t.final.f,DAY_TARGETS.f,'g','var(--pu)')}
+  ${NUTRIENTS.filter(nu=>t.final[nu.k+'N']>0).map(nu=>line(nu.label,t.final[nu.k],nu.tgt,'g',nu.col)).join('')}
   <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd);font-size:12.5px;color:var(--tx);line-height:1.5">${dayVerdict(t).replace(/\*\*(.+?)\*\*/g,'<b style="color:var(--ye)">$1</b>')}</div>
  </div>`;
 }

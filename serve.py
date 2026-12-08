@@ -4,7 +4,8 @@
 # GET /upload + POST /upload-video so DJ can send big files (form-check /
 # exercise videos) from the phone straight to disk - built after Taildrop
 # failed twice on flaky wifi; this rides the same tailnet HTTPS the app uses.
-# Also POST /upload-food -> food-photos/ so meal pics ride with the food log.
+# Also POST /upload-food -> food-photos/ so meal pics ride with the food log (idempotent: the same bytes
+# again reuse the stored name; a landed photo wakes the draft worker).
 # Also POST /request-fill -> runs autofill-food.py now (the in-app "Count now" button).
 # Every POST must carry the right Content-Type and the X-Train-Client header (push-logs: JSON alone, for
 # sendBeacon), and an Origin, when sent, must be allowed (private/server.json, else same-host): a page on
@@ -13,7 +14,7 @@
 # Private overlay: when <dir>/private/data/ exists, the OVERLAYABLE paths are served from <dir>/private/
 # instead of the committed demo copies - all-or-nothing, a file missing there is a 404 (never the demo).
 
-import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import filecmp, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
@@ -62,6 +63,9 @@ DISK_FLOOR = 10 * 1024 ** 3            # never accept an upload that would leave
 LOCK       = threading.Lock()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common   # the same "does this meal need a draft" rule draft-food.py uses
+import budget_common  # v128: the budget sheet web app client (Money tab)
+MONEY_CACHE_S  = 60    # s a month summary is reused: the Money tab re-fetches on every open
+_money_cache   = {}    # month -> (fetched epoch s, reply)
 FILL_MIN_GAP   = 60    # s between button-triggered runs
 ACCESS_LOG_MAX = 400_000  # bytes; serve-access.log is trimmed to its newest half past this
 FRESH_PUSH_S   = 120   # the phone pushes right before /request-fill; an older snapshot means that push failed
@@ -179,7 +183,7 @@ function fail(job,why){
 # harness/, .claude/ - is a 404, and no directory is ever listed. Checked on the decoded, normalized
 # path, so /./x, /a/../x and %2D spellings can't route around it (they did around the old prefix blocklist).
 PUBLIC_FILES = {'', 'index.html', 'sw.js', 'manifest.json', 'shared-log.json', 'server-synced.json',
-                'autofill-state.json', 'draft-state.json', 'upload', 'styles.css'}
+                'autofill-state.json', 'draft-state.json', 'upload', 'styles.css', 'money.json'}
 PUBLIC_DIRS  = ('icons/', 'food-photos/', 'videos/', 'app/', 'data/')   # one file deep, never the folder itself
 # Served from PRIVATE_DIR instead of the committed demo copies whenever PRIVATE_DIR/data/ exists. All or
 # nothing: an overlayable file missing from the overlay is a 404, never a fallback to the demo file -
@@ -238,6 +242,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if p.startswith('/videos/'):
             self._serve_video(p); return
+        if p == '/money.json':
+            self._serve_money(); return
         if public_rel(self.path) in OVERLAYABLE:
             # The file behind an overlayable path depends on whether the overlay is on, so the
             # stdlib's mtime-based 304 can confirm a cached copy of the OTHER file (seen: a demo
@@ -276,6 +282,8 @@ class Handler(SimpleHTTPRequestHandler):
             if (p == '/' or p.endswith('.html') or p.endswith('sw.js') or p.endswith('manifest.json')
                     or p.startswith('/app/') or p.startswith('/data/') or p.endswith('.css')):
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
+            elif p == '/money.json':   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
+                self.send_header('Cache-Control', 'no-store')
         except Exception:
             pass
         super().end_headers()
@@ -334,10 +342,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404); return
         super().do_HEAD()
 
-    def _receive_upload(self, cap, dest_dir, name):
+    def _receive_upload(self, cap, dest_dir, name, reuse_identical=False):
         """Read the request body (Content-Length bytes, at most `cap`) into dest_dir/name without clobbering
         an earlier file (name-1, name-2, ...). Before reading, the bytes are reserved against the day's
         upload budget and the free-disk floor (507 when either says no); a failed upload gives them back.
+        reuse_identical: when a file of that name (or name-N) already holds exactly these bytes - the phone
+        retrying an upload whose answer it never saw - that file is the result and the copy is dropped
+        (its bytes are refunded), so a retry never mints a "-1.jpg" the draft and the phone disagree on.
         Returns (path, bytes) on success; otherwise the error response is already sent and it returns None."""
         try:
             n = int(self.headers.get('Content-Length', ''))
@@ -366,6 +377,9 @@ class Handler(SimpleHTTPRequestHandler):
             base, ext = os.path.splitext(name)
             i = 1
             while os.path.exists(dest):  # never clobber an earlier upload
+                if reuse_identical and filecmp.cmp(dest, tmp, shallow=False):
+                    os.unlink(tmp); refund_upload(n)
+                    return dest, got
                 dest = os.path.join(dest_dir, f"{base}-{i}{ext}"); i += 1
             os.replace(tmp, dest)
         except Exception:
@@ -391,10 +405,39 @@ class Handler(SimpleHTTPRequestHandler):
         fid  = q.get('id', [''])[0] or ''
         if not re.match(r'^\d{4}-\d{2}-\d{2}$', date):
             self.send_error(400); return
-        fid = re.sub(r'[^A-Za-z0-9-]', '', fid) or 'meal'
-        res = self._receive_upload(MAX_FOOD, FOOD_DIR, f"{date}-{fid}.jpg")   # client always re-encodes to JPEG
+        # client always re-encodes to JPEG; the name rule is shared with the draft worker (food_common)
+        res = self._receive_upload(MAX_FOOD, FOOD_DIR, food_common.food_photo_name(date, fid), reuse_identical=True)
         if res:
             self._json(200, {"ok": True, "saved": "food-photos/" + os.path.basename(res[0]), "bytes": res[1]})
+            # the photo is on disk: the queued meal can be drafted now, before the phone's next push says so
+            snap = food_common.read_json(DEVICE, retries=0)
+            self._maybe_spawn_draft(snap.get('ls') or {} if isinstance(snap, dict) else {})
+
+    def _serve_money(self):
+        """The budget sheet's month summary for the Money tab, proxied from the sheet's web app (the URL +
+        key stay here, never in the reply or the access log). 404 not-configured / 502 upstream-error."""
+        from urllib.parse import urlparse, parse_qs
+        month = (parse_qs(urlparse(self.path).query).get('month') or [time.strftime('%Y-%m')])[0]
+        if not re.match(r'^\d{4}-\d{2}$', month):
+            self._json(400, {'ok': False, 'state': 'bad-month'}); return
+        try:
+            cfg = budget_common.load_config(APP_DIR)
+        except budget_common.ConfigError as e:
+            self._json(500, {'ok': False, 'state': 'config-error', 'error': str(e)}); return
+        if cfg is None:
+            self._json(404, {'ok': False, 'state': 'not-configured'}); return
+        now = time.time()
+        with LOCK:
+            hit = _money_cache.get(month)
+        if hit and now - hit[0] < MONEY_CACHE_S:
+            self._json(200, hit[1]); return
+        summary, why = budget_common.fetch_summary(cfg, month)
+        if why:
+            self._json(502, {'ok': False, 'state': 'upstream-error', 'error': why}); return
+        out = {'ok': True, 'fetchedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now)), 'summary': summary}
+        with LOCK:
+            _money_cache[month] = (now, out)
+        self._json(200, out)
 
     def _json(self, code, obj, close=False):
         resp = json.dumps(obj).encode()
@@ -462,14 +505,15 @@ class Handler(SimpleHTTPRequestHandler):
         self._json(202, {'ok': True, 'state': 'started'})
 
     def _maybe_spawn_draft(self, ls):
-        """After a phone push: wake draft-food.py if a pending meal needs a draft (or a queued photo
-        means one soon - the worker warms the model). A run in flight gets draft.poke instead, so a
-        meal logged mid-run is picked up before it exits. Never blocks or fails the push itself."""
+        """After a phone push or a meal-photo upload: wake draft-food.py if a pending meal needs a draft (a
+        queued photo whose file already landed counts). A run in flight gets draft.poke instead, so a
+        meal logged mid-run is picked up before it exits. Never blocks or fails the push/upload itself."""
         try:
             if os.path.exists(DRAFT_OFF) or not os.path.exists(DRAFTER):
                 return
-            ready, waiting = food_common.draft_work(ls, food_common.read_json(DRAFT_STATE, retries=0))
-            if not ready and not waiting:
+            ready, _ = food_common.draft_work(ls, food_common.read_json(DRAFT_STATE, retries=0),
+                                              find_photo=lambda d, e: food_common.uploaded_photo(APP_DIR, d, e))
+            if not ready:
                 return
             if food_common.lock_live(DRAFT_LOCK):
                 open(DRAFT_POKE, 'a').close(); return

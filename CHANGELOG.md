@@ -2,6 +2,59 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v132
+App:
+- A meal counts on Today vs Target as soon as its local draft lands, marked ≈ with a lighter bar segment
+  ("incl. ≈590 kcal · ≈32g protein from 1 draft — tonight's count replaces it"). Claude's nightly or Count-now
+  estimate replaces the draft as the final number; Meal History, the day verdict and review, Review meals,
+  the CSV and the Sheet still count finals only. Photo drafts run high and are not scaled; the card says so.
+- A draft that looks like a known model miss (a flat 1000 kcal, or far off the same meal's history) shows
+  "≈N unsure — not counted". A meal the final count calls a duplicate of a counted meal stops counting too.
+- When the last final count failed, the Today card says why (e.g. the weekly limit and when it resets), with
+  Count now to retry. A meal waiting on a busy PC GPU says "PC GPU busy — retrying".
+- A new meal is sent to the PC at once, a failed send is retried after 5, 15 and 45 s, coming back online
+  sends it, every return to the app refreshes the drafts, and the draft poll runs every 3 s.
+Server:
+- The draft model moves to the RTX 3090, named in `private/server.json` `draftGpu` (uuid, name, PCI id,
+  minimum free VRAM) instead of code; the watchdog checks that card with nvidia-smi before starting the
+  model server (`ollama-draft`, log `ollama-draft.log`) and its log after. Missing or wrong config is
+  `FAULT gpu-config`; there is no default card.
+- Full offload or no draft: too little free VRAM is `gpu-busy`, a model not wholly in VRAM after loading is
+  `gpu-partial` (answer discarded, model unloaded); both retry after 60 and 180 s, then on the next push.
+  No warm-up; the model is unloaded after each run. A timed-out meal is asked once more.
+- `/upload-food` is idempotent (the same bytes reuse the stored name), and a landed photo starts the draft.
+- The final-count prompt lists what is already counted on those food days, so a repeat is counted as the
+  remainder or skipped as a duplicate; draft numbers are never sent to it.
+
+## v131
+App:
+- The Log tab's Add Food card (one-tap staple foods + saved custom foods) is removed; meals are logged by photo or
+  text and counted by the auto-fill. Saved custom foods stay in storage untouched.
+
+## v130
+App:
+- The session picker wraps three chips to a row when it has 7 or more; rows of 6 or fewer look as before.
+- The owner's program moves to Push / Pull / Legs + Upper / Lower from Sat 2026-12-05: Mon Push, Tue Pull, Wed Legs,
+  Thu off, Fri Upper, Sat Lower, Sun off or an optional Arms + Delts day. Both leg days start with knee work and the
+  Hip Lab is back; every full-body session stays pickable on any day. Dates before 12/05 resolve as before.
+
+## v129
+App:
+- Old workout notes no longer stay in their boxes. Once a day, every note not written today moves to the notes
+  archive (End Workout still archives the trained tab straight away), so a skipped End Workout, one tapped after
+  midnight or a note on a tab with no sets no longer leaves it showing in later sessions.
+- The workout CSV's NOTES block and the CHECK UNITS flags include archived notes.
+
+## v128
+App:
+- Money tab (only when the server has a budget sheet connected): money left this month, eating out against
+  its budget with a month calendar of the planned eat-out days, debts with months to pay off, and each
+  category against its budget. Everything is read from the owner's budget Google Sheet; nothing is typed
+  into the app. A failed refresh keeps the last copy on screen with its age.
+Server:
+- `GET /money.json` proxies the sheet's web app (`budget-apps-script.gs`, new); its URL and key stay in
+  `private/budget.json`.
+
 ## v127
 App:
 - Each day tab shows the program for the date it stands for: the Friday tab on a Thursday shows Friday's session, and the Home week cards match.

@@ -56,9 +56,10 @@ Counting happens later, on the PC:
   `claude -p` call that may only read photos and look up published nutrition. Python validates every number
   and does every write. A skip, a timeout or an unparseable answer leaves the meal pending with a reason.
   Errors never become data.
-- **The draft.** Within about a minute, a local model (Ollama, on a GPU the watchdog verifies after every
-  start) writes an approximate estimate. The app shows it as `≈ N kcal, draft` on a separate line. A draft
-  never clears `pending`, never enters a total, and is never shown to the counting call, so draft-vs-final
+- **The draft.** Within about a minute, a local model (Ollama, on a configured GPU the watchdog verifies
+  after every start; full offload or no draft) writes an approximate estimate. The Today card counts it
+  provisionally, marked ≈, until the final count replaces it. A draft never clears `pending`, never enters
+  the record (Meal History, verdict, Sheet, CSV), and is never shown to the counting call, so draft-vs-final
   accuracy stays measurable. Answers that don't add up (items vs total, macros vs calories) are rejected,
   not corrected.
 

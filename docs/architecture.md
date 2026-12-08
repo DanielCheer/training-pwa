@@ -92,7 +92,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?}`; a timed hold has `sec` (seconds) and `reps: null` |
 | `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
-| `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive End Workout moves them into |
+| `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
 | `dj-done-<date>`, `dj-plates-<date>`, `dj-session-<date>` | today's checkmarks and plate picks; the gym session picked for a date |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
@@ -120,9 +120,9 @@ allowlist identical.
 |---|---|
 | `serve.py` | static server on `127.0.0.1` with an allowlist (everything else is a 404, nothing is listed); `POST /push-logs`, `/request-fill`, `/upload-food`, `/upload-video`; serves the private data overlay |
 | `autofill-food.py` | the only thing that **counts** a meal: one headless `claude -p` call for all pending meals, nightly at 04:30 and on "Count now"; answers through `shared-log.json` |
-| `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama), spawned by `serve.py` after a push; never counted |
+| `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), spawned by `serve.py` after a push or a photo upload; counted provisionally on the Today card only |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
-| `food_common.py` | the helpers all three share: atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, nutrient keys from `app/config.js` |
+| `food_common.py` | the helpers they share: atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
 The data paths, end to end:
 
@@ -137,7 +137,8 @@ The data paths, end to end:
   "Count now") sends every pending meal to Claude with the owner's food defaults and writes one
   `food-update` per meal. Errors and skips stay pending with a reason the app shows.
 - **Drafts.** Within about a minute, `draft-food.py` writes an approximate estimate to `draft-state.json`;
-  the app shows it as `≈N kcal, draft` in a separate, not-counted line.
+  the Today card counts it provisionally (≈, a lighter bar segment) until the final count replaces it.
+  Everything else (Meal History, verdict, Sheet, CSV) counts finals only.
 
 `docs/agent-contracts.md` has the exact shapes and rules; `docs/operations.md` covers running it.
 

@@ -159,3 +159,14 @@ function pushDeviceLogs(retried){ // resolves true/false (v116: Count now must k
    lsSet('dj-push-last',new Date().toISOString());renderSyncStatus();return true}) // freshness monitor for the phone→PC half
   .catch(()=>false)}
 function schedulePush(){clearTimeout(pushTO);pushTO=setTimeout(()=>pushDeviceLogs(),4000)}
+/* v132: push now (a new meal — the PC can only draft what it has), and if that fails retry after each
+   PUSH_RETRY_S delay; the `online` event and the next foreground sync cover anything longer. A newer call
+   supersedes an older retry chain (each push sends the whole snapshot, so only the latest matters). */
+let _pushRetryGen=0,_pushRetryTO=null;
+function pushNowWithRetry(){
+ if(!serverHas('push'))return Promise.resolve(false);
+ const gen=++_pushRetryGen;clearTimeout(_pushRetryTO);_pushRetryTO=null;
+ const attempt=i=>pushDeviceLogs().then(ok=>{
+  if(ok||gen!==_pushRetryGen||i>=PUSH_RETRY_S.length)return ok;
+  return new Promise(res=>{_pushRetryTO=setTimeout(()=>res(attempt(i+1)),PUSH_RETRY_S[i]*1000)})});
+ return attempt(0)}

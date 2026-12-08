@@ -11,6 +11,10 @@
 # place and clears `pending` on its next sync). Python does ALL file I/O; the model only reads
 # photos / looks up restaurant nutrition and returns a JSON array.
 #
+# v132: the prompt also lists what is ALREADY counted on those food days (counted meals + inbox food,
+# final numbers only - never a local draft), so a repeat is estimated as the remainder or skipped with a
+# structured `duplicateOf` that the app reads to stop counting that meal's draft.
+#
 # Fail-loud contract: an estimator error never becomes data. Entries the model skips or returns
 # junk for stay pending, and the reason lands in autofill-state.json (`skipped`), which the app
 # shows next to the row. Zero Claude cost on empty runs.
@@ -82,19 +86,50 @@ def find_claude():
     return guess if os.path.isfile(guess) else None
 
 
-def build_prompt(defaults, nutrients, items):
+def counted_context(ls, shared_entries, dates):
+    """Pure: what is ALREADY counted on the given food days, so the estimator can spot a pending meal
+    that repeats one (DJ logs a photo, then Claude adds the same meal from chat). -> [(date, id, name, kcal)]:
+    the phone's counted meals plus the inbox's food entries for those dates, one row per id. Final numbers
+    only: a pending meal's local draft is never part of it (the final stays independent of the draft)."""
+    rows, seen = [], set()
+    for date in sorted(dates):
+        try:
+            log = json.loads((ls or {}).get('dj-foodlog-' + date) or '[]')
+        except (ValueError, TypeError):
+            log = []
+        for e in log if isinstance(log, list) else []:
+            if isinstance(e, dict) and not e.get('pending') and isinstance(e.get('id'), str) and valid_num(e.get('kcal')):
+                seen.add(e['id']); rows.append((date, e['id'], str(e.get('n') or ''), e['kcal']))
+    for x in shared_entries or []:
+        if not (isinstance(x, dict) and x.get('date') in dates and valid_num(x.get('kcal'))):
+            continue
+        if x.get('type') is None and isinstance(x.get('id'), str) and x['id'] not in seen:   # a plain inbox meal
+            seen.add(x['id']); rows.append((x['date'], x['id'], str(x.get('n') or ''), x['kcal']))
+        elif (x.get('type') == 'food-update' and isinstance(x.get('target'), str) and x['target'] not in seen
+                and all(valid_num(x.get(k)) for k in MACROS)):   # a final the phone has not merged yet
+            seen.add(x['target']); rows.append((x['date'], x['target'], str(x.get('n') or ''), x['kcal']))
+    return rows
+
+
+def build_prompt(defaults, nutrients, items, counted=()):
     lines = []
     for i, (date, e, full) in enumerate(items, 1):
         lines.append('%d. id: %s | food day: %s | logged at: %s\n   description: %s\n   photo: %s'
                      % (i, e['id'], date, e.get('at') or 'unknown',
                         json.dumps(e.get('n', ''), ensure_ascii=False), full or 'none'))
+    done = ['- %s | id: %s | %s | %g kcal' % (d, i, json.dumps(n, ensure_ascii=False), k) for (d, i, n, k) in counted]
     keys = list(MACROS) + nutrients
     example = '{' + ','.join('"%s":%s' % (k, v) for k, v in zip(['id'] + keys, ['"f-123"', 930, 70, 52, 50] + [5] * len(nutrients))) + ',"n":"optional cleaned-up name"}'
     return (
         "You are the automated nutrition estimator for DJ's training log. Estimate every meal below.\n\n"
         "## DJ's standing defaults (authoritative - apply them exactly)\n" + defaults + "\n\n"
         "## Meals\n" + "\n".join(lines) + "\n\n"
+        "## Already counted on these food days - do not count again\n"
+        + ("\n".join(done) if done else "(nothing yet)") + "\n\n"
         "## Rules\n"
+        "- If a meal above repeats one that is already counted (same food, same sitting - e.g. a photo of a meal "
+        "that was also logged by name), estimate ONLY the part not already counted, or, when nothing is left, "
+        "return {\"id\":\"...\",\"skip\":true,\"duplicateOf\":\"<already-counted id>\",\"reason\":\"duplicate\"}.\n"
         "- The description says WHAT the food is; the photo (when present - open it with the Read tool) says HOW MUCH. "
         "Text-only meals: estimate from the description + the defaults above.\n"
         "- When a restaurant, chain or packaged brand is named, use WebSearch/WebFetch to find its real published "
@@ -199,8 +234,10 @@ def main():
 
     by_date = {e['id']: date for (date, e, _) in items}
     by_desc = {e['id']: e.get('n', '') for (_, e, _) in items}
+    counted = counted_context(ls, shared['entries'], set(by_date.values()))
+    counted_ids = {i for (_, i, _, _) in counted}
 
-    text, err = run_claude(build_prompt(defaults, nutrients, items))
+    text, err = run_claude(build_prompt(defaults, nutrients, items, counted))
     if err:
         log('ERROR: ' + err)
         write_state('estimator-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error=err); return 1
@@ -219,7 +256,10 @@ def main():
             continue
         rid = r['id']; answered.add(rid)
         if r.get('skip') is True:
-            skipped.append({'id': rid, 'reason': 'estimator-skip: ' + str(r.get('reason') or '')[:120]}); continue
+            sk = {'id': rid, 'reason': 'estimator-skip: ' + str(r.get('reason') or '')[:120]}
+            if r.get('duplicateOf') in counted_ids:   # structured, and only an id that really is counted
+                sk['duplicateOf'] = r['duplicateOf']
+            skipped.append(sk); continue
         if not all(valid_num(r.get(k)) for k in MACROS):
             skipped.append({'id': rid, 'reason': 'invalid-numbers'}); continue
         vals = {k: round(float(r[k]), 1) for k in MACROS}

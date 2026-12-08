@@ -168,36 +168,50 @@ const MOVE_EPI=`;(function(){var c={};
  globalThis.__MOVECAP=c;
 })();`;
 
-// v119: local-model drafts — merge, never-counted totals, staleness, render, strip, CSV, move, inbox hardening
-const DRAFT_EPI=`;(function(){var c={};var D='2026-10-18';
- var L=function(){return JSON.parse(localStorage.getItem('dj-foodlog-'+D)||'[]')};
+// v119/v132: local-model drafts — merge, provisional (Today-card-only) totals, guard holds, staleness,
+// duplicates, GPU-busy skips, render, strip, CSV, move, inbox hardening
+const DRAFT_EPI=`;(function(){var c={};var D='2026-10-18',Y='2026-10-17';
+ var L=function(d){return JSON.parse(localStorage.getItem('dj-foodlog-'+(d||D))||'[]')};
  var E=function(id){return L().filter(function(e){return e.id===id})[0]};
  var setDS=function(o){if(o)localStorage.setItem('draft-state',JSON.stringify(o));else localStorage.removeItem('draft-state')};
+ var setAF=function(o){if(o)localStorage.setItem('af-state',JSON.stringify(o));else localStorage.removeItem('af-state')};
  var dA={kcal:244,p:16,c:24,f:10,of:{n:'pho',photo:''},at:'2026-10-18T15:45:00Z',src:'text',model:'m'};
  c.r1=applyDrafts({lastRun:'2026-10-18T15:46:00Z',lastResult:'drafted',drafts:{
    'f-A':dA,'f-C':{kcal:999,p:1,c:1,f:1,of:{n:'rice',photo:''},at:'2026-10-18T15:45:00Z'},
+   'f-H':{kcal:1000,p:50,c:100,f:44,of:{n:'burger',photo:''},at:'2026-10-18T15:45:00Z',src:'text',hold:'placeholder'},
+   'f-E':{kcal:480,p:10,c:100,f:3,of:{n:'rice again',photo:'food-photos/e.jpg'},at:'2026-10-18T15:45:00Z',src:'photo'},
+   'f-Y':{kcal:400,p:20,c:50,f:12,of:{n:'oats',photo:''},at:'2026-10-17T15:45:00Z',src:'text'},
    'f-ghost':{kcal:5,p:1,c:1,f:0,of:{n:'x',photo:''},at:'2026-10-18T15:45:00Z'}},skipped:[]});
- c.A1=E('f-A');c.C1=E('f-C');c.tot1=dayFoodTotals(D);
+ c.A1=E('f-A');c.C1=E('f-C');c.H1=E('f-H');c.tot1=dayFoodTotals(D);c.totY=dayFoodTotals(Y);
+ c.verdict1=dayVerdict(c.tot1);c.verdictIfProv=dayVerdict(Object.assign({},c.tot1,{final:c.tot1.prov}));
  setDS({lastRun:'2026-10-18T15:46:00Z',lastResult:'drafted',drafts:{},skipped:[{id:'f-D',reason:'estimator-unsure',of:{n:'mystery bowl',photo:''},transient:false,at:'2026-10-18T15:59:30Z'}]});
  renderFoodLog();renderMealHistory();
  c.list1=document.getElementById('logList').innerHTML;c.totals1=document.getElementById('logTotals').innerHTML;
+ c.hist1=document.getElementById('mealHistory').innerHTML;c.csv1=foodCSVRows();
  c.strip1=document.getElementById('syncStatus').innerHTML;
- // stale: DJ renames the meal -> the draft no longer describes it
+ // the final count reports f-E as a duplicate of a counted meal: its draft must stop counting (no double count)
+ setAF({lastRun:'2026-10-18T15:50:00Z',lastResult:'filled',filled:[],skipped:[{id:'f-E',reason:'estimator-skip: duplicate',duplicateOf:'f-C'}]});
+ c.totDup=dayFoodTotals(D);renderFoodLog();c.listDup=document.getElementById('logList').innerHTML;setAF(null);
+ // stale: DJ renames the meal -> the draft no longer describes it, and stops counting
  var lg=L();lg.forEach(function(e){if(e.id==='f-A')e.n='pho large'});localStorage.setItem('dj-foodlog-'+D,JSON.stringify(lg));
  c.tot2=dayFoodTotals(D);setDS(null);renderFoodLog();
  c.list2=document.getElementById('logList').innerHTML;c.strip2=document.getElementById('syncStatus').innerHTML;
  setDS({lastRun:'2026-10-18T15:58:00Z',lastResult:'ollama-down',error:'local model ollama-down at h',drafts:{},skipped:[]});renderFoodLog();
  c.strip3=document.getElementById('syncStatus').innerHTML;
+ // the PC GPU is busy: the meal stays pending, the row and the strip say why
+ setDS({lastRun:'2026-10-18T15:59:00Z',lastResult:'gpu-busy',error:'local model gpu-busy at h',drafts:{},skipped:[{id:'f-D',reason:'gpu-busy',of:{n:'mystery bowl',photo:''},transient:true,at:'2026-10-18T15:59:00Z'}]});
+ renderFoodLog();c.listBusy=document.getElementById('logList').innerHTML;c.stripBusy=document.getElementById('syncStatus').innerHTML;c.D_busy=E('f-D');
  // newer draft for the new inputs applies; an older one never overwrites
  applyDrafts({drafts:{'f-A':{kcal:488,p:32,c:48,f:20,of:{n:'pho large',photo:''},at:'2026-10-18T15:50:00Z'}}});c.A3=E('f-A');
  applyDrafts({drafts:{'f-A':{kcal:1,p:1,c:1,f:0,of:{n:'pho large',photo:''},at:'2026-10-18T15:40:00Z'}}});c.A4=E('f-A');
- // the final count lands: pending cleared, draft kept for calibration
+ c.tot4=dayFoodTotals(D);
+ // the final count lands: pending cleared, draft kept for calibration, the ≈ share replaced (never doubled)
  applySharedEntries([{id:'u-A',type:'food-update',date:D,target:'f-A',kcal:500,p:33,c:49,f:20}]);
  c.A5=E('f-A');c.tot5=dayFoodTotals(D);renderFoodLog();c.list5=document.getElementById('logList').innerHTML;
  c.csv=foodCSVRows();
  // a food-move carries the draft with the meal
- applySharedEntries([{id:'mv-A',type:'food-move',date:'2026-10-17',from:D,target:'f-A'}]);
- c.moved=JSON.parse(localStorage.getItem('dj-foodlog-2026-10-17')||'[]').filter(function(e){return e.id==='f-A'})[0];
+ applySharedEntries([{id:'mv-A',type:'food-move',date:Y,from:D,target:'f-A'}]);
+ c.moved=L(Y).filter(function(e){return e.id==='f-A'})[0];
  // inbox hardening: an unknown type with n+macros must NOT become a meal, and must not be marked imported
  var before=L().length;
  applySharedEntries([{id:'fut-1',type:'future-thing',date:D,n:'should not appear',kcal:100,p:1,c:1,f:1}]);

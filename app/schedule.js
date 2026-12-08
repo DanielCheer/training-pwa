@@ -205,6 +205,7 @@ const _scroll={};
 function nav(p,btn){const cur=document.querySelector(".pg.on");if(cur)_scroll[cur.id]=window.scrollY; // remember where you were on the page you're leaving
  document.querySelectorAll(".pg").forEach(e=>e.classList.remove("on"));$("pg-"+p).classList.add("on");
  document.querySelectorAll("nav button").forEach(b=>b.classList.remove("on"));btn.classList.add("on");
+ if(p==='money')openMoney(); // v128: re-read the budget sheet each time the tab opens (server caches 60 s)
  if(p==='home')renderWorkoutStats(); // refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
  window.scrollTo(0,_scroll['pg-'+p]||0)}
 

@@ -10,6 +10,8 @@ repository and demo carry none of it.
 |---|---|
 | Training and food history, body measurements, meal photos | the phone's localStorage and IndexedDB; mirrored to `device-logs.json` and `food-photos/` on the PC |
 | The Google Sheet web-app URL (a bearer credential: anyone holding it can append rows) | `dj-sheet-url` in localStorage, and therefore inside `device-logs.json` |
+| The budget sheet web-app URL + key (anyone holding both can read the month summary and append Expenses / Gas Log rows) | `private/budget.json` on the PC only, never sent to the phone or logged |
+| The month's finances (income, spending, debts) | the budget Google Sheet; the phone caches the last summary under `money-state`, outside the `dj-` device push |
 | The PC's disk, GPU and the owner's Claude usage | the agents |
 | The cleanliness of the public repository | git history |
 

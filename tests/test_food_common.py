@@ -168,3 +168,78 @@ def test_defaults_live_in_private(tmp_path):
     assert fc.load_defaults(str(tmp_path)) is None, 'empty counts as missing'
     (tmp_path / 'private' / 'food-defaults.md').write_text('Milk is 2%.\n', encoding='utf-8')
     assert fc.load_defaults(str(tmp_path)) == 'Milk is 2%.'
+
+
+# ---------- v132: the draft GPU config + nvidia-smi parsing + upload-aware draft_work ----------
+
+from conftest import write_server_json, DRAFT_GPU  # noqa: E402
+
+
+def test_load_draft_gpu_reads_a_valid_entry(tmp_path):
+    write_server_json(tmp_path, allowedOrigins=['https://x.example'])
+    assert fc.load_draft_gpu(str(tmp_path)) == DRAFT_GPU
+
+
+@pytest.mark.parametrize('gpu,why', [
+    (None, 'no "draftGpu"'),
+    ({k: v for k, v in DRAFT_GPU.items() if k != 'minFreeMiB'}, 'exactly'),
+    (dict(DRAFT_GPU, extra=1), 'exactly'),
+    (dict(DRAFT_GPU, uuid='1'), 'uuid'),
+    (dict(DRAFT_GPU, name=' '), 'name'),
+    (dict(DRAFT_GPU, pciId='00000000:2B:00.0'), 'pciId'),
+    (dict(DRAFT_GPU, minFreeMiB=True), 'minFreeMiB'),
+    (dict(DRAFT_GPU, minFreeMiB=-5), 'minFreeMiB'),
+])
+def test_load_draft_gpu_refuses_anything_else(tmp_path, gpu, why):
+    write_server_json(tmp_path, draft_gpu=gpu)
+    with pytest.raises(fc.GpuConfigError, match=why):
+        fc.load_draft_gpu(str(tmp_path))
+
+
+def test_load_draft_gpu_without_a_file_or_with_junk(tmp_path):
+    with pytest.raises(fc.GpuConfigError, match='missing'):
+        fc.load_draft_gpu(str(tmp_path))
+    (tmp_path / 'private').mkdir()
+    (tmp_path / 'private' / 'server.json').write_text('{nope', encoding='utf-8')
+    with pytest.raises(fc.GpuConfigError, match='unreadable'):
+        fc.load_draft_gpu(str(tmp_path))
+
+
+def test_ollama_pci_id_matches_the_ollama_log_form():
+    assert fc.ollama_pci_id('00000000:2B:00.0') == '0000:2b:00.0'
+    assert fc.ollama_pci_id('0000:04:00.0') == '0000:04:00.0'
+    assert fc.ollama_pci_id('junk') is None
+
+
+def test_parse_nvidia_gpus_and_the_config_match():
+    rows = fc.parse_nvidia_gpus('GPU-09280c87-0ac6-1605-604a-74c1f61dcd43, NVIDIA GeForce RTX 3070, 00000000:04:00.0, 8018, 8192\n'
+                                'GPU-00000000-1111-2222-3333-444444444444, NVIDIA GeForce RTX 3090, 00000000:2B:00.0, 23883, 24576\n'
+                                'garbage line\n')
+    assert rows == [
+        {'uuid': 'GPU-09280c87-0ac6-1605-604a-74c1f61dcd43', 'name': 'NVIDIA GeForce RTX 3070', 'pciId': '0000:04:00.0', 'freeMiB': 8018, 'totalMiB': 8192},
+        {'uuid': DRAFT_GPU['uuid'], 'name': 'NVIDIA GeForce RTX 3090', 'pciId': '0000:2b:00.0', 'freeMiB': 23883, 'totalMiB': 24576}]
+    assert fc.configured_gpu_problem(DRAFT_GPU, rows) is None
+    assert 'config says NVIDIA GeForce RTX 3070' in fc.configured_gpu_problem(dict(DRAFT_GPU, name='NVIDIA GeForce RTX 3070'), rows)
+    assert 'no GPU with uuid' in fc.configured_gpu_problem(dict(DRAFT_GPU, uuid='GPU-00000000-0000-0000-0000-000000000000'), rows)
+
+
+def test_food_photo_name_is_the_upload_rule():
+    assert fc.food_photo_name('2026-10-26', 'f-1/../x') == '2026-10-26-f-1x.jpg'
+    assert fc.food_photo_name('2026-10-26', '') == '2026-10-26-meal.jpg'
+
+
+def test_draft_work_counts_a_landed_upload_as_ready():
+    entries = [{'id': 'landed', 'n': 'soup', 'pending': True, 'photoQueued': True},
+               {'id': 'still-queued', 'n': '', 'pending': True, 'photoQueued': True}]
+    find = lambda d, e: 'food-photos/%s-%s.jpg' % (d, e['id']) if e['id'] == 'landed' else None
+    ready, waiting = fc.draft_work(ls_of({'2026-10-26': entries}), {}, find_photo=find)
+    assert [(d, e['id'], e['photo']) for d, e in ready] == [('2026-10-26', 'landed', 'food-photos/2026-10-26-landed.jpg')]
+    assert [e['id'] for _, e in waiting] == ['still-queued']
+    assert 'photo' not in entries[0], 'the snapshot entry itself is never modified'
+
+
+def test_uploaded_photo_looks_on_disk(tmp_path):
+    (tmp_path / 'food-photos').mkdir()
+    (tmp_path / 'food-photos' / '2026-10-26-f-1.jpg').write_bytes(b'x')
+    assert fc.uploaded_photo(str(tmp_path), '2026-10-26', {'id': 'f-1'}) == 'food-photos/2026-10-26-f-1.jpg'
+    assert fc.uploaded_photo(str(tmp_path), '2026-10-26', {'id': 'f-2'}) is None

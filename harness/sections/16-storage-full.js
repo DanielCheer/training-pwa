@@ -9,7 +9,7 @@ const probe=`(function(){var R={},real=localStorage.setItem;
  R.okWrite=lsSet('dj-x','1');
  localStorage.setItem=full;
  var before=localStorage.getItem('dj-foodlog-'+todayKey());
- try{addFood(0);R.addFoodThrew=false}catch(e){R.addFoodThrew=String(e)}
+ try{document.getElementById('mealText').value='test meal';logTextMeal();R.addFoodThrew=false}catch(e){R.addFoodThrew=String(e)}
  R.unchanged=localStorage.getItem('dj-foodlog-'+todayKey())===before;
  R.ret=lsSet('dj-y','2');
  var b=document.getElementById('banner-quota');R.text=b.textContent;R.cls=b.className;R.role=b.getAttribute('role');

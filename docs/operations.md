@@ -55,15 +55,21 @@ On Windows a small launcher in the user's Startup folder starts the loop at logi
 back after a reboot with no admin rights. It exists because the server once died on a reboot and the
 phone-to-PC sync froze silently for days.
 
-It supervises a list of services (`SERVICES`):
+It supervises a list of services (`services()`):
 
 - `serve.py` on its port.
-- A **separate Ollama instance** on `127.0.0.1:11435` for the local drafts, started with environment
-  variables that pin it to one configured GPU (and disable Vulkan, which would otherwise expose other
-  cards), below-normal priority and a short `OLLAMA_KEEP_ALIVE` backstop. After every start the watchdog
-  reads the instance's log and requires exactly one `inference compute` device with the configured name;
-  anything else is logged as `FAULT gpu-placement` and the instance is killed (fails closed). The owner's
-  own Ollama on the default port is never touched.
+- A **separate Ollama instance** (`ollama-draft`) on `127.0.0.1:11435` for the local drafts. Its GPU is
+  `private/server.json` `draftGpu`: `{"uuid": "GPU-…", "name": "<as nvidia-smi prints it>", "pciId":
+  "0000:2b:00.0", "minFreeMiB": N}` (pciId in the form Ollama's log uses; minFreeMiB = the free VRAM a
+  draft needs before it loads the model: its measured full-offload footprint plus headroom). Missing or
+  malformed config, or an nvidia-smi row that doesn't match it, is `FAULT gpu-config` and nothing starts;
+  there is no default card. The instance is started with `CUDA_VISIBLE_DEVICES=<uuid>` (Vulkan disabled,
+  which would otherwise expose other cards), below-normal priority and a short `OLLAMA_KEEP_ALIVE`
+  backstop. After every start the watchdog reads the instance's log and requires exactly one `inference
+  compute` device with the configured name and pci_id (`gpu ok` line); anything else is logged as `FAULT
+  gpu-placement` and the instance is killed (fails closed). The owner's own Ollama on the default port is
+  never touched. To move the drafts to another card: edit `draftGpu`, stop the :11435 instance, run
+  `python server-watchdog.py` once, and check the log for the `gpu ok` line.
 
 `server-watchdog.log` gets a line for every fault or restart and one `ok` heartbeat per day, so a quiet log
 still proves the watchdog is alive.
@@ -91,7 +97,7 @@ Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or
 |---|---|---|
 | `serve-access.log` | serve.py | one line per request |
 | `server-watchdog.log` | watchdog | faults, restarts, daily heartbeat |
-| `ollama-3070.log` | the model server | its own log, rotated at 5 MB (the watchdog reads it for the GPU check) |
+| `ollama-draft.log` | the model server | its own log, rotated at 5 MB (the watchdog reads it for the GPU check); `ollama-3070.log` is the pre-v132 one |
 | `autofill.log`, `autofill-state.json` | autofill-food.py | one line per counted meal and errors with the call's cost; the status strip's state |
 | `draft.log`, `draft-state.json` | draft-food.py | one line per draft or skip with timing; the drafts themselves |
 
@@ -105,6 +111,17 @@ Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or
    it; the watchdog restarts it within 5 minutes, or run the watchdog once).
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.
+
+## Connecting the budget sheet (Money tab)
+
+1. Open the budget Google Sheet → Extensions → Apps Script; paste `budget-apps-script.gs`.
+2. Project Settings → Script Properties → add `KEY` = a long random string.
+3. Deploy → New deployment → Web app, Execute as **Me**, Who has access **Anyone**. Authorize; copy the
+   `/exec` URL. Later script changes: Manage deployments → edit → Version: New version (keeps the URL).
+4. On the PC write `private/budget.json` = `{"url": "<the /exec URL>", "key": "<KEY>"}` and add `money:true`
+   to `SERVER` in `private/data/profile.js`. No restart needed for the JSON; the profile change ships with
+   the next app load.
+5. Check: `curl -s http://127.0.0.1:8000/money.json` → `{"ok": true, ...}`.
 
 ## Testing the agents against a scratch copy
 

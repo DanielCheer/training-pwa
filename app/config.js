@@ -115,7 +115,14 @@ const NUTRIENTS=[
 const SYNC_STALE_H=24,AUTOFILL_STALE_H=36,AUTOFILL_OK=['filled','empty','already-filled','nothing-ready'];
 
 /* Local-model draft polling (awaitDrafts) and its overdue threshold. */
-const DRAFT_POLL_S=10,DRAFT_POLL_MAX_S=600,DRAFT_OVERDUE_MIN=5,DRAFT_OK=['drafted','running','empty','nothing-ready','nothing-usable'];
+const DRAFT_POLL_S=3,DRAFT_POLL_MAX_S=600,DRAFT_OVERDUE_MIN=5,DRAFT_OK=['drafted','running','empty','nothing-ready','nothing-usable'];
+/* v132: draft-food.py's GPU skips (transient: it retries, then the next push does) and the guard's holds,
+   in words for the meal row. A held draft keeps its number but is not counted. */
+const DRAFT_GPU_BUSY=['gpu-busy','gpu-partial'];
+const DRAFT_SKIP_TXT={'gpu-busy':'PC GPU busy — retrying','gpu-partial':'PC GPU busy — retrying'};
+const DRAFT_HOLD_TXT={'placeholder':'unsure','off-history':'unsure'};
+/* v132: a meal is pushed the moment it is added; a failed push is retried after each of these delays (s). */
+const PUSH_RETRY_S=[5,15,45];
 /* Shared-log inbox: the dedup key, and every entry `type` applySharedEntries() understands. */
 const IMPORTED_KEY='dj-shared-imported-ids';
 const KNOWN_INBOX_TYPES=['workout','workout-update','cardio','weigh','food-move','food-update']; // every `type` branch in applySharedEntries(); a plain food entry has no type

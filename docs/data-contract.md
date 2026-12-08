@@ -43,9 +43,9 @@ same rule (`node harness/harness.js`, or `--private DIR`, or `--demo` to ignore 
 | `APT` | `[[heading, text], …]` | Fuel tab: weekly protocol card (title = `PROFILE.aptTitle`) |
 | `DAY_TARGETS` | `{kcal:[lo,hi], p:[lo,hi], c:[lo,hi], f:[lo,hi]}` | Log bars, day verdict, Fuel targets |
 | `TEE` | number | Fuel tab surplus = `DAY_TARGETS.kcal − TEE` |
-| `FOODS` | `[[name, kcal, p, c, f, sugar?, fiber?, satFat?], …]` | Food picker (one default serving each) |
+| `FOODS` | `[[name, kcal, p, c, f, sugar?, fiber?, satFat?], …]` | Staple foods with one default serving each (meal-plan reference; the in-app picker was removed in v131) |
 | `PROFILE` | object, below | branding + the personal Home/Fuel/Log cards |
-| `SERVER` | `{push, inbox, autofill, drafts, photos}` or `null` | which companion-server features exist |
+| `SERVER` | `{push, inbox, autofill, drafts, photos, money?}` or `null` | which companion-server features exist (`money`: the Money tab, v128) |
 
 `PROFILE` fields (strings may contain inline HTML; they are the owner's own text):
 `name`, `title` (page title + Home heading), `shortName` (home-screen label), `eyebrow`, `seasonWords?:{to, during}` (the Home hero's words around `SEASON`; default "to the season" / "in-season"), `tz` (named in the

@@ -10,10 +10,10 @@ ok(!/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?\b/.test(html),'viewport 
 const unlabelled=h=>{const ids=new Set([...h.matchAll(/<label[^>]*\sfor="([^"]+)"/g)].map(m=>m[1]));
  return [...h.matchAll(/<(input|textarea)\b([^>]*)>/g)].filter(m=>!/aria-label="[^"]+"/.test(m[2])&&!ids.has((m[2].match(/\sid="([^"]+)"/)||[])[1])).map(m=>m[0].slice(0,60))};
 ok(!unlabelled(html).length,'index.html: every input/textarea is labelled'+(unlabelled(html).length?' — missing: '+unlabelled(html).join(' | '):''));
-// rendered: each day's sections, the food picker/log, the weigh-in list, the cardio tab
+// rendered: each day's sections, the food log, the weigh-in list, the cardio tab
 const probe=`(function(){var R={html:[]},$=function(id){return document.getElementById(id)};
  DAYS.forEach(function(d){setDay(d.k);var D=dayObj(d.k);SECTIONS.forEach(function(s){if((D.secs[s.k]||[]).length||s.always){setSec(s.k);R.html.push($('content').innerHTML)}})});
- R.html.push($('foodPicker').innerHTML,$('logList').innerHTML,$('bwList').innerHTML,cardioSectionHtml());
+ R.html.push($('logList').innerHTML,$('bwList').innerHTML,cardioSectionHtml());
  var k=DAYS.map(function(d){return d.k}).filter(function(k){return (dayObj(k).secs.main||[]).length})[0];setDay(k);setSec('main');R.first=k+'main0';chk(R.first);renderContent();R.after=$('content').innerHTML;return R})()`;
 const n=run(MOD,2026,9,26,{probe,seed:[['dj-seeded','x'],['dj-bw-log','[{"d":"2026-10-25","w":150}]'],['dj-foodlog-2026-10-26','[{"id":"f1","n":"x","kcal":1,"p":1,"c":1,"f":1}]']]});
 if(n.fatal){ok(false,'threw '+n.fatal.split('\n')[0]);return}

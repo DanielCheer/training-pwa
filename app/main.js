@@ -65,20 +65,25 @@ renderWk();
 renderBW();
 renderWorkoutStats();
 renderSheetUrl();
-renderFoodPicker();renderFoodLog();renderMealHistory();renderDayReview();renderCardio();
+renderFoodLog();renderMealHistory();renderDayReview();renderCardio();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
 if(HAS_SERVER){
  /* foreground sync: Claude's inbox in, queued meal photos up, then the snapshot out (so the PC
     sees the uploaded photo paths), plus the auto-fill status for the strip */
  const fgSync=()=>{syncServerSyncedIds().then(()=>syncSharedLog()).then(()=>flushPhotoQueue()).then(()=>pushDeviceLogs());
   fetchAutofillState().then(()=>renderFoodLog());
-  fetchDraftState().then(s=>{if(s)applyDrafts(s);renderFoodLog();renderMealHistory();awaitDrafts()})};
+  fetchMoney(); // v128: no-op unless SERVER.money
+  refreshDrafts()};
+ /* v132: the drafts are what changes while DJ is away (the PC drafts the meal he just logged), so every
+    return to the app refetches them — not only when the 60 s full-sync gate opens. */
+ const refreshDrafts=()=>fetchDraftState().then(s=>{if(s)applyDrafts(s);renderFoodLog();renderMealHistory();awaitDrafts()});
  fgSync();lastSharedSync=Date.now();
- window.addEventListener('online',()=>{flushPhotoQueue()});
+ window.addEventListener('online',()=>{flushPhotoQueue().then(()=>pushNowWithRetry())}); // v132: back online → the PC gets the log now
  document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&Date.now()-lastSharedSync>60000){
    lastSharedSync=Date.now();
    fgSync()}
+  else if(document.visibilityState==='visible')refreshDrafts();
   else if(document.visibilityState==='hidden'&&pushTO!==null){
    /* app being backgrounded with a debounced push still pending — flush it now via
       sendBeacon (survives the page being suspended, unlike a fetch we'd never finish) */

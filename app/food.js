@@ -1,4 +1,4 @@
-/* app/food.js — bodyweight + cardio logs, the food picker and food log, meal capture (pending meals, photos queued in IndexedDB), local drafts, the auto-fill status strip, Meal History and the food CSV. */
+/* app/food.js — bodyweight + cardio logs, the food log, meal capture (pending meals, photos queued in IndexedDB), local drafts, the auto-fill status strip, Meal History and the food CSV. */
 /* Weekly bodyweight log — Home tab, Sunday-morning weigh-ins, localStorage only, this phone. */
 function loadBW(){try{return JSON.parse(localStorage.getItem('dj-bw-log')||'[]')}catch(e){return[]}}
 function saveBW(){
@@ -68,18 +68,6 @@ function renderCardio(){
 }
 
 function loadFoodLog(){return foodLogFor(todayKey())}
-function loadCustomFoods(){try{return JSON.parse(localStorage.getItem('dj-customfoods')||'[]')}catch(e){return[]}}
-function allFoods(){return FOODS.concat(loadCustomFoods())}
-const r1=rnd1; // dedup: identical rounding to rnd1() — aliased to avoid churning the food-log call sites
-function addFood(idx){
- const inp=$("fq"+idx),qty=parseFloat(inp?inp.value:1)||1;
- const f=allFoods()[idx];if(!f)return;
- const log=loadFoodLog();
- const entry={id:newFoodId(),at:new Date().toISOString(),n:f[0]+(qty!=1?" ×"+qty:""),kcal:r1(f[1]*qty),p:r1(f[2]*qty),c:r1(f[3]*qty),f:r1(f[4]*qty)};
- NUTRIENTS.forEach(nu=>{if(typeof f[nu.ti]=='number')entry[nu.k]=r1(f[nu.ti]*qty)});
- log.push(entry);
- lsSet('dj-foodlog-'+todayKey(),JSON.stringify(log));
- renderFoodLog();schedulePush()}
 function newFoodId(){return 'f-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)}
 function delFoodLogEntry(i){const log=loadFoodLog(),e=log[i];if(!e)return;if(e.photoQueued)photoQueueDel(e.id);log.splice(i,1);lsSet('dj-foodlog-'+todayKey(),JSON.stringify(log));renderFoodLog();schedulePush()}
 /* Meal edit — an inline form on the row (was four prompt()s whose typos became 0 kcal and still
@@ -118,41 +106,30 @@ function foodEditForm(e){
 const FOOD_FORM_IDS=['fe-n',...MEAL_FIELDS.map(([k])=>'fe-'+k)];
 function keepFormState(ids){const s={};ids.forEach(id=>{const el=$(id);if(el)s[id]={v:el.value,d:el.defaultValue}});return s}
 function restoreFormState(s){Object.keys(s).forEach(id=>{const el=$(id);if(el){el.defaultValue=s[id].d;el.value=s[id].v}})}
-function addCustomFood(){
- const n=$("cfName").value.trim(),kcal=parseFloat($("cfKcal").value);
- const p=parseFloat($("cfP").value)||0,c=parseFloat($("cfC").value)||0,f=parseFloat($("cfF").value)||0;
- if(!n||!kcal)return;
- const cf=loadCustomFoods();cf.push([n,kcal,p,c,f]);
- lsSet('dj-customfoods',JSON.stringify(cf));
- $("cfName").value="";$("cfKcal").value="";$("cfP").value="";$("cfC").value="";$("cfF").value="";
- renderFoodPicker();schedulePush()}
-function renderFoodPicker(){
- const el=$("foodPicker");if(!el)return;
- el.innerHTML=allFoods().map((f,i)=>
-  `<div class="logentry" style="align-items:center">
-    <div style="flex:1"><div class="logtxt" style="font-weight:700;font-size:13.5px">${escHtml(f[0])}</div><div class="small">${f[1]} kcal · ${f[2]}p ${f[3]}c ${f[4]}f</div></div>
-    <label class="vh" for="fq${i}">Servings of ${escAttr(f[0])}</label><input type="number" id="fq${i}" value="1" step="0.5" style="width:44px;background:var(--card2);border:1px solid var(--bd);border-radius:6px;padding:6px 2px;color:var(--tx);text-align:center;margin-right:6px">
-    <button onclick="addFood(${i})" style="background:var(--gr);color:#00110F;font-weight:800;border-radius:6px;padding:7px 12px;font-size:12px;white-space:nowrap">Add</button>
-   </div>`
- ).join("")}
 function renderFoodLog(){
  const totEl=$("logTotals"),listEl=$("logList");if(!totEl||!listEl)return;
  const log=loadFoodLog();
- const tot=dayFoodTotals(todayKey()),T=DAY_TARGETS;
- const bar=(val,hi,col)=>`<div class="sbg"><div class="sbf" style="width:${Math.min(100,Math.round(val/hi*100))}%;background:${col}"></div></div>`;
+ /* v132: the ONE place a draft counts — provisionally (tot.prov = final + countable drafts), marked ≈, its
+    share drawn as a lighter bar segment. The final count replaces it; everything else reads tot.final. */
+ const tot=dayFoodTotals(todayKey()),T=DAY_TARGETS,P=tot.prov,F=tot.final,dn=tot.draft.n,ap=dn?'≈':'';
+ const pct=(v,hi)=>Math.max(0,Math.min(100,Math.round(v/hi*100)));
+ const bar=(fin,prov,hi,col)=>{const a=pct(fin,hi),b=Math.max(0,pct(prov,hi)-a);
+  return `<div class="sbg"><div class="sbf" style="width:${a}%;background:${col}"></div>${b?`<div class="sbf sbd" style="width:${b}%;background:${col}"></div>`:''}</div>`};
+ const photoDraft=dn&&log.some(e=>draftCountable(e)&&e.draft.src&&e.draft.src!=='text');
+ const af=serverHas('autofill')?loadAutofillState():null,afFailed=!!(tot.pend&&af&&!AUTOFILL_OK.includes(af.lastResult));
  const nutRow=NUTRIENTS.map(nu=>{
-  const has=tot[nu.k+'N']>0,v=Math.round(tot[nu.k]),tgt=nu.kind=='ceil'?'≤'+nu.tgt[1]:nu.tgt[0]+'–'+nu.tgt[1];
+  const has=F[nu.k+'N']>0,v=Math.round(F[nu.k]),tgt=nu.kind=='ceil'?'≤'+nu.tgt[1]:nu.tgt[0]+'–'+nu.tgt[1];
   let col=!has?'var(--dim)':(nu.kind=='ceil'&&v>nu.tgt[1])||(nu.kind=='floor'&&v<nu.tgt[0])?'var(--ye)':'var(--tx)';
   return `<span>${nu.label} <b style="color:${col}">${has?v+'g':'—'}</b><span style="color:var(--dim)"> /${tgt}</span></span>`;
  }).join('');
  totEl.innerHTML=`
-  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Calories</span><span><b style="color:var(--or)">${Math.round(tot.kcal)}</b><span style="color:var(--mu)"> / ${T.kcal[0]}–${T.kcal[1]}</span></span></div>${bar(tot.kcal,T.kcal[1],"var(--or)")}</div>
-  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Protein</span><span><b style="color:var(--cy)">${Math.round(tot.p)}g</b><span style="color:var(--mu)"> / ${T.p[0]}–${T.p[1]}g</span></span></div>${bar(tot.p,T.p[1],"var(--cy)")}</div>
-  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Carbs</span><span><b style="color:var(--gr)">${Math.round(tot.c)}g</b><span style="color:var(--mu)"> / ${T.c[0]}–${T.c[1]}g</span></span></div>${bar(tot.c,T.c[1],"var(--gr)")}</div>
-  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Fat</span><span><b style="color:var(--pu)">${Math.round(tot.f)}g</b><span style="color:var(--mu)"> / ${T.f[0]}–${T.f[1]}g</span></span></div>${bar(tot.f,T.f[1],"var(--pu)")}</div>
+  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Calories</span><span><b style="color:var(--or)">${ap}${Math.round(P.kcal)}</b><span style="color:var(--mu)"> / ${T.kcal[0]}–${T.kcal[1]}</span></span></div>${bar(F.kcal,P.kcal,T.kcal[1],"var(--or)")}</div>
+  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Protein</span><span><b style="color:var(--cy)">${ap}${Math.round(P.p)}g</b><span style="color:var(--mu)"> / ${T.p[0]}–${T.p[1]}g</span></span></div>${bar(F.p,P.p,T.p[1],"var(--cy)")}</div>
+  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Carbs</span><span><b style="color:var(--gr)">${ap}${Math.round(P.c)}g</b><span style="color:var(--mu)"> / ${T.c[0]}–${T.c[1]}g</span></span></div>${bar(F.c,P.c,T.c[1],"var(--gr)")}</div>
+  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Fat</span><span><b style="color:var(--pu)">${ap}${Math.round(P.f)}g</b><span style="color:var(--mu)"> / ${T.f[0]}–${T.f[1]}g</span></span></div>${bar(F.f,P.f,T.f[1],"var(--pu)")}</div>
   <div class="small" style="display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:9px;padding-top:8px;border-top:1px solid var(--bd);color:var(--mu)">${nutRow}</div>
-  ${tot.pend?`<div class="small" style="margin-top:8px;color:var(--ye);font-weight:700">⏳ ${tot.pend} meal${tot.pend==1?'':'s'} pending — not counted above yet</div>`:''}
-  ${tot.draft.n?`<div class="small" style="margin-top:3px;color:var(--mu)">≈${Math.round(tot.draft.kcal)} kcal · ≈${Math.round(tot.draft.p)}g protein in ${tot.draft.n} draft${tot.draft.n==1?'':'s'} — not counted; tonight's count replaces ${tot.draft.n==1?'it':'them'}</div>`:''}`;
+  ${tot.waiting?`<div class="small" style="margin-top:8px;color:var(--ye);font-weight:700">⏳ ${tot.waiting} meal${tot.waiting==1?'':'s'} pending — not counted above yet</div>`:''}
+  ${dn?`<div class="small" style="margin-top:${tot.waiting?3:8}px;color:var(--mu)">incl. ≈${Math.round(tot.draft.kcal)} kcal · ≈${Math.round(tot.draft.p)}g protein from ${dn} draft${dn==1?'':'s'} — tonight's count replaces ${dn==1?'it':'them'}${photoDraft?' · photo drafts run high':''}</div>`:''}${afFailed?`<div class="small" style="margin-top:3px;color:var(--or)">Last count failed — ${escHtml(afFailReason(af))}. Tap Count now to retry.</div>`:''}`;
  const title=$("loggedTitle");
  if(title)title.textContent=todayKey()===localDayKey()?"Logged Today":"Logged Today · still "+fmtHistDate(todayKey())+" until "+fmtHour(FOOD_DAY_ROLL_HOUR);
  const skipped=autofillSkipReasons(),dskip=draftSkipFor(loadDraftState());
@@ -167,8 +144,10 @@ function renderFoodLog(){
    :`<button onclick="event.stopPropagation();pickFoodPhoto('${e.id}')" title="Add a photo" aria-label="Add a photo" style="width:42px;height:42px;border-radius:8px;background:var(--card2);border:1px solid var(--bd);color:var(--mu);font-size:17px;margin-right:9px;flex:none;padding:0">📷</button>`;
   const ds=e.pending&&!sameDraftInputs(e)?dskip(e):null;
   const draftTxt=!e.pending?'':sameDraftInputs(e)
-   ?` · <b style="color:var(--tx)">≈${Math.round(e.draft.kcal)} kcal</b> · ${Math.round(e.draft.p)}P ${Math.round(e.draft.c)}C ${Math.round(e.draft.f)}F <span style="color:var(--mu)">draft</span>`
-   :ds?` · <span style="color:var(--mu)">draft: ${escHtml(ds.reason)}</span>`
+   ?(draftCountable(e)
+    ?` · <b style="color:var(--tx)">≈${Math.round(e.draft.kcal)} kcal</b> · ${Math.round(e.draft.p)}P ${Math.round(e.draft.c)}C ${Math.round(e.draft.f)}F <span style="color:var(--mu)">draft, counted ≈</span>`
+    :` · <span style="color:var(--mu)">≈${Math.round(e.draft.kcal)} ${e.draft.hold?escHtml(DRAFT_HOLD_TXT[e.draft.hold]||'unsure'):'duplicate'} — not counted</span>`)
+   :ds?` · <span style="color:var(--mu)">draft: ${escHtml(DRAFT_SKIP_TXT[ds.reason]||ds.reason)}</span>`
    :(e.photoQueued&&!e.photo)||!serverHas('drafts')?'':' · <span style="color:var(--mu)">drafting…</span>'; // no drafts without the PC (static demo)
   const counter=serverHas('autofill')?'counted by the nightly auto-fill or “Count now”':'not counted until it has numbers: tap it to type them';
   const sub=e.pending
@@ -194,9 +173,9 @@ function renderMealHistory(){
  if(!dates.length){el.innerHTML='<div class="small">No earlier days logged yet — today\'s meals are in the card above.</div>';return}
  el.innerHTML=dates.map(d=>{
   const items=byDate[d];
-  const t=dayFoodTotals(d); // same pending-excluding sum as the Logged Today card
+  const t=dayFoodTotals(d),F=t.final; // the record: finals only (drafts never count here)
   const rows=items.map(e=>`<div class="small" style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--bd)"><span style="flex:1;display:flex;align-items:center;gap:8px">${e.photo?`<img src="${e.photo}" alt="" onerror="this.style.display='none'" onclick="playImg('${e.photo}')" style="${HIST_THUMB}">`:e.photoQueued?`<img data-qid="${e.id}" alt="" style="${HIST_THUMB};border:1px dashed var(--ye)">`:''}<span>${escHtml(e.n||'Photo meal')}</span></span><span style="color:${e.pending?'var(--ye)':'var(--mu)'};white-space:nowrap">${e.pending?(sameDraftInputs(e)?`⏳ ≈${Math.round(e.draft.kcal)} draft`:'⏳ pending'):`${Math.round(e.kcal)} · ${Math.round(e.p)}P ${Math.round(e.c)}C ${Math.round(e.f)}F`}</span></div>`).join('');
-  return `<details style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${Math.round(t.kcal)} kcal · ${Math.round(t.p)}g P${t.pend?` <span style="color:var(--ye)">(${t.pend} pending${t.draft.n?' · ≈'+Math.round(t.draft.kcal)+' draft':''})</span>`:''}</span></summary><div style="margin-top:6px">${rows}</div></details>`;
+  return `<details style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${Math.round(F.kcal)} kcal · ${Math.round(F.p)}g P${t.pend?` <span style="color:var(--ye)">(${t.pend} pending${t.draft.n?' · ≈'+Math.round(t.draft.kcal)+' draft':''})</span>`:''}</span></summary><div style="margin-top:6px">${rows}</div></details>`;
  }).join('');
  hydrateQueuedThumbs(el);
 }
@@ -207,8 +186,8 @@ function renderMealHistory(){
    shared-log.json; the merge below clears `pending`. Pending meals are never counted as 0.
    Photos: downscaled to JPEG, held in IndexedDB (`dj-food`/`photos`, keyed by entry id) with
    `photoQueued:true` on the entry until /upload-food succeeds — so nothing is lost offline.
-   v119: within about a minute a local-model DRAFT (≈ numbers, entry.draft) appears on the row; it is
-   never counted — see applyDrafts(). */
+   v119: within about a minute a local-model DRAFT (≈ numbers, entry.draft) appears on the row; v132: it
+   counts provisionally on the Today card only — see applyDrafts() / draftCountable(). */
 /* Companion server (D2) — SERVER (data/profile.js) lists the server features this profile has
    ({push,inbox,autofill,drafts,photos}); null = a static checkout (the public demo) with none. The
    network paths also need an http(s) origin: file:// has no server behind it. Computed once. */
@@ -227,10 +206,12 @@ function addPendingMeal(text){
  const date=todayKey(),log=foodLogFor(date),e={id:newFoodId(),at:new Date().toISOString(),n:text,pending:true,kcal:0,p:0,c:0,f:0};
  log.push(e);lsSet('dj-foodlog-'+date,JSON.stringify(log));
  return {date,id:e.id}}
+/* v132: a new meal goes to the PC NOW (not after the 4 s debounce), so the draft starts while DJ is still
+   in the app; pushNowWithRetry() (app/sync.js) retries a failed push on PUSH_RETRY_S. */
 function takeMealText(){const ta=$("mealText"),t=(ta&&ta.value||'').trim();if(ta)ta.value='';return t}
 function logTextMeal(){
  const ta=$("mealText");if(!ta||!ta.value.trim()){if(ta)ta.focus();return}
- addPendingMeal(takeMealText());renderFoodLog();schedulePush();awaitDrafts()}
+ addPendingMeal(takeMealText());renderFoodLog();pushNowWithRetry();awaitDrafts()}
 /* v118: the picker allows several photos at once — one pending meal per photo (DJ shoots each dish
    separately; the nightly batch sees them all together, so a photo that repeats another meal gets
    skipped by the estimator rather than double-counted). Typed text rides on the FIRST photo's meal.
@@ -241,7 +222,7 @@ async function onFoodPhotoPicked(inp){
  if(_photoTarget!=null){const id=_photoTarget;_photoTarget=null;rememberThumb(id,files[0]);renderFoodLog();return queueFoodPhoto(id,todayKey(),files[0])}
  const text=takeMealText(),refs=files.map((f,i)=>addPendingMeal(i===0?text:''));
  refs.forEach((r,i)=>rememberThumb(r.id,files[i]));
- renderFoodLog();schedulePush();
+ renderFoodLog();pushNowWithRetry();
  awaitDrafts();
  for(let i=0;i<files.length;i++)await queueFoodPhoto(refs[i].id,refs[i].date,files[i])}
 function downscaleToJpeg(file,max=1600){
@@ -307,11 +288,12 @@ function hydrateQueuedThumbs(el){
    halves of this pipeline can die silently: the phone→PC push (dj-push-last, set on every 200 from
    /push-logs) and the PC's auto-fill run (autofill-state.json, fetched network-only, cached in the
    non-dj- key af-state so it shows offline and is never echoed back in the push). */
-/* v119 — local DRAFT estimates. draft-food.py (on the PC, a local model pinned to the RTX 3070) drafts
-   each pending meal within about a minute of the push and writes draft-state.json (single writer,
+/* v119 — local DRAFT estimates. draft-food.py (on the PC, a local model on the GPU named in its config)
+   drafts each pending meal within about a minute of the push and writes draft-state.json (single writer,
    network-only here). applyDrafts() copies a draft onto its meal as entry.draft = {kcal,p,c,f,of,src,
-   basis,at,model}. A draft is NEVER a count: `pending` stays, counted totals / verdict / Sheet ignore
-   it, and the nightly Claude count replaces it (the draft is kept so draft-vs-final can be measured).
+   basis,at,model,hold?}. `pending` stays, and the record (Meal History, verdict, Sheet, CSV macros)
+   ignores it; v132: the Today card counts it provisionally (≈) when draftCountable(), until the nightly or
+   Count-now Claude count replaces it (the draft is kept so draft-vs-final can be measured).
    `of` = the inputs it was computed from; once DJ renames the meal or adds a photo it is stale. */
 function loadDraftState(){try{return JSON.parse(localStorage.getItem('draft-state')||'null')}catch(e){return null}}
 function fetchDraftState(){
@@ -319,6 +301,12 @@ function fetchDraftState(){
  return fetch('draft-state.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)
   .then(s=>{if(s&&s.lastRun)lsSet('draft-state',JSON.stringify(s));return s}).catch(()=>null)}
 function sameDraftInputs(e){const d=e&&e.draft,of=d&&d.of;return !!(of&&(e.n||'')===(of.n||'')&&(e.photo||'')===(of.photo||''))}
+/* v132: the ONE rule for "this draft counts (provisionally, Today card only)": a pending meal whose draft is
+   current, not held by the worker's guard, and not reported by the last final count as a duplicate of a
+   meal already counted (counting it would double that meal). */
+function draftCountable(e){return !!(e&&e.pending&&sameDraftInputs(e)&&!e.draft.hold&&!autofillDuplicateOf(e.id))}
+function autofillDuplicateOf(id){const s=loadAutofillState(),sk=s&&Array.isArray(s.skipped)?s.skipped:[];
+ const x=sk.find(k=>k&&k.id===id&&typeof k.duplicateOf=='string');return x?x.duplicateOf:null}
 function draftSkipFor(st){const sk=st&&Array.isArray(st.skipped)?st.skipped:[];
  return e=>sk.find(x=>x&&x.id===e.id&&x.of&&(e.n||'')===(x.of.n||'')&&(e.photo||'')===(x.of.photo||''))||null}
 function findFoodEntry(id){ // across every day — a meal may have been re-dated by food-move
@@ -336,7 +324,8 @@ function applyDrafts(st){
   if(!d||!['kcal','p','c','f'].every(k=>typeof d[k]=='number'&&isFinite(d[k]))||!d.of){console.error('draft-state: malformed draft ignored: '+id);continue}
   const e=loc.log[loc.idx];
   if(e.draft&&String(e.draft.at||'')>=String(d.at||''))continue; // already have this (or a newer) one
-  e.draft={kcal:d.kcal,p:d.p,c:d.c,f:d.f,of:{n:d.of.n||'',photo:d.of.photo||''},src:d.src||'',basis:String(d.basis||'').slice(0,120),at:d.at||'',model:d.model||''};
+  e.draft={kcal:d.kcal,p:d.p,c:d.c,f:d.f,of:{n:d.of.n||'',photo:d.of.photo||''},src:d.src||'',basis:String(d.basis||'').slice(0,120),at:d.at||'',model:d.model||'',
+   ...(typeof d.hold=='string'&&d.hold?{hold:d.hold}:{})}; // v132: a held draft keeps its number but never counts
   lsSet(loc.key,JSON.stringify(loc.log));
   touched=true;if(loc.date===todayKey())touchedToday=true}
  if(touched)schedulePush();
@@ -361,6 +350,7 @@ function awaitDrafts(){ // bounded poll while visible and a draft is expected; n
  return _draftWaitP}
 function draftSummary(s){
  if(s.lastResult=='drafted'||s.lastResult=='empty'||s.lastResult=='nothing-ready')return 'ok';
+ if(DRAFT_GPU_BUSY.includes(s.lastResult))return DRAFT_SKIP_TXT[s.lastResult]+' (no CPU fallback)';
  if(s.lastResult=='running')return 'drafting…';
  if(s.lastResult=='nothing-usable')return "couldn't size the last meal";
  return 'FAILED — '+s.lastResult+(s.error?': '+s.error:'')}
@@ -372,6 +362,8 @@ function fetchAutofillState(){
  if(!serverHas('autofill'))return Promise.resolve(null);
  return fetch('autofill-state.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)
   .then(s=>{if(s&&s.lastRun)lsSet('af-state',JSON.stringify(s));return s}).catch(()=>null)}
+/* The last final count's failure in words for the Today card ("You've hit your weekly limit · resets 7am"). */
+function afFailReason(s){return String(s.error||s.lastResult||'').replace(/^claude error:\s*/,'').slice(0,140)}
 function autofillSkipReasons(){const s=loadAutofillState(),o={};if(s&&Array.isArray(s.skipped))s.skipped.forEach(x=>{if(x&&x.id)o[x.id]=String(x.reason||'')});return o}
 function afSummary(s){
  if(!s)return 'no run seen yet';

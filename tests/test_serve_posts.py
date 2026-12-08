@@ -316,3 +316,62 @@ def _send_quietly(s, data):
         s.sendall(data)
     except OSError:
         pass   # the server may stop reading after its linger window - the answer is what matters
+
+
+# ---------- v132: idempotent meal-photo upload; a landed photo wakes the draft worker ----------
+
+def test_the_same_photo_again_reuses_its_name_and_refunds(server, tmp_path):
+    q = '/upload-food?date=2026-10-26&id=f-1'
+    assert post(server, q, b'jpegbytes', UP) == (200, {'ok': True, 'saved': 'food-photos/2026-10-26-f-1.jpg', 'bytes': 9})
+    assert post(server, q, b'jpegbytes', UP) == (200, {'ok': True, 'saved': 'food-photos/2026-10-26-f-1.jpg', 'bytes': 9}), \
+        'a retry whose answer the phone never saw is the same file, not a "-1.jpg"'
+    assert sorted(p.name for p in (tmp_path / 'food-photos').iterdir()) == ['2026-10-26-f-1.jpg']
+    budget = json.loads((tmp_path / 'private' / 'upload-budget.json').read_text(encoding='utf-8'))
+    assert budget['bytes'] == 9, 'the duplicate bytes are given back'
+    status, body = post(server, q, b'other-bytes', UP)
+    assert status == 200 and body['saved'] == 'food-photos/2026-10-26-f-1-1.jpg', 'different bytes never clobber'
+
+
+def test_videos_are_not_deduplicated(server, tmp_path):
+    hv = {**UP, 'Content-Type': 'video/mp4'}
+    assert post(server, '/upload-video?name=a.mp4', b'vid', hv)[1]['saved'] == 'a.mp4'
+    assert post(server, '/upload-video?name=a.mp4', b'vid', hv)[1]['saved'] == 'a-1.mp4'
+
+
+def _with_drafter(tmp_path, monkeypatch, entries):
+    (tmp_path / 'draft-food.py').write_text('# stand-in', encoding='utf-8')
+    (tmp_path / 'device-logs.json').write_text(json.dumps(
+        {'v': 1, 'pushedAt': '2026-10-26T15:00:00Z', 'seq': 1, 'ls': {'dj-foodlog-2026-10-26': json.dumps(entries)}}), encoding='utf-8')
+    spawned = []
+    monkeypatch.setattr(serve.subprocess, 'Popen', lambda cmd, **k: spawned.append(cmd))
+    return spawned
+
+
+def settled(spawned, want):
+    """The spawn runs after the answer is sent: give the handler thread a moment."""
+    import time
+    for _ in range(50):
+        if len(spawned) >= want:
+            break
+        time.sleep(0.02)
+    time.sleep(0.1)
+    return spawned
+
+
+def test_a_landed_meal_photo_spawns_a_draft(server, tmp_path, monkeypatch):
+    spawned = _with_drafter(tmp_path, monkeypatch, [{'id': 'f-1', 'n': '', 'pending': True, 'photoQueued': True}])
+    assert post(server, '/upload-food?date=2026-10-26&id=f-1', b'jpeg', UP)[0] == 200
+    assert len(settled(spawned, 1)) == 1 and spawned[0][1].endswith('draft-food.py') and spawned[0][-1] == '--trigger=push'
+
+
+def test_an_upload_for_a_meal_that_needs_no_draft_spawns_nothing(server, tmp_path, monkeypatch):
+    spawned = _with_drafter(tmp_path, monkeypatch, [{'id': 'f-1', 'n': 'eggs', 'kcal': 200, 'p': 1, 'c': 1, 'f': 1}])
+    assert post(server, '/upload-food?date=2026-10-26&id=f-1', b'jpeg', UP)[0] == 200
+    assert settled(spawned, 1) == []
+
+
+def test_a_push_with_only_a_queued_photo_no_longer_spawns_a_warm_up(server, tmp_path, monkeypatch):
+    spawned = _with_drafter(tmp_path, monkeypatch, [])
+    payload = dict(PUSH, ls={'dj-foodlog-2026-10-26': json.dumps([{'id': 'f-2', 'n': '', 'pending': True, 'photoQueued': True}])})
+    assert push(server, payload)[0] == 200
+    assert settled(spawned, 1) == [], 'the upload itself wakes the worker when the photo lands'

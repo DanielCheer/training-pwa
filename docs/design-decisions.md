@@ -110,12 +110,16 @@ negotiable.
 ## Errors never become data
 
 **Decision.** Meal estimates fail closed. A model error, a timeout, an "unsure" answer or numbers that don't
-add up leave the meal `pending` with a reason the app shows. Only the nightly Claude run counts a meal; the
-local model's draft is displayed apart and never enters a total.
+add up leave the meal `pending` with a reason the app shows. Only the nightly Claude run (or Count now)
+makes a meal final. Since v132 the local model's draft counts provisionally on the Today card only, marked ≈,
+until that final replaces it; a draft that looks like a known model miss is held and not counted.
 
 **Why.** A daily total is only useful if every number in it is real. An error that turns into a plausible
 value makes the totals look fine while being wrong, and nobody would notice. A pending meal is honest; a
-made-up number is not. Keeping the draft out of the count also keeps draft-vs-final accuracy measurable.
+made-up number is not. Keeping the draft out of the record (history, verdict, Sheet, CSV) and out of the
+counting prompt also keeps draft-vs-final accuracy measurable. The owner chose (2026-12-08) to see a meal on
+the Today bars the moment he logs it; a provisional ≈ share that the final replaces gives him that without
+letting a draft become data.
 
 ## Derive, don't duplicate
 

@@ -88,33 +88,52 @@ failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the two path
    number and does all file I/O: valid answers become `food-update` entries; anything else stays pending
    with its reason.
 4. Write `autofill-state.json` (served network-only to the status strip):
-   `{v: 2, lastRun, startedBy, lastResult, filled[], skipped[{id, reason}], pending, snapshotAt, durationS, error}`.
+   `{v: 2, lastRun, startedBy, lastResult, filled[], skipped[{id, reason, duplicateOf?}], pending, snapshotAt, durationS, error}`.
+   v132: the prompt lists what is already counted on the pending meals' food days (the phone's counted meals
+   and the inbox's food entries, final numbers only). A pending meal that repeats one is estimated as the
+   remainder, or skipped with `duplicateOf: <counted id>` (kept only when that id really is in the list);
+   the app then stops counting that meal's draft.
 
 An empty run never calls the model. `autofill.off` in the app folder pauses it.
 
 ## 4. Drafts: `draft-food.py` → `draft-state.json`
 
-A draft is a quick, local, approximate number shown while a meal waits for the nightly count. **A draft is
-never a count.**
+A draft is a quick, local, approximate number for a meal that waits for the final count. **A draft is never
+the record.** v132: it counts *provisionally* in one place only, the Today card (marked ≈), until the final
+count replaces it.
 
-- **Trigger.** After each successful push, `serve.py` checks `food_common.draft_work()` and spawns the worker
-  when a pending meal needs a draft (or a photo is still queued, to warm the model). If one is already
-  running it touches `draft.poke`, and the worker re-scans before it exits. No timers, no polling.
-- **Model.** A separate Ollama instance on `127.0.0.1:11435`, one meal per request, photo downscaled to at
-  most 896 px. Each request names its own `keep_alive` (2 min per meal), and the model is unloaded
-  explicitly after the batch so its memory goes back right away.
+- **Trigger.** After each successful push, and after an `/upload-food` that lands a queued meal's photo,
+  `serve.py` checks `food_common.draft_work()` (a queued photo whose file is already on disk counts as
+  ready) and spawns the worker when a pending meal needs a draft. If one is already running it touches
+  `draft.poke`, and the worker re-scans before it exits.
+- **Model.** A separate Ollama instance on `127.0.0.1:11435`, on the GPU named in `private/server.json`
+  `draftGpu` (`{uuid, name, pciId, minFreeMiB}`, read only by `food_common.load_draft_gpu`; no default card).
+  One meal per request, photo downscaled to at most 896 px, `num_gpu` = all of the model's layers. Each
+  request names its own `keep_alive` (2 min per meal), and the model is unloaded explicitly after the batch
+  so the VRAM goes back right away. A timed-out meal is asked once more.
+- **Full offload or no draft.** Before loading, the card needs `minFreeMiB` free, else the meal gets the
+  transient skip `gpu-busy`. After an answer `/api/ps` must show `size_vram == size`, else the answer is
+  discarded, the model unloaded and the skip is `gpu-partial`. Both retry after 60 s and 180 s, then on the
+  next push; the meal stays pending and the row says "PC GPU busy". Never a CPU fallback.
 - **Answer contract.** `{items: [{name, kcal}], kcal, p, c, f, unsure, basis}`. `unsure`, items that don't
   add up to the total (beyond max(50 kcal, 10 %)), or macros that don't match the calories by Atwater
   (beyond 25 %) become a skip (`estimator-unsure`, `inconsistent`, `invalid-numbers`, `parse-error`). No
-  clamping, no correction factor. Transient failures (`ollama-down`, `timeout`, `http-error`) retry on the
-  next push; other skips wait until the meal's text or photo changes.
+  clamping, no correction factor. Transient failures (`ollama-down`, `timeout`, `http-error`, `gpu-busy`,
+  `gpu-partial`) retry on the next push; other skips wait until the meal's text or photo changes.
+- **Guard.** A valid answer can still be one of the model's known misses. It is kept with `hold` and is not
+  counted: `placeholder` (exactly 1000 kcal) or `off-history` (more than 2.5x above or below the median of
+  the owner's final meals with the same name in the last 30 days, at least 3 of them; else of all his final
+  meals, at least 10; with less history there is no check). The row shows "≈N unsure — not counted".
 - **State.** `{v: 1, lastRun, startedBy, lastResult, error, model, durationS, snapshotAt,
-  drafts: {<id>: {date, of: {n, photo}, kcal, p, c, f, src, basis, at, model}}, skipped: [{id, reason, of, transient, at}]}`.
+  drafts: {<id>: {date, of: {n, photo}, kcal, p, c, f, src, basis, at, model, ms, hold?}}, skipped: [{id, reason, of, transient, at}]}`.
   `of` records the inputs; if the meal's name or photo changes, the draft is stale.
 - **On the phone.** `applyDrafts()` copies a newer draft onto the meal as `entry.draft`. It never clears
-  `pending` and never enters the counted totals, the day verdict, the Sheet or the CSV's macro columns.
-  When the final count lands, the draft stays on the entry ("draft was ≈N"), so draft-vs-final accuracy can
-  be measured.
+  `pending`. `dayFoodTotals()` returns `{n, pend, final, draft, prov, unsure, waiting}` and no flat macros:
+  `prov` (= `final` + drafts that pass `draftCountable()`: current, not held, not a reported duplicate) feeds
+  the Today card only; Meal History, the day verdict and review, Review meals, the CSV's macro columns, the
+  Sheet and the autofill read `final`. Photo drafts run high and are not scaled; the card says so. When the
+  final count lands (the `food-update` merge clears `pending`), the draft leaves `prov` by construction and
+  stays on the entry ("draft was ≈N"), so draft-vs-final accuracy can be measured.
 - **Agent rules.** Never copy draft numbers into a `food-update`, never write drafts to the inbox, and never
   include `entry.draft` in the counting prompt, so the final estimate stays independent.
 
@@ -124,7 +143,10 @@ never a count.**
 
 - `POST /upload-food?date=YYYY-MM-DD&id=<meal id>` (image body): saves `food-photos/<date>-<id>.jpg`,
   no-clobber, 15 MB cap, returns `{ok, saved: "food-photos/…"}`. The app queues photos in IndexedDB and
-  uploads them when it can, so capture works offline.
+  uploads them when it can, so capture works offline. v132: idempotent - the same bytes again (a retry whose
+  answer was lost) return the stored name and refund the bytes, never a new `-1.jpg`; a landed photo wakes
+  the draft worker straight away. The app pushes a new meal at once and retries a failed push after 5, 15
+  and 45 s; coming back online pushes, and every return to the app refetches `draft-state.json`.
 - `POST /upload-video` (the `/upload` page): large files to `videos/`, served back with range support.
 - All uploads share a per-day byte budget and a free-disk floor; past either the server answers `507`.
 
@@ -135,6 +157,25 @@ app (`apps-script.gs`), which files them into "Workouts" and "Food" tabs and **d
 Sheet, so the phone and a server-side export can both send rows without duplicates.
 `server-synced.json` (`{v: 1, workoutIds: [], foodIds: []}`) tells the phone which ids a server-side export
 already sent; it is hygiene, the Sheet's dedup is the guarantee. Pending meals and drafts are never sent.
+
+## 8. Money tab: `GET /money.json` → the budget sheet (v128, optional)
+
+The owner's budget Google Sheet is the source of truth; the app only reads it. `budget-apps-script.gs` is
+bound to that sheet as a web app (Execute as: owner, access: anyone holding the URL **and** the key). It
+finds every block by its column-A label and every column by header text, so rows can move.
+
+- `private/budget.json` = `{"url": "https://script.google.com/macros/s/.../exec", "key": "..."}`, read by
+  `budget_common.py`. No file = 404 `{state: "not-configured"}`; a malformed file = 500 `config-error`.
+- `GET /money.json?month=YYYY-MM` → `{ok, fetchedAt, summary}`, cached 60 s per month in `serve.py`,
+  sent `Cache-Control: no-store`. A timeout, a non-JSON reply (Google's sign-in page) or `{ok:false}` from
+  the sheet = 502 `{state: "upstream-error", error}`. The URL and key never appear in a reply or a log.
+- `summary` = `{month, income, spent, leftOver, categories:[{name, budget, actual}], eatingOut:{category,
+  budget, actual, daysPerWeek, perDay, days:[wd], occasional:[wd], entries:[{date, amount}]},
+  debts:[{name, balance, rate, monthly, months}], expenseCategories, errors}`. Blank cells are `null`,
+  never 0; an error cell is `null` plus an `errors[]` line. The eat-out weekdays are sheet cells.
+- The phone keeps the last good copy in `money-state` (not a `dj-` key, so it never rides the device push).
+- The script's `doPost` (dedup by an `Id` column, `manual-match` for a hand-typed twin) is in place for the
+  receipt batch (v129); nothing calls it yet.
 
 ## 7. POST hardening (every endpoint)
 

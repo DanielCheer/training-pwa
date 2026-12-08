@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # DJ Training - helpers shared by the two meal estimators and the server:
 #   autofill-food.py  (the FINAL count: headless Claude, nightly 04:30 + "Count now")
-#   draft-food.py     (the instant DRAFT: local Qwen on the RTX 3070, after every phone push)
+#   draft-food.py     (the instant DRAFT: local Qwen on the GPU named in private/server.json, after every push)
 #   serve.py          (decides when to wake draft-food.py - needs the same "does a meal need a draft" rule)
-# One copy of each rule lives here so the three can't drift apart.
+#   server-watchdog.py (starts the draft model server on that same configured GPU)
+# One copy of each rule lives here so they can't drift apart.
 
-import json, os, re, time, tempfile
+import json, os, re, shutil, subprocess, time, tempfile
 from datetime import datetime, timezone
 
 MACROS = ('kcal', 'p', 'c', 'f')
@@ -165,18 +166,36 @@ def same_inputs(entry, rec):
     return isinstance(of, dict) and draft_inputs(entry) == {'n': of.get('n') or '', 'photo': of.get('photo') or ''}
 
 
-def draft_work(ls, state):
+def food_photo_name(date, fid):
+    """The file name /upload-food stores a meal photo under (serve.py) - and where the draft worker looks
+    for a photo the phone has uploaded but not yet reported back in a push. One rule for both."""
+    return '%s-%s.jpg' % (date, re.sub(r'[^A-Za-z0-9-]', '', fid or '') or 'meal')
+
+
+def uploaded_photo(app_dir, date, entry):
+    """'food-photos/<name>' when this queued meal's photo is already on disk, else None."""
+    name = food_photo_name(date, entry.get('id'))
+    return 'food-photos/' + name if os.path.isfile(os.path.join(app_dir, 'food-photos', name)) else None
+
+
+def draft_work(ls, state, find_photo=None):
     """Split pending meals into (ready, waiting) for the draft worker.
     ready   = pending, photo uploaded (or text-only), and no current draft / non-transient skip for
               the same inputs (on the phone entry or in draft-state.json).
-    waiting = photo still queued on the phone (it can't be drafted until /upload-food lands)."""
+    waiting = photo still queued on the phone (it can't be drafted until /upload-food lands).
+    find_photo(date, entry) -> 'food-photos/..' or None: a queued photo whose upload already landed on
+    disk counts as ready (the phone's next push would only report the path); the ready entry is then a
+    copy carrying that `photo`, so the draft's `of` matches what the phone will hold."""
     state = state if isinstance(state, dict) else {}
     drafts = state.get('drafts') if isinstance(state.get('drafts'), dict) else {}
     skips = {s.get('id'): s for s in (state.get('skipped') or []) if isinstance(s, dict)}
     ready, waiting = [], []
     for date, e in pending_food_entries(ls):
         if e.get('photoQueued') and not e.get('photo'):
-            waiting.append((date, e)); continue
+            found = find_photo(date, e) if find_photo else None
+            if not found:
+                waiting.append((date, e)); continue
+            e = dict(e, photo=found)
         if not (e.get('n') or e.get('photo')):
             continue   # nothing to estimate from
         if same_inputs(e, e.get('draft')) or same_inputs(e, drafts.get(e['id'])):
@@ -186,3 +205,98 @@ def draft_work(ls, state):
             continue
         ready.append((date, e))
     return ready, waiting
+
+
+# ---------- the draft GPU (private/server.json "draftGpu") ----------
+# The draft model runs on ONE named GPU. Which one is owner config, never code: there is no default card,
+# and a missing or malformed entry stops the draft path loudly (FAULT gpu-config in the watchdog,
+# config-error in draft-food.py). pciId is written the way Ollama's log prints it ("0000:2b:00.0").
+
+DRAFT_GPU_KEYS = ('uuid', 'name', 'pciId', 'minFreeMiB')
+_GPU_UUID = re.compile(r'^GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+_PCI_ID = re.compile(r'^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$')
+NVIDIA_SMI_TIMEOUT_S = 15
+
+
+class GpuConfigError(ValueError):
+    """private/server.json has no usable draftGpu, or the named card is not the one installed."""
+
+
+def server_config_path(app_dir):
+    return os.path.join(app_dir, 'private', 'server.json')
+
+
+def load_draft_gpu(app_dir):
+    """-> {uuid, name, pciId, minFreeMiB} from private/server.json. Raises GpuConfigError, never guesses."""
+    path = server_config_path(app_dir)
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            cfg = json.load(f)
+    except FileNotFoundError:
+        raise GpuConfigError('%s is missing (it must name the draft GPU in "draftGpu")' % path)
+    except (OSError, ValueError) as ex:
+        raise GpuConfigError('%s is unreadable: %s' % (path, ex))
+    g = cfg.get('draftGpu') if isinstance(cfg, dict) else None
+    if not isinstance(g, dict):
+        raise GpuConfigError('%s has no "draftGpu" object' % path)
+    if set(g) != set(DRAFT_GPU_KEYS):
+        raise GpuConfigError('draftGpu needs exactly %s, got %s' % (', '.join(DRAFT_GPU_KEYS), ', '.join(sorted(g))))
+    if not isinstance(g['uuid'], str) or not _GPU_UUID.match(g['uuid']):
+        raise GpuConfigError('draftGpu.uuid %r is not an nvidia-smi GPU UUID (GPU-xxxxxxxx-...)' % (g['uuid'],))
+    if not isinstance(g['name'], str) or not g['name'].strip():
+        raise GpuConfigError('draftGpu.name must be the card name nvidia-smi prints')
+    if not isinstance(g['pciId'], str) or not _PCI_ID.match(g['pciId']):
+        raise GpuConfigError('draftGpu.pciId %r must look like Ollama prints it: "0000:2b:00.0"' % (g['pciId'],))
+    if not (isinstance(g['minFreeMiB'], int) and not isinstance(g['minFreeMiB'], bool) and g['minFreeMiB'] > 0):
+        raise GpuConfigError('draftGpu.minFreeMiB must be a positive whole number of MiB')
+    return dict(g)
+
+
+def ollama_pci_id(bus_id):
+    """nvidia-smi's '00000000:2B:00.0' -> '0000:2b:00.0', the form Ollama's `inference compute` line uses."""
+    m = re.match(r'^(?:[0-9A-Fa-f]*?)([0-9A-Fa-f]{4}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2})\.([0-7])$', (bus_id or '').strip())
+    return ('%s:%s:%s.%s' % m.groups()).lower() if m else None
+
+
+def nvidia_gpus(run=subprocess.run):
+    """Every NVIDIA GPU as {uuid, name, pciId, freeMiB, totalMiB}. Raises GpuConfigError when nvidia-smi is
+    missing or fails: without it nothing can prove which card the draft model would land on."""
+    exe = shutil.which('nvidia-smi')
+    if not exe:
+        raise GpuConfigError('nvidia-smi not found on PATH')
+    try:
+        out = run([exe, '--query-gpu=uuid,name,pci.bus_id,memory.free,memory.total', '--format=csv,noheader,nounits'],
+                  capture_output=True, text=True, timeout=NVIDIA_SMI_TIMEOUT_S,
+                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError) as ex:
+        raise GpuConfigError('nvidia-smi failed: %r' % (ex,))
+    if out.returncode != 0:
+        raise GpuConfigError('nvidia-smi exit %s: %s' % (out.returncode, (out.stderr or out.stdout or '').strip()[:200]))
+    return parse_nvidia_gpus(out.stdout)
+
+
+def parse_nvidia_gpus(text):
+    """Pure: nvidia-smi csv,noheader,nounits rows (uuid, name, bus id, free, total) -> list of dicts."""
+    gpus = []
+    for line in (text or '').splitlines():
+        parts = [p.strip() for p in line.split(',')]
+        if len(parts) != 5:
+            continue
+        try:
+            free, total = int(parts[3]), int(parts[4])
+        except ValueError:
+            continue
+        gpus.append({'uuid': parts[0], 'name': parts[1], 'pciId': ollama_pci_id(parts[2]),
+                     'freeMiB': free, 'totalMiB': total})
+    return gpus
+
+
+def configured_gpu_problem(gpu, gpus):
+    """Pure: why the configured draft GPU does not match the installed cards, or None. The uuid must be
+    present AND carry the configured name and PCI id (a stale or copy-pasted entry is caught here)."""
+    row = next((x for x in gpus if x['uuid'] == gpu['uuid']), None)
+    if row is None:
+        return 'no GPU with uuid %s (installed: %s)' % (gpu['uuid'], ', '.join('%s %s' % (x['name'], x['uuid']) for x in gpus) or 'none')
+    if row['name'] != gpu['name'] or row['pciId'] != gpu['pciId']:
+        return 'uuid %s is %s at %s, config says %s at %s' % (gpu['uuid'], row['name'], row['pciId'], gpu['name'], gpu['pciId'])
+    return None
