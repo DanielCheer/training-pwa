@@ -89,11 +89,12 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 
 | Key | Holds |
 |---|---|
-| `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?, drops?}`; a timed hold has `sec` (seconds) and `reps: null`; `drops` `[{weight, reps}]` are drop sets done straight after that set, in its unit (never on a timed set, never read for targets) |
+| `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?, drops?, slot?, swapFor?}`; a timed hold has `sec` (seconds) and `reps: null`; `drops` `[{weight, reps}]` are drop sets done straight after that set, in its unit (never on a timed set, never read for targets) |
 | `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
 | `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
 | `dj-done-<date>`, `dj-plates-<date>`, `dj-session-<date>` | today's checkmarks and plate picks; the gym session picked for a date |
+| `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at}]` (v137), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |

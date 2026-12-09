@@ -2,6 +2,22 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v137
+App:
+- Swap any exercise. On today's tab every programmed exercise has a ⇄ button: the picker offers "Same as last
+  time" (what that slot was swapped to the last time this session was trained), then the exercises that hit the
+  same muscles, each with its last top set, then a search over every exercise in the program. Exercises already in
+  today's workout are disabled. The card says "swapped from Barbell Row · ↩ undo"; undo keeps sets already logged,
+  and sets logged in the slot under the other name show as "also in this slot today". Only that card re-renders.
+- A swap is for that day only, stored as `dj-swap-<date>` and applied by `dayObj` on a copy only while the slot still
+  holds what was swapped out (a session re-pick or a program edit leaves it inert). Sets, targets, the "last" line,
+  the load type, notes and history follow the new name; a set logged in a swapped slot carries `slot` + `swapFor`.
+  The rx is kept when both are reps (or both timed). The workout CSV gains a `SWAPS:` block; the inbox takes a
+  `swap` entry.
+- New data global `MUSCLE_GROUPS` (`{region:[tags]}` over the body-map regions), in `DATA_CONTRACT` and checked by
+  `sanityCheck`; the demo data has one too. Harness section P28 covers it; a private check covers the 12/08 Pull
+  day (Barbell Row → the other rows, Hammer Curl → EZ Bar Curl).
+
 ## v136
 App:
 - Drop sets. Each logged set has a small ↘ button beside its delete: it opens an inline weight × reps form, and

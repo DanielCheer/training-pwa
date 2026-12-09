@@ -44,6 +44,23 @@ const LD_BY_NAME={
  "Pull-up":"bw","Ab Wheel Rollout":"bw","Hollow Hold":"hold","Bird Dog":"bw","Stir the Pot":"bw","Plyo Push-up":"bw","Standing Hip Flexor March":"bw"
 };
 
+/* Body-map regions (RG in app/diagrams.js) → the exercise `t` tags that work them. The exercise-swap
+   picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. */
+const MUSCLE_GROUPS={
+ chest:["Chest","Upper chest","Upper-body power"],
+ deltF:["Front delts","Delts"],
+ tri:["Triceps"],
+ bic:["Biceps"],
+ lats:["Lats"],
+ upback:["Mid-back"],
+ abs:["Abs","Core","Obliques"],
+ hipfx:["Hip flexors"],
+ quad:["Quads"],
+ glute:["Glutes"],
+ ham:["Hamstrings","Posterior chain"],
+ lowback:["Posterior chain"]
+};
+
 /* Build-phase 🎯 seeds — t0 = week-1 load in the exercise's own log unit, inc = per-week bump,
    hold = never ramp (the string is the reason shown). Logged history always beats the seed. */
 const TARGETS={

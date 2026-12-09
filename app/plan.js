@@ -59,11 +59,12 @@ function targetLine(name){
 function exRow(e,idx){
  const id=day+sec+idx,isOn=!!done[id];
  const rx=Array.isArray(e.rx)?(e.rx[phase]||e.rx[0]):(e.rx||''); // warmups carry their sets/reps in the name and have no rx array → render an empty prescription line, not "undefined"
+ const swap=canSwap(e); // v137: today's tab only, a programmed exercise
  return `<div class="ex" id="ex-${id}">
  <div class="exh" onclick="tog('${id}')">
   ${chkBtn(id,isOn,e.n)}
-  <div class="exn"><div class="n">${e.n}</div><div class="r" style="color:${PHASES[phase]&&PHASES[phase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${targetLine(e.n)}${lastLine(id)}</div>
-  <div class="car">▼</div></div>
+  <div class="exn"><div class="n">${e.n}</div><div class="r" style="color:${PHASES[phase]&&PHASES[phase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n)}${lastLine(id)}</div>
+  ${swap?`<button type="button" class="swapbtn" aria-label="Swap ${escAttr(e.n)} for another exercise" onclick="event.stopPropagation();toggleSwap('${id}')">⇄</button>`:''}<div class="car">▼</div></div>${swap?`<div class="swp" id="swap-${id}">${_swapOpen[id]?swapPickerHtml(id):''}</div>`:''}
  <div class="exb">
   ${diaKey(e)?dia(diaKey(e)):""}
   ${e.v?llink(e.v):vlink(e.n)}
@@ -150,10 +151,67 @@ function chk(id){if(dayRoll())renderDay();done[id]=!done[id];saveDone();const ro
    sessions happen, so late sessions were getting stamped with the next day's date. Food-log day keys
    stay UTC — contract-locked with the shared-log inbox; changing them would orphan history. */
 function loadWorkoutLog(){return lsJSON('dj-workout-log')} // memoized per render (lsJSON, app/config.js)
-function exName(id){
+function exAt(id){
  const idx=+id.slice((day+sec).length);
  const list=dayObj(day).secs[sec];
- return list&&list[idx]?list[idx].n:null}
+ return list&&list[idx]?list[idx]:null}
+function exName(id){const e=exAt(id);return e?e.n:null}
+/* ── Exercise swap UI (v137; storage + resolution in app/schedule.js) ──────
+   ⇄ on a card on today's tab opens the picker under its header: "Same as last time" (what this slot was
+   swapped to the last time this session was trained), the same-muscle options with their last top set,
+   then a search over every exercise in the program. Exercises already in today's workout are disabled.
+   Picking or undoing re-renders only that card, so unsaved notes in other cards survive. */
+const _swapOpen={},_swapOpts={};
+function canSwap(e){return day===wdKeyOf(localDayKey())&&!!e&&exLibrary().has(e.n)}
+function swapSlot(id){return id.slice(day.length)}
+function swappedLine(id,e){return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">swapped from ${escHtml(e._swapFor)} · <span role="button" onclick="event.stopPropagation();undoSwap('${id}')" style="color:var(--cy);cursor:pointer">↩ undo</span></div>`}
+function todaysNames(){const D=dayObj(day),out=new Set();
+ SECTIONS.filter(x=>!x.chkOnly&&!x.special).forEach(x=>(D.secs[x.k]||[]).forEach(e=>{if(e&&e.n)out.add(e.n)}));return out}
+/* What this slot was swapped to the last time this session was trained (an earlier date, same session +
+   slot, starting from the same exercise). null if never, or if it would pick what is already there. */
+function lastSwapFor(id){const D=dayObj(day),sess=D._sess||D.sess||null,slot=swapSlot(id),today=localDayKey(),orig=(exAt(id)||{})._swapFor||exName(id);
+ const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(swapKey(''))&&k.slice(swapKey('').length)<today)keys.push(k.slice(swapKey('').length))}
+ keys.sort().reverse();
+ for(const dk of keys){const mine=loadSwaps(dk).filter(x=>x.slot===slot&&(x.sess||null)===sess);
+  if(mine.length&&mine[0].from===orig){const to=mine[mine.length-1].to;return to!==exName(id)&&exLibrary().has(to)?to:null}}
+ return null}
+function swapOptBtn(id,list,i,taken){const n=_swapOpts[id][list][i],t=lastTopSetByName(n),dis=taken.has(n);
+ return `<button type="button" class="swopt" ${dis?'disabled aria-disabled="true"':''} onclick="pickSwap('${id}','${list}',${i})"><span>${escHtml(n)}${dis?' <span class="swlast">· in today\'s workout</span>':''}</span><span class="swlast">${t?'last '+fmtSetShort({...t,drops:undefined}):''}</span></button>`}
+function swapListHtml(id,q){const taken=todaysNames(),all=[...exLibrary().keys()].sort((a,b)=>a.localeCompare(b)),cur=exName(id);
+ const qq=(q||'').trim().toLowerCase();_swapOpts[id].list=all.filter(n=>n!==cur&&(!qq||n.toLowerCase().includes(qq)));
+ return _swapOpts[id].list.length?_swapOpts[id].list.map((n,i)=>swapOptBtn(id,'list',i,taken)).join(''):`<div class="small">No exercise in the program matches "${escHtml(q)}".</div>`}
+function swapPickerHtml(id){const name=exName(id);if(!name)return '';
+ const taken=todaysNames(),prev=lastSwapFor(id);
+ _swapOpts[id]={prev:prev?[prev]:[],same:swapOptions(name),list:[]};
+ return `<div class="swbox">
+  <div class="exlogt">Swap ${escHtml(name)} for…</div>
+  ${prev?`<div class="small" style="margin:2px 0 4px">Same as last time:</div>${swapOptBtn(id,'prev',0,taken)}`:''}
+  ${_swapOpts[id].same.length?`<div class="small" style="margin:6px 0 4px">Same muscles:</div>${_swapOpts[id].same.map((n,i)=>swapOptBtn(id,'same',i,taken)).join('')}`:''}
+  <label class="vh" for="swq-${id}">Search all exercises</label><input id="swq-${id}" type="search" placeholder="Search all exercises" autocomplete="off" oninput="swapSearch('${id}')" style="${INP_STY};width:100%;margin-top:8px">
+  <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="efno" onclick="swapSearch('${id}',true)">All exercises</button><button type="button" class="efno" onclick="toggleSwap('${id}')">Cancel</button></div>
+  <div id="swl-${id}"></div></div>`}
+function swapSearch(id,all){const q=$("swq-"+id),el=$("swl-"+id);if(!el||!_swapOpts[id])return;
+ const v=q?q.value:'';el.innerHTML=(all||v.trim())?swapListHtml(id,all?'':v):''}
+function toggleSwap(id){if(_swapOpen[id])delete _swapOpen[id];else _swapOpen[id]=true;const el=$("swap-"+id);if(el)el.innerHTML=_swapOpen[id]?swapPickerHtml(id):''}
+function rerenderCard(id){const idx=+id.slice((day+sec).length),e=exAt(id),el=$("ex-"+id);if(!e||!el)return;
+ const open=el.classList.contains('open');el.outerHTML=exRow(e,idx);const n=$("ex-"+id);if(open&&n)n.classList.add('open');bindDias()}
+function pickSwap(id,list,i){const to=((_swapOpts[id]||{})[list]||[])[i],from=exName(id);
+ if(!to||!from||to===from||todaysNames().has(to))return;
+ const D=dayObj(day),dk=localDayKey(),sw=lsJSON(swapKey(dk)),arr=Array.isArray(sw)?sw:[];
+ arr.push({slot:swapSlot(id),from,to,sess:D._sess||D.sess||null,at:new Date().toISOString()});
+ if(!lsSet(swapKey(dk),JSON.stringify(arr)))return;
+ delete _swapOpen[id];rerenderCard(id);schedulePush()}
+/* Undo the slot's latest swap: the card goes back to what it showed before. Sets already logged stay. */
+function undoSwap(id){const dk=localDayKey(),slot=swapSlot(id),cur=exName(id),sw=lsJSON(swapKey(dk));if(!Array.isArray(sw))return;
+ let i=sw.length-1;while(i>=0&&!(sw[i]&&sw[i].slot===slot&&sw[i].to===cur))i--;
+ if(i<0)return;sw.splice(i,1);
+ if(sw.length?!lsSet(swapKey(dk),JSON.stringify(sw)):(localStorage.removeItem(swapKey(dk)),false))return;
+ delete _swapOpen[id];rerenderCard(id);schedulePush()}
+/* Sets logged in this slot today under another name (before a swap, or before an undo) stay visible. */
+function alsoInSlotHtml(id){const e=exAt(id);if(!e)return '';const slot=swapSlot(id),today=localDayKey(),cur=e.n;
+ const names=new Set();loadSwaps(today).forEach(x=>{if(x.slot===slot){names.add(x.from);names.add(x.to)}});names.delete(cur);
+ const sets=loadWorkoutLog().filter(s=>s&&s.date===today&&s.day===day&&s.exercise!==cur&&(names.has(s.exercise)||s.slot===slot));
+ return sets.length?`<div class="small" style="color:var(--mu);padding:2px 2px 4px">also in this slot today: ${sets.map(s=>escHtml(s.exercise)+' '+fmtSetShort(s)).join(', ')}</div>`:''}
 function addSet(id){
  const rEl=$("setr-"+id);if(!rEl)return;
  /* A set is stamped with today's date, so it only belongs on today's tab: on another tab it would file
@@ -173,6 +231,7 @@ function addSet(id){
   weight=wEl.value.trim()!==''?parseFloat(wEl.value):null;
  }
  const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps:timed?null:n};
+ const ex=exAt(id);if(ex&&ex._swapFor){entry.slot=id.slice(day.length);entry.swapFor=ex._swapFor} // v137: a set logged in a swapped slot says what it replaced
  if(timed)entry.sec=n;
  if(t)entry.ld=t;
  if(weight!=null)entry.unit=(c&&c.unit)||'lb';
@@ -203,7 +262,7 @@ function lastLine(id){
  return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort({...top,drops:undefined})}</div>`; // the working set only: its drops are in the history
 }
 function setListHtml(id){
- return todaySets(id).map((x,n)=>{const e=x.e,eid=e.id||'';
+ return alsoInSlotHtml(id)+todaySets(id).map((x,n)=>{const e=x.e,eid=e.id||'';
   return `<div class="logentry" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">Set ${n+1}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
 /* ── Drop sets (v136) ──────────────────────────────────────────────────────
    A drop is a lighter run straight after a working set, stored on that set as drops:[{weight,reps}]. Its
@@ -502,7 +561,17 @@ function workoutCSVRows(){
   rows.push(["Date","Exercise","Note"]);
   for(const nt of notes)rows.push([nt.date,nt.exercise,nt.note]);
  }
+ const swaps=allSwaps(); // v137
+ if(swaps.length){
+  rows.push([]);
+  rows.push(["SWAPS:"]);
+  rows.push(["Date","Slot","From","To","Session"]);
+  for(const x of swaps)rows.push([x.date,x.slot,x.from,x.to,x.sess||""]);
+ }
  return rows}
+function allSwaps(){const out=[],p=swapKey('');
+ for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(p)){const dk=k.slice(p.length);loadSwaps(dk).forEach(x=>out.push({date:dk,...x}))}}
+ return out.sort((a,b)=>a.date.localeCompare(b.date))}
 function exportWorkoutCSV(){
  if(!loadWorkoutLog().length){alert("Nothing to export yet.");return}
  const rows=workoutCSVRows();

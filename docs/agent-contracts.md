@@ -61,6 +61,7 @@ Entry types:
 | `workout` | `{id, date, day, exercise, weight, sets, reps, sec?, note?, unit?, ld?, plates?, drops?}` | a logged set (one entry per set); a timed hold sends `sec` (seconds) with `reps: null`; `unit`, `ld` and `plates` are type-checked before they are kept; `drops` is `[{weight, reps}]` (weight in the set's unit, or null for bodyweight; reps a whole number ≥ 1) and is dropped with a console error if malformed or on a timed set |
 | `workout-update` | `{id, date, target, weight?, reps?, sec?, unit?, ld?, note?, plates?, exercise?}` | patches the set whose `id === target`; `reps: null` / `sec: null` clear the field |
 | `workout-drops` | `{id, date, target, drops}` | appends drop sets (`[{weight, reps}]`, as on `workout`) to the set whose `id === target`; ignored on a timed set (v136) |
+| `swap` | `{id, date, slot, from, to, sess?}` | swaps the exercise in `slot` (section key + index, e.g. `main1`) on that date, as the card's ⇄ does; `to` must be an exercise in the program; applies only while the slot still resolves to `from` (v137) |
 | `cardio` | `{id, date, activity, min}` | a cardio entry |
 | `weigh` | `{id, date, w}` | a weigh-in (one per day; an existing one wins) |
 | `food-update` | `{id, date, target, kcal?, p?, c?, f?, n?, photo?, sugar?, fiber?, satf?}` | patches a meal in place; carrying **all four** of kcal/p/c/f also clears `pending` |

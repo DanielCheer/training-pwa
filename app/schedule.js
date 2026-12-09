@@ -16,7 +16,7 @@ function localDayKey(){return fmtDayKey(new Date())}
 const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','SEASON_STR','PHASES','PHW','TOTAL_WEEKS',
  'BUILD_PHASE','BUILD_START','HOLD_AT_PHASE','HOLD_END_WEEK','LD_BY_NAME','TARGETS','MON_VARIANTS','DAYS',
  'BASE_EPOCHS','GYM_SESSIONS','GYM_SESSIONS_LEGACY','GYM_REST','WEEK_OVERRIDES','DAY_TARGETS','TEE',
- 'FOODS','STACK','APT'];
+ 'FOODS','STACK','APT','MUSCLE_GROUPS'];
 (function contractGuard(){
  const missing=DATA_CONTRACT.filter(n=>{try{return (0,eval)('typeof '+n)==='undefined'}catch(e){return true}});
  if(missing.length){cfgFail('data/*.js is missing required global'+(missing.length>1?'s':'')+': '+missing.join(', ')+' — see docs/data-contract.md');
@@ -109,7 +109,49 @@ function dayObj(k,dk){dk=dk||tabDate(k);
     weekday that date really falls on, so browsing other day tabs still shows their own content. */
  const S=sessionById(pickedSession(dk));
  if(S&&wdKeyOf(dk)===k)out={...out,...S,k,l:base.l,secs:{...out.secs,...S.secs},_sess:S.id};
+ /* v137: that date's exercise swaps, last of all (they name the slot as the day finally resolved) */
+ if(wdKeyOf(dk)===k)out=applySwaps(out,dk);
  return out}
+
+/* ───────── EXERCISE SWAP (v137) ─────────
+   Any exercise on today's tab can be swapped for another one from the program. A swap is stored per date
+   (dj-swap-YYYY-MM-DD = [{slot, from, to, sess, at}], never pruned) and applied by dayObj on a copied
+   secs, only while the slot still resolves to `from` — a session re-pick or a program edit leaves it inert
+   instead of landing it on the wrong lift. Everything downstream (sets, targets, the "last" line, load
+   type, notes, history) follows through dayObj. The rx is kept when the effort kind (reps vs timed) matches.
+   exLibrary(): every programmed exercise (one with an rx) by name, over every epoch, the Monday variants,
+   the sessions and the overrides; the newest definition of a name wins. Memoised: program data is static. */
+let _exLib=null;
+function exLibrary(){if(_exLib)return _exLib;const m=new Map();
+ const add=l=>(l||[]).forEach(e=>{if(e&&typeof e.n=='string'&&Array.isArray(e.rx)&&!m.has(e.n))m.set(e.n,e)});
+ const addDay=d=>{if(d&&d.secs)SECTIONS.filter(x=>!x.chkOnly&&!x.special).forEach(x=>add(d.secs[x.k]))};
+ [...BASE_EPOCHS].reverse().forEach(ep=>(ep.days||[]).forEach(addDay));
+ [...GYM_SESSIONS,...GYM_SESSIONS_LEGACY].forEach(addDay);
+ [...WEEK_OVERRIDES].reverse().forEach(o=>Object.values(o.days||{}).forEach(addDay));
+ MON_VARIANTS.forEach(add);
+ return _exLib=m}
+/* Body-map regions (MUSCLE_GROUPS, data/program.js) an exercise's `t` tags fall in; its primary region is
+   the region of its first tag that maps to one. */
+function regionsOf(name){const tags=((exLibrary().get(name)||{}).t)||[];return Object.keys(MUSCLE_GROUPS).filter(r=>MUSCLE_GROUPS[r].some(t=>tags.includes(t)))}
+function primaryRegion(name){for(const t of ((exLibrary().get(name)||{}).t)||[]){const r=Object.keys(MUSCLE_GROUPS).find(r=>MUSCLE_GROUPS[r].includes(t));if(r)return r}return null}
+/* Same-muscle options: every exercise that works NAME's primary region; those whose own primary region it
+   is come first, then by how many regions they share, then by name. */
+function swapOptions(name){const p=primaryRegion(name);if(!p)return[];const mine=regionsOf(name);
+ return [...exLibrary().keys()].filter(n=>n!==name&&regionsOf(n).includes(p))
+  .map(n=>({n,prim:primaryRegion(n)===p?1:0,ov:regionsOf(n).filter(r=>mine.includes(r)).length}))
+  .sort((a,b)=>(b.prim-a.prim)||(b.ov-a.ov)||a.n.localeCompare(b.n)).map(x=>x.n)}
+function swapKey(dk){return LS_NS+'swap-'+dk}
+const SWAP_SLOT_RX=new RegExp('^('+SECTIONS.filter(x=>!x.chkOnly&&!x.special).map(x=>x.k).join('|')+')([0-9]+)$');
+function loadSwaps(dk){const a=lsJSON(swapKey(dk));return Array.isArray(a)?a.filter(x=>x&&SWAP_SLOT_RX.test(x.slot)&&typeof x.from=='string'&&typeof x.to=='string'):[]}
+function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let secs=null;
+ for(const x of sw){const m=SWAP_SLOT_RX.exec(x.slot),cur=secs||out.secs,list=cur[m[1]],i=+m[2];
+  if(!list||!list[i]||list[i].n!==x.from)continue; // inert: the slot no longer holds what was swapped out
+  const lib=exLibrary().get(x.to);
+  if(!lib){console.error('swap '+dk+' '+x.slot+': "'+x.to+'" is not an exercise in the program — not applied');continue}
+  const orig=list[i];
+  if(!secs)secs={...out.secs};secs[m[1]]=secs[m[1]].slice();
+  secs[m[1]][i]={...lib,rx:orig.rx&&isTimed(orig.n)===isTimed(x.to)?orig.rx:lib.rx,_swapFor:orig._swapFor||orig.n}}
+ return secs?{...out,secs}:out}
 
 /* Fail-loud config guard (runs after WEEK_OVERRIDES so it can validate override days). Bad rx
    lengths render a silent wrong-week prescription; a malformed override from/to silently never
@@ -143,6 +185,10 @@ function dayObj(k,dk){dk=dk||tabDate(k);
   if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.')});
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
+ // v137: MUSCLE_GROUPS maps body-map regions (RG, app/diagrams.js) to exercise `t` tags — the swap picker's same-muscle list
+ if(!MUSCLE_GROUPS||typeof MUSCLE_GROUPS!='object'||Array.isArray(MUSCLE_GROUPS))cfgFail('MUSCLE_GROUPS must be an object {region:[tags]}.');
+ else Object.entries(MUSCLE_GROUPS).forEach(([r,tags])=>{if(!RG[r])cfgFail('MUSCLE_GROUPS region "'+r+'" is not a body-map region ('+Object.keys(RG).join('/')+').');
+  if(!Array.isArray(tags)||!tags.length||tags.some(t=>typeof t!='string'||!t))cfgFail('MUSCLE_GROUPS.'+r+' must be a non-empty list of tag strings.')});
  // every TARGETS key must resolve a load type, or fmtTarget can't derive its unit (rename footgun)
  Object.keys(TARGETS).forEach(n=>{if(!ldOf(n))cfgFail('TARGETS "'+n+'" has no load type in LD_BY_NAME — target unit can\'t be derived (renamed?).');});
  WEEK_OVERRIDES.forEach((o,i)=>{

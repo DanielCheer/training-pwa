@@ -22,11 +22,12 @@ function syncSharedLog(){
   if(t.touchedWorkout)renderWorkoutStats()
   if(t.touchedCardio)renderCardio()
   if(t.touchedBW)renderBW()
+  if(t.touchedSwap)renderDay() // a swap for today re-resolves the cards
  }).catch(()=>{})}
 /* The merge itself — synchronous (v116 split out of syncSharedLog so the harness can drive it). */
 function applySharedEntries(entries){
   let imported;try{imported=new Set(JSON.parse(localStorage.getItem(IMPORTED_KEY)||'[]'))}catch(e){imported=new Set()}
-  let touchedToday=false,touchedWorkout=false,touchedCardio=false,touchedBW=false;
+  let touchedToday=false,touchedWorkout=false,touchedCardio=false,touchedBW=false,touchedSwap=false;
   for(const e of entries){
    if(!e||typeof e.id!='string'||imported.has(e.id))continue;
    if(e.type!==undefined&&!KNOWN_INBOX_TYPES.includes(e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
@@ -77,6 +78,13 @@ function applySharedEntries(entries){
     tgt.drops=[...(tgt.drops||[]),...d];
     lsSet('dj-workout-log',JSON.stringify(wlog));
     touchedWorkout=true;continue}
+   if(e.type=='swap'){ // v137: swap an exercise on that date, as the card's ⇄ does: {slot, from, to, sess?}
+    imported.add(e.id);
+    if(typeof e.slot!='string'||!SWAP_SLOT_RX.test(e.slot)||typeof e.from!='string'||typeof e.to!='string'||!exLibrary().has(e.to)||e.from===e.to){console.error('swap malformed or "'+e.to+'" not in the program, ignored: '+e.id);continue}
+    const sw=lsJSON(swapKey(e.date)),arr=Array.isArray(sw)?sw:[];
+    arr.push({slot:e.slot,from:e.from,to:e.to,sess:typeof e.sess=='string'?e.sess:null,at:new Date().toISOString(),src:'c'});
+    lsSet(swapKey(e.date),JSON.stringify(arr));
+    touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true;continue}
    if(e.type=='cardio'){ // stairmaster/sauna minutes reported by Claude
     imported.add(e.id);
     if(typeof e.activity!='string'||typeof e.min!='number'||!isFinite(e.min))continue;
@@ -126,7 +134,7 @@ function applySharedEntries(entries){
    lsSet(key,JSON.stringify(log));
    if(e.date==todayKey())touchedToday=true}
   lsSet(IMPORTED_KEY,JSON.stringify([...imported]));
-  return {touchedToday,touchedWorkout,touchedCardio,touchedBW}}
+  return {touchedToday,touchedWorkout,touchedCardio,touchedBW,touchedSwap}}
 
 /* server-synced.json — Claude's back-channel for "I already sent these ids to the Sheet
    server-side." Union-merged into the phone's synced sets (monotone, so re-merging is
