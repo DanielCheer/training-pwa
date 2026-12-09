@@ -63,14 +63,16 @@ function effectiveSession(dk){const D=dayObj(wdKeyOf(dk),dk);return D._sess||D.s
 /* Suggest the session after the last one trained (a pick or a weekday default, skipping a rest pick),
    looking back no further than the first epoch with a picker — so the suggestion is always "the one
    you haven't done", with no manual bookkeeping. A session whose `avoid` lists today's weekday is never
-   suggested; the picker itself stays fully manual. */
+   suggested; the picker itself stays fully manual. An `accessory` session (a short add-on such as a
+   core circuit) is pickable but outside the rotation: never suggested, and a day it was picked on does
+   not count as the last session trained. */
 function nextSession(){
  const today=localDayKey(),wd=wdKeyOf(today),ep=BASE_EPOCHS.find(e=>e.sessionPicker),floor=ep&&ep.from?ep.from:fmtDayKey(START);
  const p=today.split('-'),d=new Date(+p[0],+p[1]-1,+p[2],12);let lid=null;
  for(;;){d.setDate(d.getDate()-1);const dk=fmtDayKey(d);if(dk<floor)break;
-  const s=effectiveSession(dk);if(s&&s!==GYM_REST.id){lid=s;break}}
- const n=GYM_SESSIONS.length,i=GYM_SESSIONS.findIndex(s=>s.id===lid);
- for(let step=1;step<=n;step++){const s=GYM_SESSIONS[(i+step)%n];if(!(s.avoid||[]).includes(wd))return s.id}
+  const s=effectiveSession(dk);if(s&&s!==GYM_REST.id&&!(sessionById(s)||{}).accessory){lid=s;break}}
+ const rot=GYM_SESSIONS.filter(s=>!s.accessory),n=rot.length,i=rot.findIndex(s=>s.id===lid);
+ for(let step=1;step<=n;step++){const s=rot[(i+step)%n];if(!(s.avoid||[]).includes(wd))return s.id}
  return null}
 function setGymSession(id){
  try{if(id)lsSet(sessKey(),id);else localStorage.removeItem(sessKey())}catch(e){}

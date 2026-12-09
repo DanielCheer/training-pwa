@@ -2,6 +2,13 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v133
+App:
+- A gym session can be marked `accessory` (a short add-on such as a core circuit): it keeps its chip and can be
+  picked on any day, but the rotation never suggests it and a day it was picked on does not count as the last
+  session trained. Documented in `docs/data-contract.md`; harness section P25 covers it.
+- The owner's program gains an optional stability-ball core circuit on the rest day and as a session chip.
+
 ## v132
 App:
 - A meal counts on Today vs Target as soon as its local draft lands, marked ≈ with a lighter bar segment

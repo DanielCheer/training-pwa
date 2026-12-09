@@ -82,7 +82,7 @@ demo works offline.
 | `MON_VARIANTS` | `[[exercise…], …]` | Monday's main block rotates weekly through these (`DAYS` Monday) |
 | `DAYS` | 7 day objects, keys `mon`…`sun` | the first base week |
 | `BASE_EPOCHS` | `[{from, days, why, sessionPicker?}]`; a day may carry `sess` (a default `GYM_SESSIONS` id) | ascending; the first has `from:''`; history resolves through the epoch of its own date |
-| `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, avoid?, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever; `avoid` lists weekday keys the session is never suggested for |
+| `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, avoid?, accessory?, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever; `avoid` lists weekday keys the session is never suggested for; `accessory:true` marks a short add-on session that is pickable but outside the rotation (never suggested, and a day it was picked on does not count as the last session trained) |
 | `GYM_REST` | `{id, lbl, focus, …, secs}` with every section empty | the stored "No gym" pick; on a weekday with a default session it records the skip |
 
 Day object: `{k, l, time, focus, map:[muscle keys], fin?, note, secs:{warm, power, main, core, prep?, str}}`.
