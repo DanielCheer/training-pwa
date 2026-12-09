@@ -2,6 +2,10 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v134
+App:
+- The owner's program runs the stability-ball core circuit after the lifts on two of its sessions. No app code changed.
+
 ## v133
 App:
 - A gym session can be marked `accessory` (a short add-on such as a core circuit): it keeps its chip and can be
