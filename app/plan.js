@@ -200,11 +200,56 @@ function lastLine(id){
  const withW=sets.filter(s=>s.weight!=null);
  // top working set: max weight, tie-break max reps; all-bodyweight → max reps
  const top=(withW.length?withW:sets).reduce((b,s)=>((s.weight||0)>(b.weight||0)||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b);
- return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort(top)}</div>`;
+ return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort({...top,drops:undefined})}</div>`; // the working set only: its drops are in the history
 }
 function setListHtml(id){
- return todaySets(id).map((x,n)=>
-  `<div class="logentry" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">Set ${n+1}:</b> ${fmtSetWeight(x.e)}${fmtEffort(x.e)}${plateSub(x.e)}</div><button class="del" aria-label="Delete set" onclick="delSet('${id}','${x.e.id||''}')">×</button></div>`).join("")}
+ return todaySets(id).map((x,n)=>{const e=x.e,eid=e.id||'';
+  return `<div class="logentry" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">Set ${n+1}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
+/* ── Drop sets (v136) ──────────────────────────────────────────────────────
+   A drop is a lighter run straight after a working set, stored on that set as drops:[{weight,reps}]. Its
+   unit and load type are the parent's. Only the parent is ever read for the top set, the "last" line and
+   the target, so a 42.5 × 6 drop never looks like a failed working set. A timed set has no drops. */
+function canDrop(e){return !!(e&&e.id&&e.sec==null)}
+/* The one validator for a drop list, shared by the card and the inbox: a non-empty array of {weight, reps}
+   with a finite (or null) weight and a whole number of reps ≥ 1. Returns the clean list, or null. */
+function validDrops(d){
+ if(!Array.isArray(d)||!d.length)return null;
+ const out=[];
+ for(const x of d){
+  if(!x||typeof x!='object')return null;
+  const w=x.weight===null||x.weight===undefined?null:x.weight;
+  if(w!==null&&!(typeof w=='number'&&isFinite(w)))return null;
+  if(!(Number.isInteger(x.reps)&&x.reps>=1))return null;
+  out.push({weight:w,reps:x.reps})}
+ return out}
+function fmtDrop(e,d){return fmtSetWeight({weight:d.weight,unit:e.unit,ld:e.ld})+d.reps+' reps'}
+function dropLinesHtml(id,e){return (e.drops||[]).map((d,i)=>`<div style="display:flex;align-items:center;gap:6px;margin-top:3px;color:var(--mu)"><span style="flex:1">↘ ${fmtDrop(e,d)}</span><button class="del" aria-label="Delete drop" onclick="delDrop('${id}','${e.id}',${i})">×</button></div>`).join('')}
+const _dropForm={}; // set id -> true while its drop form is open
+function dropFormHtml(id,e){const eid=e.id,last=(e.drops||[]).slice(-1)[0];
+ return `<form class="ef ef-inline" onsubmit="event.preventDefault();addDrop('${id}','${eid}')" style="margin-top:5px">
+  <label class="efl" for="dw-${eid}">Drop set — weight × reps</label>
+  <div style="display:flex;gap:5px;align-items:center"><input id="dw-${eid}" type="text" inputmode="decimal" placeholder="${(LOAD_TYPES[e.ld]||{}).perHand?'lb/hand':'lb'}" value="${last&&last.weight!=null?last.weight:''}" autocomplete="off"><span>×</span><input id="dr-${eid}" type="text" inputmode="numeric" placeholder="reps" autocomplete="off">
+  <button type="submit" class="efok">Add</button><button type="button" class="efno" onclick="closeDrop('${id}','${eid}')">Cancel</button></div>
+  <div class="eferr" id="dw-err-${eid}" role="alert"></div></form>`}
+function openDrop(id,eid){_dropForm[eid]=true;renderSetList(id);const el=$("dw-"+eid);if(el&&el.focus)el.focus()}
+function closeDrop(id,eid){delete _dropForm[eid];renderSetList(id)}
+function addDrop(id,eid){
+ const log=loadWorkoutLog(),e=log.find(x=>x&&x.id===eid),wEl=$("dw-"+eid),rEl=$("dr-"+eid),er=$("dw-err-"+eid);
+ if(!e||!wEl||!rEl)return closeDrop(id,eid);
+ const say=m=>{if(er)er.textContent=m};
+ if(!canDrop(e))return say('A timed set has no drop sets.');
+ const neg=!!(LOAD_TYPES[e.ld]||{}).optionalLoad,raw=wEl.value.trim();
+ const w=raw===''&&e.weight==null?null:parseNumIn(raw,neg?-BASE_MAX:0,BASE_MAX);
+ if(w==null&&!(raw===''&&e.weight==null))return say(`"${raw}" isn't a weight`+(neg?'':` from 0 to ${BASE_MAX} lb`)+'.');
+ const r=parseNumIn(rEl.value,1,1000);
+ if(r==null||!Number.isInteger(r))return say(`"${rEl.value.trim()}" isn't a whole number of reps.`);
+ e.drops=[...(e.drops||[]),{weight:w,reps:r}];
+ if(!lsSet('dj-workout-log',JSON.stringify(log)))return;
+ delete _dropForm[eid];renderSetList(id);schedulePush()}
+function delDrop(id,eid,i){
+ const log=loadWorkoutLog(),e=log.find(x=>x&&x.id===eid);if(!e||!Array.isArray(e.drops)||!e.drops[i])return;
+ e.drops.splice(i,1);if(!e.drops.length)delete e.drops;
+ lsSet('dj-workout-log',JSON.stringify(log));renderSetList(id);schedulePush()}
 function renderSetList(id){const el=$("setlist-"+id);if(el)el.innerHTML=setListHtml(id)}
 function delSet(id,entryId){ // delete by entry id, not index — a stale index from another open card would splice the wrong set
  const log=loadWorkoutLog();const i=log.findIndex(e=>e&&e.id===entryId);
@@ -225,15 +270,18 @@ function effVal(s){return s.sec!=null?s.sec:(s.reps||0)}
 function fmtEffort(s){return s.sec!=null?s.sec+' s':(s.reps??'?')+' reps'}
 function fmtSetShort(s){
  const eff=s.sec!=null?s.sec+'s':null;
- if(s.weight==null)return eff||(s.reps??'?')+'r';
+ if(s.weight==null)return (eff||(s.reps??'?')+'r')+fmtDropsShort(s);
  const u=s.unit||'lb',c=LOAD_TYPES[s.ld]||{};
  let w;
  if(u=='in')w=s.weight+'″';
  else if(c.perHand)w=s.weight+'/hand';
  else if(c.optionalLoad)w=s.weight<0?(-s.weight)+'lb asst':'+'+s.weight+'lb'; // negative = assistance
  else w=s.weight+'lb';
- return w+'×'+(eff||(s.reps??'?'));
+ return w+'×'+(eff||(s.reps??'?'))+fmtDropsShort(s);
 }
+/* v136: a set's drops after it, " ↘42.5×6 ↘35×4" (unit from the parent; a bodyweight drop is its reps). */
+function fmtDropsShort(s){return (s.drops||[]).map(d=>' ↘'+(d.weight==null?d.reps+'r':d.weight+'×'+d.reps)).join('')}
+function dropsCell(s){return (s.drops||[]).map(d=>(d.weight==null?'':d.weight+'×')+d.reps).join(' + ')}
 function renderWorkoutHistory(){
  const el=$("workoutHistory");if(!el)return;
  const log=loadWorkoutLog();
@@ -439,13 +487,13 @@ function rollNotes(){const today=localDayKey();if(_notesRolledDay===today)return
 /* The workout CSV's rows (sets, then the archived notes) — split from the download so it can be read. */
 function workoutCSVRows(){
  const log=loadWorkoutLog(),flags=correctionFlagSet();
- const rows=[["Date","Day","Exercise","Weight","Unit","Sets","Reps","Seconds","Plates","Flag"]];
+ const rows=[["Date","Day","Exercise","Weight","Unit","Sets","Reps","Seconds","Plates","Flag","Drops"]];
  for(const r of log){
   const plates=r.plates?r.plates.base+"+"+(r.plates.side||[]).join("+"):"";
   const unit=r.unit||(r.weight!=null?"lb":"");
   const unitOut=(LOAD_TYPES[r.ld]||{}).perHand&&unit=="lb"?"lb/hand":unit;
   const flag=flags.has(r.date+"|"+r.exercise)?"CHECK UNITS":"";
-  rows.push([r.date,r.day,r.exercise,r.weight??"",unitOut,r.sets??"",r.reps??"",r.sec??"",plates,flag]);
+  rows.push([r.date,r.day,r.exercise,r.weight??"",unitOut,r.sets??"",r.reps??"",r.sec??"",plates,flag,dropsCell(r)]); // v136: drops "42.5×6 + 35×4", in the parent's unit
  }
  const notes=allWorkoutNotes(); // v87: archive the free-text notes into the CSV so they're never lost when they get cleared on End Workout
  if(notes.length){

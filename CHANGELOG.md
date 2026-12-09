@@ -2,6 +2,19 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v136
+App:
+- Drop sets. Each logged set has a small ↘ button beside its delete: it opens an inline weight × reps form, and
+  each drop shows under the set as "↘ 42.5 lb × 6 reps" with its own delete. Drops are stored on the set as
+  `drops:[{weight,reps}]` in its unit (never on a timed set; old sets need no migration). The target, the top
+  set and the "last" line read only the working set, so a drop never looks like a failed set; the history shows
+  " ↘42.5×6" after the set and the workout CSV gains a `Drops` column at the end.
+- Inbox: a `workout` entry may carry `drops`, and the new `workout-drops` `{date,target,drops}` appends drops to
+  an existing set (retried until the set arrives; added to `KNOWN_INBOX_TYPES`, so an older app skips it until
+  it updates). Both validate through one `validDrops`; a malformed list fails loud in the console.
+- `apps-script.gs` v5 adds a `Drops` column to the Workouts tab (redeploy as a new version to use it).
+- Harness section P27 covers it; a private check pins 12/08's Lat Pulldown top set at 60×6 with its drops.
+
 ## v135
 App:
 - A plate-loaded lift can be logged as a typed total instead of tapping plates. The EZ bar defaults to the

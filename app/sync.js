@@ -38,12 +38,15 @@ function applySharedEntries(entries){
     if(e.unit=='lb'||e.unit=='in')extra.unit=e.unit;
     if(typeof e.ld=='string'&&LOAD_TYPES[e.ld])extra.ld=e.ld;
     if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))extra.plates={base:e.plates.base,side:e.plates.side};
+    const timedIn=typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0;
+    if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one
+     if(d&&!timedIn)extra.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(timedIn?'on a timed set':'malformed')+' — the set is logged without them')}
     const wlog=loadWorkoutLog();
     wlog.push({id:e.id,date:e.date,day:e.day||'',exercise:e.exercise,
      weight:typeof e.weight=='number'?e.weight:null,
      sets:typeof e.sets=='number'?e.sets:1,
      reps:typeof e.reps=='number'?e.reps:null,
-     ...(typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0?{sec:e.sec}:{}), // a timed hold (v127)
+     ...(timedIn?{sec:e.sec}:{}), // a timed hold (v127)
      ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...extra,src:'c'});
     lsSet('dj-workout-log',JSON.stringify(wlog));
     touchedWorkout=true;continue}
@@ -62,6 +65,16 @@ function applySharedEntries(entries){
     if(typeof e.ld=='string')tgt.ld=e.ld;
     if(typeof e.note=='string')tgt.note=e.note;
     if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))tgt.plates={base:e.plates.base,side:e.plates.side};
+    lsSet('dj-workout-log',JSON.stringify(wlog));
+    touchedWorkout=true;continue}
+   if(e.type=='workout-drops'){ // v136: add drop sets to an existing logged set, by entry id (appended to any it has)
+    const d=validDrops(e.drops);
+    if(typeof e.target!='string'||!d){console.error('workout-drops malformed, ignored: '+e.id);imported.add(e.id);continue}
+    const wlog=loadWorkoutLog(),tgt=wlog.find(x=>x&&x.id===e.target);
+    if(!tgt){console.error('workout-drops target not found yet — will retry next sync: '+e.target);continue} // don't mark imported: the set may arrive in a later sync
+    imported.add(e.id);
+    if(!canDrop(tgt)){console.error('workout-drops '+e.id+': '+e.target+' is a timed set — drops ignored');continue}
+    tgt.drops=[...(tgt.drops||[]),...d];
     lsSet('dj-workout-log',JSON.stringify(wlog));
     touchedWorkout=true;continue}
    if(e.type=='cardio'){ // stairmaster/sauna minutes reported by Claude

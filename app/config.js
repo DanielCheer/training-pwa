@@ -129,7 +129,7 @@ const DRAFT_HOLD_TXT={'placeholder':'unsure','off-history':'unsure'};
 const PUSH_RETRY_S=[5,15,45];
 /* Shared-log inbox: the dedup key, and every entry `type` applySharedEntries() understands. */
 const IMPORTED_KEY='dj-shared-imported-ids';
-const KNOWN_INBOX_TYPES=['workout','workout-update','cardio','weigh','food-move','food-update']; // every `type` branch in applySharedEntries(); a plain food entry has no type
+const KNOWN_INBOX_TYPES=['workout','workout-update','workout-drops','cardio','weigh','food-move','food-update']; // every `type` branch in applySharedEntries(); a plain food entry has no type
 
 /* Sent with every POST to the companion server (serve.py refuses a POST without it, except the
    sendBeacon push, which can't set headers): together with the JSON/image Content-Type it means a page on
