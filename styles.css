@@ -121,6 +121,10 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;st
 .exlog textarea{width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit;line-height:1.45;resize:vertical;min-height:48px}
 .exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--gr);color:#00110F;font-weight:800;font-size:13px}
 .logentry{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:7px;display:flex;gap:8px;align-items:flex-start}
+/* v139 one-tap shake presets above the meal box */
+.shakechips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.shakechips:empty{display:none}
+.shakechip{min-height:40px;padding:8px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:13px}
 /* v138 staged meal photos: thumbnails, an optional description, Add / cancel */
 .stage{margin-top:8px;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--card2)}
 .stage-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}

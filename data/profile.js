@@ -36,6 +36,12 @@ const FOODS=[
 ["Olive oil, 1 tbsp",119,0,0,13.5,0,0,2]
 ];
 
+/* One-tap shake presets on the Log card (v139): each item is [FOODS name, servings], and the macros are
+   computed from FOODS. A tap logs a final meal. [] hides the row. */
+const SHAKE_PRESETS=[
+ {id:"shake-1",chip:"🥤 1 scoop",n:"Protein shake",items:[["Whey protein, 1 scoop",1],["2% Milk, 1 cup",2],["Banana, 1 medium",1]]},
+ {id:"shake-2-oats",chip:"🥤 2 scoops + oats",n:"Protein shake, 2 scoops + oats",items:[["Whey protein, 1 scoop",2],["2% Milk, 1 cup",2],["Banana, 1 medium",1],["Oats (dry), 1 cup",0.5]]}];
+
 /* The last body-composition scan — the Goal card's lean-mass and body-fat bars read these numbers
    (the bodyweight bar reads the latest weigh-in instead), and the scan card's first rows show them. */
 const SCAN={date:"Week 1",bw:165.0,bfPct:18.0,lean:135.3};

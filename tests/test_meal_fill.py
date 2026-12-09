@@ -327,3 +327,12 @@ def test_claude_off_or_missing_falls_back_to_the_draft(route, tmp_path, monkeypa
 def test_nothing_to_count_spawns_nothing(route):
     go({'dj-foodlog-' + D: json.dumps([{'id': 'f-1', 'n': 'eggs', 'kcal': 1, 'p': 1, 'c': 1, 'f': 1}])})
     assert route == []
+
+
+def test_a_shake_preset_meal_is_final_and_never_queued_for_claude_or_the_draft():
+    """v139: a preset tap logs a final meal (full macros, no `pending`): neither estimator picks it up."""
+    meal = {'id': 'f-shake', 'n': 'Shake 2+2 (banana) — 2× Whey isolate (Schinoussa), 1 scoop · …', 'kcal': 630, 'p': 71.3,
+            'c': 59, 'f': 13.5, 'preset': 'shake-2-2', 'at': '2026-12-08T15:00:00Z'}
+    ls = {'dj-foodlog-' + D: json.dumps([meal])}
+    assert fc.fill_work(ls, []) == ([], [], [])
+    assert fc.draft_work(ls, {}) == ([], [])

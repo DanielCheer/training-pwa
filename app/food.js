@@ -215,6 +215,25 @@ function addPendingMeal(text,photo){
 /* v132: a new meal goes to the PC NOW (not after the 4 s debounce), so the draft starts while DJ is still
    in the app; pushNowWithRetry() (app/sync.js) retries a failed push on PUSH_RETRY_S. */
 function takeMealText(){const ta=$("mealText"),t=(ta&&ta.value||'').trim();if(ta)ta.value='';return t}
+/* v139: one-tap shake presets (SHAKE_PRESETS, data/profile.js) — a FINAL meal on today's food day, macros
+   computed from FOODS, never pending, so never sent to Claude or the draft; pushed at once. Undo = the row's ×. */
+function shakeMacros(sp){
+ const by=new Map(FOODS.map(f=>[f[0],f])),keys=['kcal','p','c','f'],out={};
+ keys.forEach((k,i)=>{out[k]=sp.items.reduce((a,[n,q])=>a+by.get(n)[1+i]*q,0)});
+ NUTRIENTS.forEach(nu=>{out[nu.k]=sp.items.reduce((a,[n,q])=>a+(+by.get(n)[nu.ti]||0)*q,0)});
+ Object.keys(out).forEach(k=>{out[k]=k==='kcal'?Math.round(out[k]):Math.round(out[k]*10)/10});
+ return out}
+function fmtServ(q){return String(Math.round(q*100)/100)}
+function shakeName(sp){return sp.n+' — '+sp.items.map(([n,q])=>fmtServ(q)+'× '+n).join(' · ')}
+function shakeUsable(sp){const fn=new Set(FOODS.map(f=>f[0]));return !!(sp&&Array.isArray(sp.items)&&sp.items.length&&sp.items.every(it=>Array.isArray(it)&&fn.has(it[0])&&it[1]>0))} // a bad preset is a cfgFail (sanityCheck), never a crash
+function renderShakeChips(){const el=$("shakeChips");if(!el)return;
+ el.innerHTML=SHAKE_PRESETS.map((sp,i)=>{if(!shakeUsable(sp))return '';const m=shakeMacros(sp),full=escAttr(shakeName(sp)+' — '+m.kcal+' kcal, '+m.p+' g protein');
+  return `<button type="button" class="shakechip" onclick="addShake(${i})" aria-label="Log ${full}" title="${full}">${escHtml(sp.chip)}</button>`}).join('')}
+function addShake(i){const sp=SHAKE_PRESETS[i];if(!shakeUsable(sp))return;
+ const date=todayKey(),log=foodLogFor(date);
+ log.push({id:newFoodId(),at:new Date().toISOString(),n:shakeName(sp),...shakeMacros(sp),preset:sp.id});
+ if(!lsSet('dj-foodlog-'+date,JSON.stringify(log)))return;
+ renderFoodLog();pushNowWithRetry()}
 function logTextMeal(){
  const ta=$("mealText");if(!ta||!ta.value.trim()){if(ta)ta.focus();return}
  addPendingMeal(takeMealText());renderFoodLog();pushNowWithRetry();awaitDrafts();awaitFill()}

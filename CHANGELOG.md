@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v139
+App:
+- One-tap shake presets on the Log card (DJ: "shake 1: banana 2+2 / shake 2: same+oats / shake 3: 3+3"): a row
+  of chips above the meal box ("🥤 2+2", "🥤 2+2 oats", "🥤 3+3"; the full name and macros in aria-label/title).
+  A tap logs a FINAL meal on today's food day with full macros and a name that lists the ingredients, pushes it
+  at once, and never sends it to Claude or the draft. Undo is the row's ×.
+- New data global `SHAKE_PRESETS` (`[{id, chip, n, items:[[FOODS name, servings]]}]`, in `DATA_CONTRACT`): the
+  macros are computed from `FOODS`, never typed; `sanityCheck` refuses an item that is not a `FOODS` row and
+  the chip is left out. The demo has two generic presets.
+- The owner's `FOODS` gains the Schinoussa whey isolate (110/25/1/0.3 per scoop) and a 30 g scoop of oats, and
+  the banana matches the estimator defaults (1.3 g protein, 0.4 g fat): 2+2 = 630 kcal · 71P · 59C · 14F,
+  2+2 + oats = 744 · 75 · 79 · 16, 3+3 = 740 · 96 · 60 · 14.
+- Harness section P39 covers it; a private check pins the three presets to those numbers.
+
 ## v138
 Server:
 - Claude counts each meal as it lands. After a push or a meal-photo upload with a meal to count, `serve.py`

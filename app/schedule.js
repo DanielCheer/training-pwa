@@ -16,7 +16,7 @@ function localDayKey(){return fmtDayKey(new Date())}
 const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','SEASON_STR','PHASES','PHW','TOTAL_WEEKS',
  'BUILD_PHASE','BUILD_START','HOLD_AT_PHASE','HOLD_END_WEEK','LD_BY_NAME','TARGETS','MON_VARIANTS','DAYS',
  'BASE_EPOCHS','GYM_SESSIONS','GYM_SESSIONS_LEGACY','GYM_REST','WEEK_OVERRIDES','DAY_TARGETS','TEE',
- 'FOODS','STACK','APT','MUSCLE_GROUPS'];
+ 'FOODS','STACK','APT','MUSCLE_GROUPS','SHAKE_PRESETS'];
 (function contractGuard(){
  const missing=DATA_CONTRACT.filter(n=>{try{return (0,eval)('typeof '+n)==='undefined'}catch(e){return true}});
  if(missing.length){cfgFail('data/*.js is missing required global'+(missing.length>1?'s':'')+': '+missing.join(', ')+' — see docs/data-contract.md');
@@ -185,6 +185,15 @@ function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let 
   if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.')});
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
+ // v139: shake presets are FOODS lists — every name must be a FOODS row, every serving count positive, ids unique
+ if(!Array.isArray(SHAKE_PRESETS))cfgFail('SHAKE_PRESETS must be a list ([] hides the shake chips).');
+ else{const fn=new Set(FOODS.map(f=>f[0])),ids=new Set();
+  SHAKE_PRESETS.forEach((sp,i)=>{const w='SHAKE_PRESETS['+i+']';
+   if(!sp||typeof sp.id!='string'||!sp.id||ids.has(sp.id))cfgFail(w+' needs a unique id.');else ids.add(sp.id);
+   if(!sp||typeof sp.chip!='string'||!sp.chip||typeof sp.n!='string'||!sp.n)cfgFail(w+' needs a chip label and a name (n).');
+   if(!sp||!Array.isArray(sp.items)||!sp.items.length)cfgFail(w+' needs items [[FOODS name, servings], …].');
+   else sp.items.forEach(it=>{if(!Array.isArray(it)||!fn.has(it[0]))cfgFail(w+': "'+(it&&it[0])+'" is not a FOODS name.');
+    else if(!(typeof it[1]=='number'&&isFinite(it[1])&&it[1]>0))cfgFail(w+': "'+it[0]+'" needs a positive number of servings.')})})}
  // v137: MUSCLE_GROUPS maps body-map regions (RG, app/diagrams.js) to exercise `t` tags — the swap picker's same-muscle list
  if(!MUSCLE_GROUPS||typeof MUSCLE_GROUPS!='object'||Array.isArray(MUSCLE_GROUPS))cfgFail('MUSCLE_GROUPS must be an object {region:[tags]}.');
  else Object.entries(MUSCLE_GROUPS).forEach(([r,tags])=>{if(!RG[r])cfgFail('MUSCLE_GROUPS region "'+r+'" is not a body-map region ('+Object.keys(RG).join('/')+').');

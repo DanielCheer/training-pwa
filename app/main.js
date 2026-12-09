@@ -65,7 +65,7 @@ renderWk();
 renderBW();
 renderWorkoutStats();
 renderSheetUrl();
-renderFoodLog();renderMealHistory();renderDayReview();renderCardio();
+renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
 if(HAS_SERVER){
  /* foreground sync: Claude's inbox in, queued meal photos up, then the snapshot out (so the PC

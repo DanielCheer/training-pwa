@@ -44,6 +44,7 @@ same rule (`node harness/harness.js`, or `--private DIR`, or `--demo` to ignore 
 | `DAY_TARGETS` | `{kcal:[lo,hi], p:[lo,hi], c:[lo,hi], f:[lo,hi]}` | Log bars, day verdict, Fuel targets |
 | `TEE` | number | Fuel tab surplus = `DAY_TARGETS.kcal − TEE` |
 | `FOODS` | `[[name, kcal, p, c, f, sugar?, fiber?, satFat?], …]` | Staple foods with one default serving each (meal-plan reference; the in-app picker was removed in v131) |
+| `SHAKE_PRESETS` | `[{id, chip, n, items:[[FOODS name, servings], …]}]` | one-tap shake chips on the Log card (v139): macros are computed from `FOODS`; a tap logs a final meal (never pending). Every item must name a `FOODS` row (cfgFail otherwise); `[]` hides the row |
 | `PROFILE` | object, below | branding + the personal Home/Fuel/Log cards |
 | `SERVER` | `{push, inbox, autofill, drafts, photos, money?}` or `null` | which companion-server features exist (`money`: the Money tab, v128) |
 
