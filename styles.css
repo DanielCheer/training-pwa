@@ -121,6 +121,14 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;st
 .exlog textarea{width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit;line-height:1.45;resize:vertical;min-height:48px}
 .exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--gr);color:#00110F;font-weight:800;font-size:13px}
 .logentry{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:7px;display:flex;gap:8px;align-items:flex-start}
+/* v138 staged meal photos: thumbnails, an optional description, Add / cancel */
+.stage{margin-top:8px;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--card2)}
+.stage-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
+.stage-img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--card)}
+.stage textarea{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit;resize:vertical}
+.stage-btns{display:flex;gap:8px;margin-top:8px}
+.stage-add{flex:1;min-height:44px;border-radius:9px;background:var(--cy);color:#00110F;font-weight:800;font-size:13.5px}
+.stage-x{min-width:48px;min-height:44px;border-radius:9px;background:var(--card);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:15px}
 /* v137 exercise swap: ⇄ in the card header, the picker under it */
 .swapbtn{flex:none;align-self:center;background:none;border:1px solid var(--bd);color:var(--cy);border-radius:8px;min-width:36px;min-height:32px;font-size:15px;font-weight:800;margin-right:4px}
 .swbox{background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin:0 10px 8px}

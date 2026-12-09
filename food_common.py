@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # DJ Training - helpers shared by the two meal estimators and the server:
-#   autofill-food.py  (the FINAL count: headless Claude, nightly 04:30 + "Count now")
-#   draft-food.py     (the instant DRAFT: local Qwen on the GPU named in private/server.json, after every push)
-#   serve.py          (decides when to wake draft-food.py - needs the same "does a meal need a draft" rule)
+#   autofill-food.py  (the FINAL count: headless Claude, per meal (v138) + nightly 04:30 sweep + "Count now")
+#   draft-food.py     (the local DRAFT: Qwen on the GPU named in private/server.json - v138: the fallback while
+#                      Claude is off, missing or backed off)
+#   serve.py          (decides when to wake autofill-food.py or draft-food.py - the same "what needs work" rules)
 #   server-watchdog.py (starts the draft model server on that same configured GPU)
 # One copy of each rule lives here so they can't drift apart.
 
-import json, os, re, shutil, subprocess, time, tempfile
-from datetime import datetime, timezone
+import json, os, re, shutil, subprocess, sys, time, tempfile
+from datetime import datetime, timezone, timedelta
 
 MACROS = ('kcal', 'p', 'c', 'f')
 
@@ -300,3 +301,211 @@ def configured_gpu_problem(gpu, gpus):
     if row['name'] != gpu['name'] or row['pciId'] != gpu['pciId']:
         return 'uuid %s is %s at %s, config says %s at %s' % (gpu['uuid'], row['name'], row['pciId'], gpu['name'], gpu['pciId'])
     return None
+
+
+# ---------- the final count (autofill-food.py) - v138 ----------
+
+def answered_ids(shared_entries):
+    """Meal ids that already have a FULL food-update waiting in the inbox (the phone has not merged it yet):
+    never estimated again. The one "already answered" rule for the meal trigger, the sweep and Count now."""
+    return {x.get('target') for x in (shared_entries or [])
+            if isinstance(x, dict) and x.get('type') == 'food-update' and all(k in x for k in MACROS)}
+
+
+def fill_work(ls, shared_entries, find_photo=None, photo_exists=None):
+    """Pure: the pending meals the final count can estimate now.
+    -> (ready, skipped, pending): ready = [(date, entry, photo_rel or None)], skipped = [{id, reason}]
+    (waiting-photo: still queued on the phone; photo-missing: named but not on disk), pending = every
+    pending meal not already answered in the inbox. find_photo(date, entry) -> 'food-photos/..' for a queued
+    photo whose upload already landed; photo_exists(rel) -> bool (default: assume it exists)."""
+    done = answered_ids(shared_entries)
+    pending = [(d, e) for (d, e) in pending_food_entries(ls) if e['id'] not in done]
+    ready, skipped = [], []
+    for (date, e) in pending:
+        photo = e.get('photo')
+        if e.get('photoQueued') and not photo:
+            photo = find_photo(date, e) if find_photo else None
+            if not photo:
+                skipped.append({'id': e['id'], 'reason': 'waiting-photo'}); continue
+        if photo and photo_exists is not None and not photo_exists(photo):
+            skipped.append({'id': e['id'], 'reason': 'photo-missing'}); continue
+        ready.append((date, e, photo or None))
+    return ready, skipped, pending
+
+
+def carry_skipped(prev_skipped, new_skipped, filled=(), pending_ids=None):
+    """autofill-state v3: this run's skips, plus the previous run's skips for meals that are still pending and
+    that this run neither filled nor re-skipped - so a `duplicateOf` (the app stops counting that meal's draft)
+    no longer vanishes when a later run had nothing to say about the meal. pending_ids None = all carried."""
+    new = [s for s in (new_skipped or []) if isinstance(s, dict)]
+    seen = {s.get('id') for s in new} | set(filled or ())
+    keep = [s for s in (prev_skipped or []) if isinstance(s, dict) and s.get('id') not in seen
+            and (pending_ids is None or s.get('id') in pending_ids)]
+    return keep + new
+
+
+def find_claude():
+    """The claude CLI, or None (then the final count can't run: the draft is the fallback)."""
+    c = shutil.which('claude')
+    if c:
+        return c
+    guess = os.path.join(os.environ.get('APPDATA', ''), 'npm', 'claude.cmd')
+    return guess if os.path.isfile(guess) else None
+
+
+# private/server.json "autofill": {"model": null | "<model>", "perMeal": true|false, "quietS": 1..60}
+AUTOFILL_KEYS = ('model', 'perMeal', 'quietS')
+QUIET_MAX_S = 60   # a meal-triggered run waits for quiet at most this long (a burst of photos is one call)
+
+
+class AutofillConfigError(ValueError):
+    """private/server.json has a malformed "autofill" block."""
+
+
+def load_autofill_cfg(app_dir):
+    """-> {model, perMeal, quietS} or None when server.json or its "autofill" block is absent (then there is no
+    per-meal count: the nightly sweep and Count now still run with the CLI's default model). Raises
+    AutofillConfigError on a malformed block, never guesses."""
+    path = server_config_path(app_dir)
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            cfg = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as ex:
+        raise AutofillConfigError('%s is unreadable: %s' % (path, ex))
+    a = cfg.get('autofill') if isinstance(cfg, dict) else None
+    if a is None:
+        return None
+    if not isinstance(a, dict) or set(a) != set(AUTOFILL_KEYS):
+        raise AutofillConfigError('"autofill" needs exactly %s' % ', '.join(AUTOFILL_KEYS))
+    if not (a['model'] is None or (isinstance(a['model'], str) and a['model'].strip())):
+        raise AutofillConfigError('autofill.model must be null (the claude CLI default) or a model name')
+    if not isinstance(a['perMeal'], bool):
+        raise AutofillConfigError('autofill.perMeal must be true or false')
+    if not (isinstance(a['quietS'], int) and not isinstance(a['quietS'], bool) and 1 <= a['quietS'] <= QUIET_MAX_S):
+        raise AutofillConfigError('autofill.quietS must be a whole number of seconds, 1-%d' % QUIET_MAX_S)
+    return dict(a)
+
+
+# ---------- Claude limit / error backoff ----------
+# A failed final count leaves the meals pending and sets autoRetryAt; until then a new meal goes to the local
+# draft instead of Claude (serve.py). Count now and the nightly sweep ignore it. A usage-limit message with a
+# reset time retries a minute after that reset; any other error backs off 15 min, doubling, capped at 6 h.
+BACKOFF_FIRST_S = 15 * 60
+BACKOFF_MAX_S = 6 * 3600
+LIMIT_RESET_MARGIN_S = 60
+BACKOFF_KEYS = ('failures', 'autoRetryAt', 'limit', 'limitReset')
+NO_BACKOFF = {'failures': 0, 'autoRetryAt': None, 'limit': False, 'limitReset': None}
+
+_LIMIT_RX = re.compile(r"hit your [\w -]*limit|usage limit|rate[ -]limit|limit reached|out of (?:extra )?usage", re.I)
+_MONTHS = {m: i for i, m in enumerate(('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'), 1)}
+_RESET_RX = re.compile(
+    r"resets\s+(?:at\s+)?(?:(?P<mon>[A-Za-z]{3,9})\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?)?"
+    r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>[ap]\.?m\.?)?"
+    r"(?:\s*\((?P<tz>[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+)\))?", re.I)
+
+
+def is_limit_error(text):
+    return bool(_LIMIT_RX.search(text or ''))
+
+
+def parse_limit_reset(text, now=None):
+    """The reset moment in a Claude usage-limit message, as an aware UTC datetime, or None. Formats:
+    "resets 7am", "resets 7:30 pm", "resets 19:00" (next occurrence after now), "resets Nov 3, 7am" /
+    "resets Dec 10 at 7:30am" (that date; next year if it is long past), each optionally followed by an IANA
+    zone in parentheses, "(America/Toronto)" - without one, the PC's local time."""
+    m = _RESET_RX.search(text or '')
+    if not m:
+        return None
+    h, mi, ap = int(m.group('h')), int(m.group('m') or 0), (m.group('ap') or '').lower().replace('.', '')
+    if ap:
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if ap == 'pm' else 0)
+    elif m.group('m') is None or h > 23:
+        return None   # a bare number is not a time
+    if mi > 59:
+        return None
+    tz = None
+    if m.group('tz'):
+        try:
+            from zoneinfo import ZoneInfo
+            tz = ZoneInfo(m.group('tz'))
+        except Exception:
+            tz = None   # unknown zone: the PC's local time is the best guess
+    now = now or datetime.now(timezone.utc)
+    local_now = now.astimezone(tz) if tz else now.astimezone()
+    zone = local_now.tzinfo
+    if m.group('mon'):
+        mon = _MONTHS.get(m.group('mon')[:3].lower())
+        if not mon:
+            return None
+        try:
+            at = datetime(local_now.year, mon, int(m.group('day')), h, mi, tzinfo=zone)
+        except ValueError:
+            return None
+        if at < local_now - timedelta(days=180):
+            at = at.replace(year=at.year + 1)
+    else:
+        at = local_now.replace(hour=h, minute=mi, second=0, microsecond=0)
+        if at <= local_now:
+            at += timedelta(days=1)
+    if tz:   # a zoneinfo zone gives the right offset for that date
+        at = datetime(at.year, at.month, at.day, at.hour, at.minute, tzinfo=tz)
+    return at.astimezone(timezone.utc)
+
+
+def _iso(dt):
+    return dt.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if dt else None
+
+
+def parse_iso(s):
+    try:
+        return datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+    except (ValueError, TypeError):
+        return None
+
+
+def backoff_after_error(prev_state, error, now=None):
+    """-> the backoff fields after a failed Claude call (see BACKOFF_*)."""
+    now = now or datetime.now(timezone.utc)
+    prev = prev_state if isinstance(prev_state, dict) else {}
+    n = prev.get('failures')
+    failures = (n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else 0) + 1
+    limit = is_limit_error(error)
+    reset = parse_limit_reset(error, now) if limit else None
+    if reset and reset > now:
+        at = reset + timedelta(seconds=LIMIT_RESET_MARGIN_S)
+    else:
+        at = now + timedelta(seconds=min(BACKOFF_FIRST_S * 2 ** (failures - 1), BACKOFF_MAX_S))
+    return {'failures': failures, 'autoRetryAt': _iso(at), 'limit': limit, 'limitReset': _iso(reset)}
+
+
+def claude_backed_off(state, now=None):
+    """True while the last failed count's autoRetryAt is in the future."""
+    at = parse_iso(state.get('autoRetryAt')) if isinstance(state, dict) else None
+    return bool(at and at > (now or datetime.now(timezone.utc)))
+
+
+def spawn_detached(app_dir, script, trigger):
+    """Start one of the app's worker scripts detached (no window, no inherited handles)."""
+    subprocess.Popen([sys.executable, os.path.join(app_dir, script), app_dir, '--trigger=' + trigger], cwd=app_dir,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0))
+
+
+def wake_draft(app_dir, ls, trigger, popen=None):
+    """Wake draft-food.py when a pending meal needs a draft: a run in flight gets draft.poke instead.
+    -> 'off' | 'none' | 'poked' | 'spawned'. The one rule serve.py (fallback after a push or upload) and
+    autofill-food.py (fallback after a failed count) share."""
+    if os.path.exists(os.path.join(app_dir, 'draft.off')) or not os.path.exists(os.path.join(app_dir, 'draft-food.py')):
+        return 'off'
+    ready, _ = draft_work(ls, read_json(os.path.join(app_dir, 'draft-state.json'), retries=0),
+                          find_photo=lambda d, e: uploaded_photo(app_dir, d, e))
+    if not ready:
+        return 'none'
+    if lock_live(os.path.join(app_dir, 'draft.lock')):
+        open(os.path.join(app_dir, 'draft.poke'), 'a').close(); return 'poked'
+    (popen or spawn_detached)(app_dir, 'draft-food.py', trigger)
+    return 'spawned'

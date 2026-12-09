@@ -19,7 +19,8 @@ console.log('\n=== 36. food-move + multi-photo pick (v118) ===');
  ok(!imp.has('mv-queued')&&!imp.has('mv-ghost'),'missing target + photo-still-queued moves retry next sync');
  ok(a.errors.some(e=>/not found yet.*m-ghost/.test(e))&&a.errors.some(e=>/malformed.*mv-bad/.test(e)),'missing target + malformed move fail loud');
  const ad=m.added||[];
- ok(ad.length===3&&ad.every(e=>e.pending===true&&typeof e.at==='string'),'3 photos picked -> 3 pending meals ('+ad.length+')');
+ ok(m.stagedNone&&/three dishes/.test(m.stageHtml),'3 photos picked are staged first: no meal yet, the typed text prefills the description (v138)');
+ok(ad.length===3&&ad.every(e=>e.pending===true&&typeof e.at==='string'&&e.photoQueued===true),'"Add meals" -> 3 pending meals, each photoQueued from creation ('+ad.length+')');
  ok(ad.length===3&&ad[0].n==='three dishes'&&ad[1].n===''&&ad[2].n==='','typed text rides on the first photo only');
  ok(new Set(ad.map(e=>e.id)).size===3,'each photo meal gets its own id');
 }

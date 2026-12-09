@@ -19,7 +19,7 @@ flowchart LR
     S["serve.py<br/>127.0.0.1, allowlist"]
     DL[("device-logs.json")]
     SL[("shared-log.json")]
-    AF["autofill-food.py<br/>claude -p, nightly + Count now"]
+    AF["autofill-food.py<br/>claude -p, per meal + nightly + Count now"]
     DF["draft-food.py<br/>local Ollama model"]
     DS[("draft-state.json")]
     WD["server-watchdog.py"]
@@ -121,8 +121,8 @@ allowlist identical.
 | Process | What it does |
 |---|---|
 | `serve.py` | static server on `127.0.0.1` with an allowlist (everything else is a 404, nothing is listed); `POST /push-logs`, `/request-fill`, `/upload-food`, `/upload-video`; serves the private data overlay |
-| `autofill-food.py` | the only thing that **counts** a meal: one headless `claude -p` call for all pending meals, nightly at 04:30 and on "Count now"; answers through `shared-log.json` |
-| `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), spawned by `serve.py` after a push or a photo upload; counted provisionally on the Today card only |
+| `autofill-food.py` | the only thing that **counts** a meal: one headless `claude -p` call for the pending meals, per meal as it lands (v138, spawned by `serve.py`), nightly at 04:30 as the sweep and on "Count now"; answers through `shared-log.json`; a failed call backs off (`autoRetryAt`) and wakes the draft |
+| `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), v138: the fallback while Claude is off, missing or backed off (spawned by `serve.py` after a push or a photo upload, or by a failed count); counted provisionally on the Today card only |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
 | `food_common.py` | the helpers they share: atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
@@ -135,10 +135,13 @@ The data paths, end to end:
 - **PC → phone (inbox).** Agents append entries to `shared-log.json`. The app fetches it on load and on
   foreground and merges new entries by id: new meals, sets, weigh-ins, cardio, and patches to existing
   meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported.
-- **Meal counting.** A logged meal is saved instantly as `pending` (not in any total). The nightly run (or
-  "Count now") sends every pending meal to Claude with the owner's food defaults and writes one
-  `food-update` per meal. Errors and skips stay pending with a reason the app shows.
-- **Drafts.** Within about a minute, `draft-food.py` writes an approximate estimate to `draft-state.json`;
+- **Meal counting.** A logged meal is saved instantly as `pending` (not in any total). v138: Claude counts
+  it as soon as the push lands (a burst of photos is one call); the nightly sweep and "Count now" catch the
+  rest. Each run sends the pending meals with the owner's food defaults and writes one `food-update` per meal.
+  Errors and skips stay pending with a reason the app shows; a failed call backs off (a usage limit until its
+  reset) and the draft covers new meals meanwhile. Photos picked for a new meal are staged with an optional
+  description until "Add meal", so the count always gets the description.
+- **Drafts.** The fallback: while Claude is off or backed off, `draft-food.py` writes an approximate estimate to `draft-state.json`;
   the Today card counts it provisionally (≈, a lighter bar segment) until the final count replaces it.
   Everything else (Meal History, verdict, Sheet, CSV) counts finals only.
 

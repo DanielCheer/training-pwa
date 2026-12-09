@@ -139,13 +139,14 @@
 
   <div class="card">
     <div class="stitle" style="color:var(--cy)">Log a Meal</div>
-    <div class="small" style="margin-bottom:8px">Snap it, type it, or both. It's saved right away (even offline) and counted once a day by the auto-fill — no need to message Claude.</div>
+    <div class="small" style="margin-bottom:8px">Snap it, type it, or both. It's saved right away (even offline) and Claude counts it as soon as it reaches the PC — no need to message Claude.</div>
     <label class="vh" for="mealText">What did you eat?</label>
     <textarea id="mealText" rows="2" placeholder="" style="width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit;resize:vertical"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button onclick="pickFoodPhoto(null)" style="flex:1;padding:11px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:13.5px">📷 Photo</button>
       <button onclick="logTextMeal()" style="flex:1;padding:11px;border-radius:9px;background:var(--cy);color:#00110F;font-weight:800;font-size:13.5px">✓ Log it</button>
     </div>
+    <div id="mealStage"></div>
     <input type="file" id="foodPhotoInput" aria-label="Meal photos" accept="image/*" multiple style="display:none" onchange="onFoodPhotoPicked(this)">
     <div id="syncStatus" style="margin-top:10px"></div>
   </div>

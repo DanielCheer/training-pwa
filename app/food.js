@@ -129,7 +129,7 @@ function renderFoodLog(){
   <div class="sb"><div class="sbt"><span style="color:var(--mu)">Fat</span><span><b style="color:var(--pu)">${ap}${Math.round(P.f)}g</b><span style="color:var(--mu)"> / ${T.f[0]}–${T.f[1]}g</span></span></div>${bar(F.f,P.f,T.f[1],"var(--pu)")}</div>
   <div class="small" style="display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:9px;padding-top:8px;border-top:1px solid var(--bd);color:var(--mu)">${nutRow}</div>
   ${tot.waiting?`<div class="small" style="margin-top:8px;color:var(--ye);font-weight:700">⏳ ${tot.waiting} meal${tot.waiting==1?'':'s'} pending — not counted above yet</div>`:''}
-  ${dn?`<div class="small" style="margin-top:${tot.waiting?3:8}px;color:var(--mu)">incl. ≈${Math.round(tot.draft.kcal)} kcal · ≈${Math.round(tot.draft.p)}g protein from ${dn} draft${dn==1?'':'s'} — tonight's count replaces ${dn==1?'it':'them'}${photoDraft?' · photo drafts run high':''}</div>`:''}${afFailed?`<div class="small" style="margin-top:3px;color:var(--or)">Last count failed — ${escHtml(afFailReason(af))}. Tap Count now to retry.</div>`:''}`;
+  ${dn?`<div class="small" style="margin-top:${tot.waiting?3:8}px;color:var(--mu)">incl. ≈${Math.round(tot.draft.kcal)} kcal · ≈${Math.round(tot.draft.p)}g protein from ${dn} draft${dn==1?'':'s'} — Claude's count replaces ${dn==1?'it':'them'}${photoDraft?' · photo drafts run high':''}</div>`:''}${afFailed?`<div class="small" style="margin-top:3px;color:var(--or)">${escHtml(afFailLine(af))}</div>`:''}`;
  const title=$("loggedTitle");
  if(title)title.textContent=todayKey()===localDayKey()?"Logged Today":"Logged Today · still "+fmtHistDate(todayKey())+" until "+fmtHour(FOOD_DAY_ROLL_HOUR);
  const skipped=autofillSkipReasons(),dskip=draftSkipFor(loadDraftState());
@@ -149,7 +149,9 @@ function renderFoodLog(){
     :` · <span style="color:var(--mu)">≈${Math.round(e.draft.kcal)} ${e.draft.hold?escHtml(DRAFT_HOLD_TXT[e.draft.hold]||'unsure'):'duplicate'} — not counted</span>`)
    :ds?` · <span style="color:var(--mu)">draft: ${escHtml(DRAFT_SKIP_TXT[ds.reason]||ds.reason)}</span>`
    :(e.photoQueued&&!e.photo)||!serverHas('drafts')?'':' · <span style="color:var(--mu)">drafting…</span>'; // no drafts without the PC (static demo)
-  const counter=serverHas('autofill')?'counted by the nightly auto-fill or “Count now”':'not counted until it has numbers: tap it to type them';
+  const counter=!serverHas('autofill')?'not counted until it has numbers: tap it to type them'
+   :afFailed&&afBackoff(af)?'Claude count failed: '+afShortReason(af)+' · retrying ~'+fmtClock(afBackoff(af))+' · Count now'
+   :'counted by Claude as it lands, or “Count now”';
   const sub=e.pending
    ?`<div class="small" style="color:var(--ye)">⏳ pending${draftTxt} — ${counter}${e.photoQueued?' · photo waiting to upload':''}${skipped[e.id]?`<br><span style="color:var(--or)">last run skipped it: ${escHtml(skipped[e.id])}</span>`:''}</div>`
    :`<div class="small">${e.kcal} kcal · ${e.p}g P · ${e.c}g C · ${e.f}g F${e.draft&&isFinite(e.draft.kcal)?` <span style="color:var(--dim)">· draft was ≈${Math.round(e.draft.kcal)}</span>`:''}</div>`;
@@ -179,11 +181,13 @@ function renderMealHistory(){
  }).join('');
  hydrateQueuedThumbs(el);
 }
-/* Meal log (v116) — capture now, count once a day. "Log a Meal" saves a PENDING entry
+/* Meal log (v116) — capture now, counted by Claude. "Log a Meal" saves a PENDING entry
    ({pending:true, at, kcal/p/c/f:0}) the moment DJ taps — text, photo, or both, online or not.
-   autofill-food.py (nightly after FOOD_DAY_ROLL_HOUR, or "Count now" → POST /request-fill)
-   estimates every pending meal in ONE Claude call and answers with food-updates through
-   shared-log.json; the merge below clears `pending`. Pending meals are never counted as 0.
+   v138: autofill-food.py counts it as soon as the push lands (serve.py's meal trigger; a burst of photos is
+   one call), plus the nightly sweep after FOOD_DAY_ROLL_HOUR and "Count now" (POST /request-fill); it
+   answers with food-updates through shared-log.json, which awaitFill() picks up while the app is open, and
+   the merge clears `pending`. Pending meals are never counted as 0. When Claude is off or hit its limit, the
+   local draft is the ≈ fallback until the count comes back (afFailLine says so).
    Photos: downscaled to JPEG, held in IndexedDB (`dj-food`/`photos`, keyed by entry id) with
    `photoQueued:true` on the entry until /upload-food succeeds — so nothing is lost offline.
    v119: within about a minute a local-model DRAFT (≈ numbers, entry.draft) appears on the row; v132: it
@@ -202,8 +206,10 @@ let _photoTarget=null; // null = new meal from the Log-a-Meal form; an entry id 
 function pickFoodPhoto(id){_photoTarget=id;const inp=$("foodPhotoInput");if(inp){inp.value="";inp.click()}}
 function foodLogFor(date){return lsJSON('dj-foodlog-'+date)} // memoized per render (lsJSON, app/config.js)
 function patchFoodEntry(date,id,fn){const log=foodLogFor(date),e=log.find(x=>x&&x.id===id);if(!e)return false;fn(e);lsSet('dj-foodlog-'+date,JSON.stringify(log));return true}
-function addPendingMeal(text){
- const date=todayKey(),log=foodLogFor(date),e={id:newFoodId(),at:new Date().toISOString(),n:text,pending:true,kcal:0,p:0,c:0,f:0};
+/* v138: a photo meal is photoQueued FROM CREATION, so no push can show the PC a text-only meal that is about to
+   get a photo (it was estimated without it). queueFoodPhoto clears the flag if the photo can't be kept. */
+function addPendingMeal(text,photo){
+ const date=todayKey(),log=foodLogFor(date),e={id:newFoodId(),at:new Date().toISOString(),n:text,pending:true,kcal:0,p:0,c:0,f:0,...(photo?{photoQueued:true}:{})};
  log.push(e);lsSet('dj-foodlog-'+date,JSON.stringify(log));
  return {date,id:e.id}}
 /* v132: a new meal goes to the PC NOW (not after the 4 s debounce), so the draft starts while DJ is still
@@ -211,19 +217,43 @@ function addPendingMeal(text){
 function takeMealText(){const ta=$("mealText"),t=(ta&&ta.value||'').trim();if(ta)ta.value='';return t}
 function logTextMeal(){
  const ta=$("mealText");if(!ta||!ta.value.trim()){if(ta)ta.focus();return}
- addPendingMeal(takeMealText());renderFoodLog();pushNowWithRetry();awaitDrafts()}
-/* v118: the picker allows several photos at once — one pending meal per photo (DJ shoots each dish
-   separately; the nightly batch sees them all together, so a photo that repeats another meal gets
-   skipped by the estimator rather than double-counted). Typed text rides on the FIRST photo's meal.
-   Adding a photo to an existing row still takes one file (a meal holds one photo). Photos are
-   downscaled one at a time so a big multi-pick can't spike memory on the phone. */
-async function onFoodPhotoPicked(inp){
+ addPendingMeal(takeMealText());renderFoodLog();pushNowWithRetry();awaitDrafts();awaitFill()}
+/* v118: the picker allows several photos at once — one pending meal per photo (a meal holds ONE photo; DJ
+   shoots each dish separately, and the count sees them together, so a photo that repeats another meal is
+   skipped by the estimator rather than double-counted). The text rides on the FIRST photo's meal.
+   v138: photos picked for a new meal are STAGED first (DJ: "let me add text optional in case i need to
+   describe"): a panel shows them with an optional description, prefilled from the meal box, and nothing is
+   created, pushed or counted until "Add meal" — so the count always gets the description. Staged files live
+   in memory only (_staged); ✕ drops them. Adding a photo to an existing row (_photoTarget) is unchanged.
+   Photos are downscaled one at a time so a big multi-pick can't spike memory on the phone. */
+let _staged=[]; // [{file,url}] photos waiting for "Add meal"
+const STAGE_PH="Describe it (optional): brand, portion, what's in it";
+function onFoodPhotoPicked(inp){
  const files=Array.from(inp.files||[]);if(!files.length)return; // cancelled picker → nothing is created
  if(_photoTarget!=null){const id=_photoTarget;_photoTarget=null;rememberThumb(id,files[0]);renderFoodLog();return queueFoodPhoto(id,todayKey(),files[0])}
- const text=takeMealText(),refs=files.map((f,i)=>addPendingMeal(i===0?text:''));
+ const first=!_staged.length;
+ files.forEach(f=>{let url='';try{url=URL.createObjectURL(f)}catch(e){}_staged.push({file:f,url})});
+ renderStage(first?(($("mealText")||{}).value||'').trim():null)}
+function stageHtml(text){const n=_staged.length;
+ return `<div class="stage">
+  <div class="stage-thumbs">${_staged.map((x,i)=>`<img src="${x.url}" alt="Photo ${i+1} of ${n}" class="stage-img">`).join('')}</div>
+  <label class="vh" for="stageText">Describe ${n==1?'this meal':'these meals'} (optional)</label>
+  <textarea id="stageText" rows="2" placeholder="${escAttr(STAGE_PH)}">${escHtml(text||'')}</textarea>
+  <div class="stage-btns"><button type="button" class="stage-add" onclick="addStagedMeal()">✓ Add ${n==1?'meal':n+' meals'}</button><button type="button" class="stage-x" aria-label="Cancel — drop ${n==1?'this photo':'these '+n+' photos'}" title="Cancel" onclick="cancelStage()">✕</button></div>
+  ${n>1?`<div class="small" style="margin-top:4px">One meal per photo — the description goes on the first.</div>`:''}</div>`}
+/* prefill: the description to start with (first stage), or null to keep what is typed across the re-render */
+function renderStage(prefill){const el=$("mealStage");if(!el)return;
+ const ta=$("stageText"),typed=prefill==null&&ta?ta.value:null;
+ el.innerHTML=_staged.length?stageHtml(prefill!=null?prefill:(typed||'')):''}
+function cancelStage(){_staged.forEach(x=>{try{if(x.url)URL.revokeObjectURL(x.url)}catch(e){}});_staged=[];renderStage(null)}
+async function addStagedMeal(){
+ if(!_staged.length)return;
+ const ta=$("stageText"),text=(ta&&ta.value||'').trim(),files=_staged.map(x=>x.file);
+ cancelStage();takeMealText(); // its text was prefilled into the description
+ const refs=files.map((f,i)=>addPendingMeal(i===0?text:'',true));
  refs.forEach((r,i)=>rememberThumb(r.id,files[i]));
  renderFoodLog();pushNowWithRetry();
- awaitDrafts();
+ awaitDrafts();awaitFill();
  for(let i=0;i<files.length;i++)await queueFoodPhoto(refs[i].id,refs[i].date,files[i])}
 function downscaleToJpeg(file,max=1600){
  return new Promise((res,rej)=>{
@@ -253,11 +283,13 @@ function photoQueueGet(id){return photoQueueTx('readonly',st=>st.get(id))}
 function photoQueueAll(){return photoQueueTx('readonly',st=>st.getAll())}
 function photoQueueDel(id){return photoQueueTx('readwrite',st=>st.delete(id)).catch(()=>{})}
 function queueFoodPhoto(id,date,file){
+ // the photo can't be kept: the meal stops waiting for it (v138: it was photoQueued from creation)
+ const lost=msg=>{patchFoodEntry(date,id,e=>{delete e.photoQueued});forgetThumb(id);renderFoodLog();schedulePush();alert(msg)};
  return downscaleToJpeg(file).then(blob=>
   photoQueuePut({id,date,blob,at:new Date().toISOString()})
    .then(()=>{patchFoodEntry(date,id,e=>{e.photoQueued=true});renderFoodLog();schedulePush();flushPhotoQueue()})
-   .catch(()=>uploadPhotoBlob(id,date,blob).then(ok=>{if(!ok){forgetThumb(id);alert("Photo upload failed and this browser can't hold it offline — try again on wifi/tailnet.")}})))
- .catch(()=>{forgetThumb(id);alert('Could not read that image.')})}
+   .catch(()=>uploadPhotoBlob(id,date,blob).then(ok=>{if(!ok)lost("Photo upload failed and this browser can't hold it offline — try again on wifi/tailnet.")})))
+ .catch(()=>lost('Could not read that image.'))}
 function uploadPhotoBlob(id,date,blob){
  if(!serverHas('photos'))return Promise.resolve(false);
  return fetch('upload-food?date='+date+'&id='+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':blob.type||'image/jpeg',...CLIENT_HEADERS},body:blob})
@@ -364,9 +396,35 @@ function fetchAutofillState(){
   .then(s=>{if(s&&s.lastRun)lsSet('af-state',JSON.stringify(s));return s}).catch(()=>null)}
 /* The last final count's failure in words for the Today card ("You've hit your weekly limit · resets 7am"). */
 function afFailReason(s){return String(s.error||s.lastResult||'').replace(/^claude error:\s*/,'').slice(0,140)}
+/* v138: a failed count backs off until autoRetryAt (autofill-state.json); meanwhile new meals get the local
+   draft. afBackoff = that time (ms) while it is ahead, else null. */
+function afBackoff(s){const at=s?Date.parse(s.autoRetryAt||''):NaN;return isFinite(at)&&at>Date.now()?at:null}
+function fmtClock(ms){const d=new Date(ms),h=d.getHours();return (h%12||12)+':'+String(d.getMinutes()).padStart(2,'0')+(h<12?' AM':' PM')}
+function afShortReason(s){const m=/hit your ([\w ]*?limit)/i.exec(afFailReason(s));return m?m[1]:afFailReason(s).slice(0,60)}
+function afFailLine(s){const bo=afBackoff(s),reset=s&&s.limit?Date.parse(s.limitReset||''):NaN;
+ if(bo&&s.limit)return 'Claude limit hit · local estimate (≈) until ~'+fmtClock(isFinite(reset)?reset:bo)+'. Count now tries sooner.';
+ if(bo)return 'Claude count failed — '+afFailReason(s)+' · local estimate (≈) · retrying ~'+fmtClock(bo)+'.';
+ return 'Last count failed — '+afFailReason(s)+'. Tap Count now to retry.'}
+/* v138: after a meal is added, poll the count's state while the app is open and pull its food-updates in as
+   soon as it finishes (bounded; no-op off-server or while Claude is backed off — the draft covers that). */
+let _fillWaitP=null;
+function awaitFill(){
+ if(_fillWaitP||!serverHas('autofill')||afBackoff(loadAutofillState()))return _fillWaitP||Promise.resolve();
+ _fillWaitP=(async()=>{
+  const before=(loadAutofillState()||{}).lastRun;
+  for(let i=0;i<Math.ceil(FILL_POLL_MAX_S/FILL_POLL_S)&&loadAllFoodLog().some(e=>e.pending);i++){ // bounded by count, not the clock
+   if(document.visibilityState&&document.visibilityState!=='visible')break;
+   await new Promise(res=>setTimeout(res,FILL_POLL_S*1000));
+   const s=await fetchAutofillState();
+   if(!s)continue;
+   if(s.lastRun!==before&&s.lastResult!=='running'){await syncSharedLog();renderFoodLog();break}
+   renderSyncStatus()}
+ })().finally(()=>{_fillWaitP=null;renderSyncStatus()});
+ return _fillWaitP}
 function autofillSkipReasons(){const s=loadAutofillState(),o={};if(s&&Array.isArray(s.skipped))s.skipped.forEach(x=>{if(x&&x.id)o[x.id]=String(x.reason||'')});return o}
 function afSummary(s){
  if(!s)return 'no run seen yet';
+ if(s.lastResult=='running')return 'counting…';
  const n=a=>Array.isArray(a)?a.length:0;
  if(s.lastResult=='filled')return 'counted '+n(s.filled)+' meal'+(n(s.filled)==1?'':'s')+(n(s.skipped)?', '+n(s.skipped)+' skipped':'');
  if(s.lastResult=='empty'||s.lastResult=='already-filled')return 'nothing was pending';

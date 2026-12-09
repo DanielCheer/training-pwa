@@ -31,7 +31,7 @@ function applySharedEntries(entries){
   for(const e of entries){
    if(!e||typeof e.id!='string'||imported.has(e.id))continue;
    if(e.type!==undefined&&!KNOWN_INBOX_TYPES.includes(e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
-   if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date))continue;
+   if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');continue}
    if(e.type=='workout'){ // Claude-reported sets (e.g. told in chat) merge into the real workout log
     if(typeof e.exercise!='string')continue;
     imported.add(e.id);
@@ -112,8 +112,10 @@ function applySharedEntries(entries){
     continue}
    if(e.type=='food-update'){ // patch an existing meal in place (macros/photo), no duplicate row
     if(typeof e.target!='string'){imported.add(e.id);continue}
-    const fk='dj-foodlog-'+e.date;let flog;try{flog=JSON.parse(localStorage.getItem(fk)||'[]')}catch(err){flog=[]}
-    const idx=flog.findIndex(x=>x&&x.id===e.target);
+    let fk='dj-foodlog-'+e.date,flog;try{flog=JSON.parse(localStorage.getItem(fk)||'[]')}catch(err){flog=[]}
+    let idx=flog.findIndex(x=>x&&x.id===e.target);
+    if(idx<0){const loc=findFoodEntry(e.target); // v138: a meal re-dated by food-move after the count was written
+     if(loc){fk=loc.key;flog=loc.log;idx=loc.idx}}
     if(idx<0){console.error('food-update target not found yet — will retry next sync: '+e.target);continue} // do NOT mark imported: the target meal may arrive in a later sync
     imported.add(e.id);
     const tgt=flog[idx];
@@ -122,7 +124,7 @@ function applySharedEntries(entries){
     if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
     if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k])))delete tgt.pending; // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
     lsSet(fk,JSON.stringify(flog));
-    if(e.date==todayKey())touchedToday=true;
+    if(e.date==todayKey()||fk==='dj-foodlog-'+todayKey())touchedToday=true;
     continue}
    if(typeof e.n!='string'||![e.kcal,e.p,e.c,e.f].every(n=>typeof n=='number'&&isFinite(n)))continue;
    imported.add(e.id);

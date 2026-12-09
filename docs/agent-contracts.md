@@ -74,14 +74,28 @@ destination date and come after the move in the file. `photo` must match `food-p
 
 ## 3. Meal counting: `autofill-food.py`
 
-Runs nightly at 04:30 (after the 4 AM food-day roll) and when the owner taps **Count now**
-(`POST /request-fill` → `202 started`, `409 running`, `429 rate-limited` with `retryIn`, or
+Runs **per meal** (v138), nightly at 04:30 as the sweep (after the 4 AM food-day roll), and when the owner
+taps **Count now** (`POST /request-fill` → `202 started`, `409 running`, `429 rate-limited` with `retryIn`, or
 `400 stale-snapshot` when the phone's last push is older than 120 s, meaning the push before the button
-failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the two paths from overlapping.
+failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the paths from overlapping.
 
-1. Read `device-logs.json` (falling back to `.prev.json`) and collect every `pending` meal across all dates.
-   Skip meals whose photo is still queued (`waiting-photo`) or missing on disk (`photo-missing`), and meals
-   that already have a full `food-update` waiting in the inbox.
+- **Per meal.** After a push or an `/upload-food` with a meal `fill_work()` can count, `serve.py` touches
+  `autofill.poke` and spawns `autofill-food.py --trigger=meal` (or leaves the poke for the run in flight). The
+  run waits for `quietS` seconds without a push or poke (at most 60 s), so a burst of photos is one call, and
+  counts again when meals land mid-run (only the new ones, at most 3 passes). Config: `private/server.json`
+  `"autofill": {"model": null, "perMeal": true, "quietS": 10}` — `model` null = the claude CLI default
+  (the `AUTOFILL_MODEL` env var overrides it); no block = no per-meal count.
+- **Failsafe.** A failed Claude call leaves the meals pending and sets the backoff in the state:
+  `autoRetryAt` is a minute after the reset a usage-limit message names ("resets 7am (America/Toronto)",
+  "resets Nov 3, 7am (…)", "resets 7:30 pm", "resets 19:00"), else 15 min doubling to 6 h; `limit`,
+  `limitReset` and `failures` say why. The run wakes `draft-food.py` (`--trigger=fallback`). Until
+  `autoRetryAt`, `serve.py` sends new meals to the draft instead (also while `perMeal` is false, the block is
+  missing or malformed, `autofill.off` exists or the CLI is missing). Count now and the nightly sweep ignore
+  the backoff; the next successful call clears it and its `food-update`s (each with `date`) replace the drafts.
+
+1. Read `device-logs.json` (falling back to `.prev.json`) and collect every `pending` meal across all dates
+   (`food_common.fill_work`). Skip meals whose photo is still queued and not yet on disk (`waiting-photo`) or
+   missing on disk (`photo-missing`), and meals that already have a full `food-update` waiting in the inbox.
 2. Send all of them in **one** headless call: `claude -p` with `Read,WebSearch,WebFetch` allowed and
    `Bash,Edit,Write,NotebookEdit` disallowed, plus the owner's food-defaults file (shorthand → numbers),
    which lives in `private/` and is required (missing → `config-error`). Nutrient keys come from
@@ -90,7 +104,9 @@ failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the two path
    number and does all file I/O: valid answers become `food-update` entries; anything else stays pending
    with its reason.
 4. Write `autofill-state.json` (served network-only to the status strip):
-   `{v: 2, lastRun, startedBy, lastResult, filled[], skipped[{id, reason, duplicateOf?}], pending, snapshotAt, durationS, error}`.
+   `{v: 3, lastRun, startedBy, lastResult, filled[], skipped[{id, reason, duplicateOf?}], pending, snapshotAt, durationS, error,
+   failures, autoRetryAt, limit, limitReset}`. v3: skips carry forward while their meal is still pending (so a
+   `duplicateOf` survives a later run that says nothing about that meal); a meal run writes `lastResult: "running"` first.
    v132: the prompt lists what is already counted on the pending meals' food days (the phone's counted meals
    and the inbox's food entries, final numbers only). A pending meal that repeats one is estimated as the
    remainder, or skipped with `duplicateOf: <counted id>` (kept only when that id really is in the list);

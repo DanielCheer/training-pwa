@@ -80,7 +80,11 @@ still proves the watchdog is alive.
 
 - Windows Task Scheduler: action `pythonw <app>\autofill-food.py`, "run only when user is logged on",
   "run as soon as possible after a missed start". The Claude CLI must be on that user's PATH and signed in.
-- `AUTOFILL_MODEL` picks the model; `AUTOFILL_DIR` (or the first argument) overrides the app folder.
+- The model: `private/server.json` `"autofill": {"model": null, "perMeal": true, "quietS": 10}` (`null` = the CLI
+  default); the `AUTOFILL_MODEL` env var overrides it. `AUTOFILL_DIR` (or the first argument) overrides the app folder.
+- v138: `serve.py` also runs it per meal (`--trigger=meal`) when `perMeal` is true. Restart `serve.py` after
+  changing the block. A failed count backs off until `autoRetryAt` in `autofill-state.json` (see
+  `docs/agent-contracts.md` §3); the local draft covers new meals until then.
 
 Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or unregister the task.
 
@@ -88,7 +92,7 @@ Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or
 
 | File in `<app>` | Effect |
 |---|---|
-| `autofill.off` | the meal count exits immediately (nightly and Count now) |
+| `autofill.off` | the meal count exits immediately (per meal, nightly and Count now); new meals go to the local draft |
 | `draft.off` | no drafts are spawned, and the watchdog stops (re)starting the model server, freeing its memory |
 
 ## Logs and state

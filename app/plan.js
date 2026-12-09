@@ -669,7 +669,7 @@ function dayVerdict(t){
  else if(kcal<kl-200)bits.push((kl-kcal)+" kcal under — a bit light");
  else bits.push("calories in range");
  const good=p>=pl-5&&kcal>=kl-200&&kcal<=kh+150;
- const incomplete=t.pend?"**"+t.pend+" meal"+(t.pend==1?"":"s")+" still pending** — totals are incomplete until the auto-fill counts "+(t.pend==1?"it":"them")+". ":"";
+ const incomplete=t.pend?"**"+t.pend+" meal"+(t.pend==1?"":"s")+" still pending** — totals are incomplete until Claude counts "+(t.pend==1?"it":"them")+". ":"";
  return incomplete+(good?"Solid day — ":"Heads up — ")+bits.join(", ")+".";
 }
 function renderDayReview(){

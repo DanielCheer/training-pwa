@@ -2,6 +2,35 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v138
+Server:
+- Claude counts each meal as it lands. After a push or a meal-photo upload with a meal to count, `serve.py`
+  spawns `autofill-food.py --trigger=meal` (or pokes the run in flight via `autofill.poke`). The run waits for
+  `quietS` of quiet (at most 60 s) so a burst of photos is one call, and counts again only for meals that land
+  mid-run. It shares the lock with the 04:30 sweep and Count now; the "already answered" rule lives once in
+  `food_common.fill_work()`. Config: `private/server.json` `"autofill": {"model": null, "perMeal": true,
+  "quietS": 10}` (`null` = the CLI default; `AUTOFILL_MODEL` still overrides; validated, a bad block is loud).
+- Failsafe: a failed Claude call (a usage limit or any estimator error) leaves the meals pending, wakes the
+  local draft worker on the GPU, and backs off: a usage-limit message's reset time ("resets 7am
+  (America/Toronto)", "resets Nov 3, 7am (…)", "resets 7:30 pm", "resets 19:00") plus a minute, else 15 min
+  doubling to 6 h. Until then new meals go to the draft (also while per-meal is off, the CLI is missing or
+  `autofill.off` is set). Count now and the nightly sweep ignore the backoff; the next good count clears it and
+  replaces the drafts with finals (`food-update` with `date`). A limit printed as plain text is caught too.
+- `autofill-state.json` v3: `failures`, `autoRetryAt`, `limit`, `limitReset`, `lastResult: "running"` during a
+  meal run, and skips carried forward while their meal is pending (a `duplicateOf` no longer vanishes).
+App:
+- Photos picked for a new meal are staged first (DJ: "let me add text optional in case i need to describe"):
+  thumbnails, an optional description prefilled from the meal box, "✓ Add meal" and a ✕. Nothing is created,
+  pushed or counted until Add, so the count always gets the description. One meal per photo as before (a meal
+  holds one photo; the description goes on the first). Adding a photo to an existing row is unchanged.
+- A photo meal is `photoQueued` from creation, closing the race where it was estimated text-only; a photo that
+  can't be kept clears the flag. `awaitFill()` pulls Claude's count in while the app is open.
+- The Today card and the meal row say when Claude is backed off: "Claude limit hit · local estimate (≈) until
+  ~7:00 AM", "Claude count failed: weekly limit · retrying ~7:01 AM · Count now". A running count is healthy on
+  the strip. The "counted once a day" / "tonight's count" copy now says Claude counts it as it lands.
+- A `food-update` finds a meal re-dated by `food-move`; a typed inbox entry without a date fails loud.
+- Harness section P38 and pytest `tests/test_meal_fill.py` cover it.
+
 ## v137
 App:
 - Swap any exercise. On today's tab every programmed exercise has a ⇄ button: the picker offers "Same as last

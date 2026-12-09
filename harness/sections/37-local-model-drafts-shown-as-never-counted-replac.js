@@ -28,7 +28,7 @@ console.log('\n=== 37. Local-model drafts — provisional ≈ on Today, final ev
  ok(/photo waiting to upload/.test(m.list1),'queued-photo meal says photo waiting (no "drafting…")');
  ok(/draft: estimator-unsure/.test(m.list1),'reported skip shows its reason on the row');
  ok(/>≈1224<\/b>/.test(m.totals1)&&/>≈36g<\/b>/.test(m.totals1),'Today card numbers are the provisional total, marked ≈');
- ok(/incl\. ≈724 kcal · ≈26g protein from 2 drafts — tonight's count replaces them/.test(m.totals1),'Today card says how much of it is drafts');
+ ok(/incl\. ≈724 kcal · ≈26g protein from 2 drafts — Claude's count replaces them/.test(m.totals1),'Today card says how much of it is drafts');
  ok(/photo drafts run high/.test(m.totals1),'a counted photo draft adds "photo drafts run high"');
  ok(/class="sbf sbd"/.test(m.totals1),'the draft share is a lighter bar segment');
  ok(/⏳ 3 meals pending — not counted above yet/.test(m.totals1),'meals with no countable draft are still called out as not counted');
@@ -69,13 +69,14 @@ console.log('\n=== 37. Local-model drafts — provisional ≈ on Today, final ev
  const b=run(MOD,2026,9,18,{seed:seed.concat([failedAF]),patch:SRV,probe:'(function(){renderFoodLog();return {d:serverHas("drafts"),h:document.getElementById("logList").innerHTML,t:document.getElementById("logTotals").innerHTML}})()'});
  if(b.fatal)ok(false,'server-backed run threw '+String(b.fatal).slice(0,160));
  else{
-  ok(b.probe.d&&(/drafting…/.test(b.probe.h)&&/counted by the nightly auto-fill/.test(b.probe.h)),'server-backed: a pending row without a draft says "drafting…" and names the auto-fill');
+  ok(b.probe.d&&(/drafting…/.test(b.probe.h)&&/counted by Claude as it lands, or “Count now”/.test(b.probe.h)),'server-backed: a pending row without a draft says "drafting…" and that Claude counts it as it lands');
   ok(/Last count failed — You've hit your weekly limit · resets 7am \(America\/Toronto\)\. Tap Count now to retry\./.test(b.probe.t),'the last final run failed: the Today card shows why, with Count now to retry');
  }
 
  // adding a meal pushes immediately and retries a failed push after 5, 15, 45 s
  const PUSH_PROBE=`(function(){var c={calls:[],delays:[]};globalThis.__PUSHCAP=c;
   fetch=function(u){c.calls.push(String(u));return Promise.resolve({ok:false,status:503,json:function(){return Promise.resolve(null)}})};
+  awaitFill=function(){return Promise.resolve()}; // v138: the count poll has its own timers; this probe is about the push retries
   setTimeout=function(fn,ms){if(PUSH_RETRY_S.indexOf(ms/1000)>=0){c.delays.push(ms);Promise.resolve().then(fn)}return 1};
   document.getElementById('mealText').value='protein shake';logTextMeal();
   c.atOnce=c.calls.filter(function(u){return u==='push-logs'}).length;return true})()`;

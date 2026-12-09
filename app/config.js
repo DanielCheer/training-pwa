@@ -116,7 +116,10 @@ const NUTRIENTS=[
 ];
 
 /* Freshness monitors for the phone→PC push and the PC auto-fill run (status strip on the Log tab). */
-const SYNC_STALE_H=24,AUTOFILL_STALE_H=36,AUTOFILL_OK=['filled','empty','already-filled','nothing-ready'];
+const SYNC_STALE_H=24,AUTOFILL_STALE_H=36,AUTOFILL_OK=['filled','empty','already-filled','nothing-ready','running'];
+/* v138: after a meal is added, the app polls autofill-state.json every FILL_POLL_S for up to FILL_POLL_MAX_S
+   and pulls Claude's count in as soon as it lands (awaitFill, app/food.js). */
+const FILL_POLL_S=5,FILL_POLL_MAX_S=180;
 
 /* Local-model draft polling (awaitDrafts) and its overdue threshold. */
 const DRAFT_POLL_S=3,DRAFT_POLL_MAX_S=600,DRAFT_OVERDUE_MIN=5,DRAFT_OK=['drafted','running','empty','nothing-ready','nothing-usable'];

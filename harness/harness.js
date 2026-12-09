@@ -163,7 +163,9 @@ const MOVE_EPI=`;(function(){var c={};
  c.imported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
  document.getElementById('mealText').value='three dishes';
  var before=L('2026-10-18').length;
- onFoodPhotoPicked({files:[{},{},{}]});
+ onFoodPhotoPicked({files:[{},{},{}]}); // v138: staged first, then "Add meal"
+ c.stagedNone=L('2026-10-18').length===before;c.stageHtml=document.getElementById('mealStage').innerHTML;
+ document.getElementById('stageText').value='three dishes';addStagedMeal();
  c.added=JSON.parse(localStorage.getItem('dj-foodlog-2026-10-18')||'[]').slice(before);
  globalThis.__MOVECAP=c;
 })();`;

@@ -7,6 +7,9 @@
 # Also POST /upload-food -> food-photos/ so meal pics ride with the food log (idempotent: the same bytes
 # again reuse the stored name; a landed photo wakes the draft worker).
 # Also POST /request-fill -> runs autofill-food.py now (the in-app "Count now" button).
+# v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
+# --trigger=meal, or a poke to the run in flight); the local draft (draft-food.py) is the fallback while
+# that is off (private/server.json autofill.perMeal), the claude CLI is missing, or a failed count backed off.
 # Every POST must carry the right Content-Type and the X-Train-Client header (push-logs: JSON alone, for
 # sendBeacon), and an Origin, when sent, must be allowed (private/server.json, else same-host): a page on
 # another origin can't make a browser send either without a CORS preflight, which this server never grants.
@@ -22,6 +25,7 @@ def set_app_dir(app_dir):
     """Every on-disk path the server touches derives from the one app dir (set once, at startup)."""
     global APP_DIR, PRIVATE_DIR, DEVICE, PREV, UPLOAD_DIR, FOOD_DIR, AUTOFILL, FILL_LOCK
     global DRAFTER, DRAFT_STATE, DRAFT_LOCK, DRAFT_POKE, DRAFT_OFF, DRAFT_LOG, ALLOWED_ORIGINS, UPLOAD_BUDGET_FILE
+    global SHARED, FILL_STATE, FILL_POKE, FILL_OFF, FILL_LOG
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
     DEVICE      = os.path.join(APP_DIR, 'device-logs.json')
@@ -30,6 +34,11 @@ def set_app_dir(app_dir):
     FOOD_DIR    = os.path.join(APP_DIR, 'food-photos')
     AUTOFILL    = os.path.join(APP_DIR, 'autofill-food.py')
     FILL_LOCK   = os.path.join(APP_DIR, 'autofill.lock')   # written by autofill-food.py (carries staleAfter)
+    FILL_STATE  = os.path.join(APP_DIR, 'autofill-state.json')   # v138: its autoRetryAt = the Claude backoff
+    FILL_POKE   = os.path.join(APP_DIR, 'autofill.poke')    # touched on every meal push/upload: a live meal run counts again
+    FILL_OFF    = os.path.join(APP_DIR, 'autofill.off')
+    FILL_LOG    = os.path.join(APP_DIR, 'autofill.log')
+    SHARED      = os.path.join(APP_DIR, 'shared-log.json')
     DRAFTER     = os.path.join(APP_DIR, 'draft-food.py')    # v119: local-model draft for each new pending meal
     DRAFT_STATE = os.path.join(APP_DIR, 'draft-state.json')
     DRAFT_LOCK  = os.path.join(APP_DIR, 'draft.lock')
@@ -409,9 +418,9 @@ class Handler(SimpleHTTPRequestHandler):
         res = self._receive_upload(MAX_FOOD, FOOD_DIR, food_common.food_photo_name(date, fid), reuse_identical=True)
         if res:
             self._json(200, {"ok": True, "saved": "food-photos/" + os.path.basename(res[0]), "bytes": res[1]})
-            # the photo is on disk: the queued meal can be drafted now, before the phone's next push says so
+            # the photo is on disk: the queued meal can be counted (or drafted) now, before the phone's next push says so
             snap = food_common.read_json(DEVICE, retries=0)
-            self._maybe_spawn_draft(snap.get('ls') or {} if isinstance(snap, dict) else {})
+            self._count_or_draft(snap.get('ls') or {} if isinstance(snap, dict) else {})
 
     def _serve_money(self):
         """The budget sheet's month summary for the Money tab, proxied from the sheet's web app (the URL +
@@ -504,22 +513,18 @@ class Handler(SimpleHTTPRequestHandler):
             _fill_last = time.time()
         self._json(202, {'ok': True, 'state': 'started'})
 
+    def _count_or_draft(self, ls):
+        """After a phone push or a meal-photo upload: Claude counts the new meal if it can, else the local
+        draft covers it (v138). Never blocks or fails the push/upload itself."""
+        if not maybe_spawn_fill(ls):
+            self._maybe_spawn_draft(ls)
+
     def _maybe_spawn_draft(self, ls):
-        """After a phone push or a meal-photo upload: wake draft-food.py if a pending meal needs a draft (a
-        queued photo whose file already landed counts). A run in flight gets draft.poke instead, so a
-        meal logged mid-run is picked up before it exits. Never blocks or fails the push/upload itself."""
+        """Wake draft-food.py if a pending meal needs a draft (a queued photo whose file already landed
+        counts). A run in flight gets draft.poke instead, so a meal logged mid-run is picked up before it
+        exits (food_common.wake_draft - the rule autofill-food.py's fallback uses too)."""
         try:
-            if os.path.exists(DRAFT_OFF) or not os.path.exists(DRAFTER):
-                return
-            ready, _ = food_common.draft_work(ls, food_common.read_json(DRAFT_STATE, retries=0),
-                                              find_photo=lambda d, e: food_common.uploaded_photo(APP_DIR, d, e))
-            if not ready:
-                return
-            if food_common.lock_live(DRAFT_LOCK):
-                open(DRAFT_POKE, 'a').close(); return
-            subprocess.Popen([sys.executable, DRAFTER, APP_DIR, '--trigger=push'], cwd=APP_DIR,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0))
+            food_common.wake_draft(APP_DIR, ls, 'push')
         except Exception as ex:   # loud in the draft log, but the push already succeeded
             try:
                 with open(DRAFT_LOG, 'a', encoding='utf-8') as f:
@@ -614,7 +619,45 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(resp)))
         self.end_headers()
         self.wfile.write(resp)
-        self._maybe_spawn_draft(data.get('ls') or {})
+        self._count_or_draft(data.get('ls') or {})
+
+def fill_log(msg):
+    try:
+        with open(FILL_LOG, 'a', encoding='utf-8') as f:
+            f.write('%s [serve] %s\n' % (food_common.now_iso(), msg))
+    except OSError:
+        pass
+
+def maybe_spawn_fill(ls):
+    """v138: Claude counts each meal as it lands. True when Claude has it (a meal run spawned, a live run poked,
+    or nothing ready for a count yet), False when the local draft must cover the meals: the per-meal count is
+    off or not configured (private/server.json autofill.perMeal), autofill.off is set, the claude CLI is
+    missing, or a failed count set a backoff (autofill-state.json autoRetryAt) that has not passed."""
+    try:
+        cfg = food_common.load_autofill_cfg(APP_DIR)
+        if not cfg or not cfg['perMeal'] or os.path.exists(FILL_OFF) or not os.path.exists(AUTOFILL):
+            return False
+        st = food_common.read_json(FILL_STATE, retries=0)
+        if food_common.claude_backed_off(st):
+            return False
+        if not food_common.find_claude():
+            fill_log('claude CLI not found - the local draft covers new meals'); return False
+        shared = food_common.read_json(SHARED, retries=0)
+        entries = shared.get('entries') if isinstance(shared, dict) and isinstance(shared.get('entries'), list) else []
+        ready, _, _ = food_common.fill_work(ls, entries, find_photo=lambda d, e: food_common.uploaded_photo(APP_DIR, d, e))
+        if not ready:
+            return True
+        with open(FILL_POKE, 'a'):
+            pass
+        os.utime(FILL_POKE, None)   # activity: a waiting or running meal run counts again
+        if food_common.lock_live(FILL_LOCK):
+            return True
+        food_common.spawn_detached(APP_DIR, 'autofill-food.py', 'meal')
+        return True
+    except food_common.AutofillConfigError as ex:
+        fill_log('ERROR: %s - the local draft covers new meals' % ex); return False
+    except Exception as ex:
+        fill_log('ERROR: meal count spawn failed: %r - the local draft covers it' % ex); return False
 
 def make_server(app_dir=None, port=8000):
     """The app server for app_dir on 127.0.0.1:port. Loopback only, always: Tailscale Serve proxies
