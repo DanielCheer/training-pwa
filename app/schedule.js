@@ -28,6 +28,14 @@ function isTimed(name){const c=ldCfg(name);return !!(c&&c.effort==='sec')} // a 
 function loadBaseOverrides(){try{return JSON.parse(localStorage.getItem('dj-plate-base')||'{}')}catch(e){return{}}}
 function saveBaseOverride(name,lb){const m=loadBaseOverrides();if(lb==null||isNaN(lb))delete m[name];else m[name]=lb;lsSet('dj-plate-base',JSON.stringify(m));schedulePush()}
 function baseFor(name){const o=loadBaseOverrides();if(name in o)return o[name];const t=ldOf(name),c=t?LOAD_TYPES[t]:null;return c&&typeof c.base=='number'?c.base:0}
+/* v135: how a plate-loaded exercise's weight is entered — the plate picker or a typed total. Each
+   exercise remembers the mode last used (dj-load-mode, by name); otherwise its load type's `entry`,
+   otherwise plates. null for a type without plates. */
+function loadModes(){try{const m=JSON.parse(localStorage.getItem('dj-load-mode')||'{}');return m&&typeof m=='object'?m:{}}catch(e){return{}}}
+function loadModeFor(name){const c=ldCfg(name);if(!c||!c.plates)return null;
+ const m=loadModes()[name];return LOAD_ENTRY_MODES.includes(m)?m:(c.entry||'plates')}
+function saveLoadMode(name,mode){if(!LOAD_ENTRY_MODES.includes(mode))throw new Error('saveLoadMode: unknown mode "'+mode+'"');
+ const m=loadModes();m[name]=mode;lsSet('dj-load-mode',JSON.stringify(m));schedulePush()}
 
 
 
@@ -131,7 +139,8 @@ function dayObj(k,dk){dk=dk||tabDate(k);
   (s.avoid||[]).forEach(w=>{if(!WD_KEYS.includes(w))cfgFail('Gym session "'+s.id+'" avoid: "'+w+'" is not a weekday key ('+WD_KEYS.join('/')+').')})});
  if(!GYM_REST.lbl)cfgFail('GYM_REST needs a lbl — it labels the "No gym" chip.');
  SECTIONS.filter(s=>!s.special).forEach(s=>{if(!Array.isArray((GYM_REST.secs||{})[s.k]))cfgFail('GYM_REST.secs.'+s.k+' must be an array (empty) — a rest pick blanks every section.')});
- Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.effort!=null&&c.effort!=='sec')cfgFail('LOAD_TYPES.'+k+'.effort must be "sec" or absent.')});
+ Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.effort!=null&&c.effort!=='sec')cfgFail('LOAD_TYPES.'+k+'.effort must be "sec" or absent.');
+  if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.')});
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
  // every TARGETS key must resolve a load type, or fmtTarget can't derive its unit (rename footgun)

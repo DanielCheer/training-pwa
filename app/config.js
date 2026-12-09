@@ -11,7 +11,7 @@
 const LOAD_TYPES={
  bar:  {lbl:"bar",       base:45, dbl:true,  plates:true},
  trap: {lbl:"trap bar",  base:45, dbl:true,  plates:true},
- ez:   {lbl:"EZ bar",    base:25, dbl:true,  plates:true},
+ ez:   {lbl:"EZ bar",    base:25, dbl:true,  plates:true, entry:'total'}, // v135: typed total by default (DJ: "let me set the weight bro not plates")
  sled: {lbl:"sled",      base:0,  dbl:true,  plates:true},   // plate machine, plates per side, base set per-machine
  belt: {lbl:"belt/lever",base:0,  dbl:true,  plates:true},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
  db:   {ph:"per hand (lb)",  unit:"lb", perHand:true},
@@ -24,6 +24,10 @@ const LOAD_TYPES={
  hold:  {optionalLoad:true, effort:'sec'},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
  dbhold:{ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec'} // loaded hold, weight per hand (KB split-squat iso)
 };
+/* How a plate type's weight is entered (v135). Both store the TOTAL in `weight`; 'plates' also stores the
+   stack. A plate type's `entry` is its default; each exercise then remembers the mode last used
+   (loadModeFor, app/schedule.js). Validated in sanityCheck. */
+const LOAD_ENTRY_MODES=['plates','total'];
 const PLATE_SIZES=[45,25,10,5,2.5];
 
 /* Canonical section list — order = tab order = first-non-empty default. chkOnly sections

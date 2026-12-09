@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v135
+App:
+- A plate-loaded lift can be logged as a typed total instead of tapping plates. The EZ bar defaults to the
+  typed total (`LOAD_TYPES.ez.entry`, validated in `sanityCheck`); every other plate lift starts on the plate
+  picker. "⌨ type total" and "⊞ use plates" switch it, and each exercise remembers the mode last used
+  (`dj-load-mode`). A line under the box splits the total back into the bar and the plates (e.g. "25 lb EZ bar
+  + 12.5/side"), the box starts from today's last weight for the lift, and an empty total logs nothing.
+  `weight` is the total in both modes, as before; a typed set has no `plates`. Harness section P26 covers it.
+
 ## v134
 App:
 - The owner's program runs the stability-ball core circuit after the lifts on two of its sessions. No app code changed.

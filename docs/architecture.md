@@ -94,6 +94,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
 | `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
 | `dj-done-<date>`, `dj-plates-<date>`, `dj-session-<date>` | today's checkmarks and plate picks; the gym session picked for a date |
+| `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
 

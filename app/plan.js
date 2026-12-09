@@ -168,7 +168,8 @@ function addSet(id){
  if(!wEl&&c&&c.plates){ // plate picker is active (no typed input present)
   weight=plateTotal(id,name);
   plates={base:baseFor(name),side:plateSide(id).slice()};
- } else if(wEl){
+ } else if(wEl&&c&&c.plates&&wEl.value.trim()===''){wEl.focus();return} // typed total (v135): a plate lift needs its weight
+ else if(wEl){
   weight=wEl.value.trim()!==''?parseFloat(wEl.value):null;
  }
  const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps:timed?null:n};
@@ -252,8 +253,9 @@ function renderWorkoutHistory(){
    logInputHtml renders the right input for the exercise's load type. Plate types
    get the picker (no typed weight box — addSet reads the plate stack); box/db/
    stack/held get a labelled number; bodyweight is reps-only with an optional
-   "+ add load". "⌨ type" on the picker collapses to a plain total-lb box for the
-   odd machine that prints a total. Handlers take only `id` and resolve the
+   "+ add load". A plate type shows the picker or a typed total box, by the
+   exercise's entry mode (loadModeFor, v135): "⌨ type total" / "⊞ use plates"
+   switch it, and the choice sticks. Handlers take only `id` and resolve the
    exercise via exName(id), so nothing breaks under the Monday rotation. */
 const INP_STY='flex:1;min-width:0;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit';
 const BTN_STY='background:var(--gr);color:#00110F;font-weight:800;border-radius:8px;padding:9px 14px;font-size:13px;white-space:nowrap';
@@ -269,7 +271,7 @@ function bwRow(id){return `<div style="display:flex;gap:6px;margin-bottom:5px"><
 function showLoad(id,assist){const w=$("setw-"+id);if(w){w.style.display='';if(assist&&!w.value)w.value='-';w.focus()}const a=$("addload-"+id);if(a)a.style.display='none'}
 function logInputHtml(id,name){
  const t=ldOf(name),c=t?LOAD_TYPES[t]:null;
- if(c&&c.plates)return `<div id="loginp-${id}">${plateBlock(id,name)}</div>`;
+ if(c&&c.plates)return `<div id="loginp-${id}">${loadModeFor(name)==='total'?totalBlock(id,name):plateBlock(id,name)}</div>`;
  if(c&&c.unit=='in')return `<div id="loginp-${id}">${numRow(id,c.ph,'1')}</div>`;
  if(c&&c.ph)return `<div id="loginp-${id}">${numRow(id,c.ph)}</div>`;
  if(c&&c.optionalLoad)return `<div id="loginp-${id}">${bwRow(id)}</div>`;
@@ -299,7 +301,7 @@ function platePanelInner(id,name){
   <div style="display:flex;gap:5px;margin-bottom:7px">${btns}</div>
   <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--mu)">
    <span>one side: ${side.length?side.join(' + ')+' = '+rnd1(sum):'—'}</span>
-   <span><span onclick="undoPlate('${id}')" style="color:var(--cy);cursor:pointer;margin-right:11px">↶ undo</span><span onclick="clearPlates('${id}')" style="color:var(--cy);cursor:pointer;margin-right:11px">clear</span><span onclick="typeMode('${id}')" style="color:var(--dim);cursor:pointer">⌨ type</span></span>
+   <span><span onclick="undoPlate('${id}')" style="color:var(--cy);cursor:pointer;margin-right:11px">↶ undo</span><span onclick="clearPlates('${id}')" style="color:var(--cy);cursor:pointer;margin-right:11px">clear</span><span onclick="typeMode('${id}')" style="color:var(--cy);cursor:pointer">⌨ type total</span></span>
   </div>
   <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--bd);font-size:11px;color:var(--mu);text-align:center">${eq}</div></div>`;
 }
@@ -324,8 +326,21 @@ function saveBase(id){const name=exName(id),el=$("be-"+id);if(!name||!el)return 
  if(v==null){const er=$("be-err-"+id);if(er)er.textContent='"'+el.value.trim()+'" isn\'t a weight from 0 to '+BASE_MAX+' lb — the base stays '+baseFor(name)+' lb.';return}
  saveBaseOverride(name,v);closeBase(id)}
 function resetBase(id){const name=exName(id);if(name)saveBaseOverride(name,null);closeBase(id)}
-function typeMode(id){const el=$("loginp-"+id);if(el)el.innerHTML=`<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" style="${INP_STY}">${repsAndSet(id)}</div><div style="margin-bottom:7px"><span onclick="plateMode('${id}')" style="font-size:11.5px;color:var(--cy);cursor:pointer">⊞ back to plates</span></div>`}
-function plateMode(id){const el=$("loginp-"+id);if(el)el.innerHTML=plateBlock(id,exName(id))}
+/* v135: the typed-total box for a plate type. It starts from today's last logged weight for the lift, and
+   the line under it splits the total back into the bar and the plates (totalHintText). */
+function totalBlock(id,name){
+ const last=todaySets(id).map(x=>x.e.weight).filter(w=>w!=null).pop(),v=last==null?'':String(last);
+ return `<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" value="${v}" oninput="totalHint('${id}')" style="${INP_STY}">${repsAndSet(id)}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:11.5px"><span id="tothint-${id}" style="color:var(--mu)">${totalHintText(name,last)}</span><span onclick="plateMode('${id}')" style="color:var(--cy);cursor:pointer;white-space:nowrap">⊞ use plates</span></div>`}
+function totalHintText(name,total){
+ const c=ldCfg(name),base=baseFor(name);
+ if(total==null||!isFinite(total))return `${c.lbl} ${base} lb · type the total`;
+ const rest=rnd1(total-base);
+ if(rest<0)return `under the ${base} lb ${c.lbl}`;
+ return `${base} lb ${c.lbl} + ${c.dbl?rnd1(rest/2)+'/side':rest}`}
+function totalHint(id){const name=exName(id),w=$("setw-"+id),h=$("tothint-"+id);if(!name||!w||!h)return;
+ h.textContent=totalHintText(name,w.value.trim()===''?null:parseFloat(w.value))}
+function typeMode(id){const name=exName(id),el=$("loginp-"+id);if(!name)return;saveLoadMode(name,'total');if(el)el.innerHTML=totalBlock(id,name)}
+function plateMode(id){const name=exName(id),el=$("loginp-"+id);if(!name)return;saveLoadMode(name,'plates');if(el)el.innerHTML=plateBlock(id,name)}
 function fmtSetWeight(e){
  if(e.weight==null)return "";
  const u=e.unit||'lb';

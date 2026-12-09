@@ -37,8 +37,8 @@ const probe=`(function(){
  fill({'bwe-d':'2026-02-30'});saveBWEdit();R.bwDateErr=$('bwe-err').textContent;
  fill({'bwe-d':'2026-10-24','bwe-w':'abc'});saveBWEdit();R.bwNumErr=$('bwe-err').textContent;R.bwSame=JSON.stringify(bw())===bb;
  fill({'bwe-w':'150.4'});saveBWEdit();R.bwAfter=bw();R.bwClosed=_bwEditD===null;
- // --- bar base (first plate-loaded exercise in today's resolved week: exName() reads dayObj) ---
- var found=null;DAYS.forEach(function(b){var d=dayObj(b.k);Object.keys(d.secs).forEach(function(s){(d.secs[s]||[]).forEach(function(e,i){var t=ldOf(e.n);if(!found&&t&&LOAD_TYPES[t].plates)found={day:d.k,sec:s,i:i,n:e.n}})})});
+ // --- bar base (first plate-loaded exercise in today's resolved week that shows the plate picker: exName() reads dayObj) ---
+ var found=null;DAYS.forEach(function(b){var d=dayObj(b.k);Object.keys(d.secs).forEach(function(s){(d.secs[s]||[]).forEach(function(e,i){var t=ldOf(e.n);if(!found&&t&&LOAD_TYPES[t].plates&&loadModeFor(e.n)==='plates')found={day:d.k,sec:s,i:i,n:e.n}})})});
  R.found=found;
  if(found){setDay(found.day);setSec(found.sec);var id=found.day+found.sec+found.i,def=baseFor(found.n);R.def=def;
   editBase(id);R.baseForm=$('pl-'+id).innerHTML.indexOf('id="be-'+id+'"')>=0;
