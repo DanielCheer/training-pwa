@@ -3,7 +3,7 @@
    Strategy: cache-first for the shell, network refresh in the background.
    BUMP `VERSION` on every deploy or clients keep serving the old shell. */
 
-const VERSION = 'dj-train-v148'; // release history: CHANGELOG.md
+const VERSION = 'dj-train-v150'; // release history: CHANGELOG.md
 const SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const SHELL = [
   './app/plan.js',
   './app/food.js',
   './app/money.js',
+  './app/car.js',
   './app/summary.js',
   './app/sync.js',
   './app/main.js',
@@ -63,6 +64,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.url.includes('draft-state.json')) return; // network-only: drafts appear the moment the PC writes them
   if (e.request.url.includes('summary-state.json')) return; // network-only: the workout summary's live status (v144)
   if (e.request.url.includes('money.json')) return; // network-only: budget numbers come live from the sheet; the app keeps its own last-good copy
+  if (e.request.url.includes('car-state.json')) return; // network-only: the PC's answer for each car entry (v150); the app keeps its own copy
   if (e.request.url.includes('/food-photos/')) return; // meal photos: network-only, never bloat the shell cache (thumbnails just hide offline)
 
   e.respondWith(

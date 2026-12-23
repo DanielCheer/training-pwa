@@ -15,11 +15,12 @@ script derives its paths from its own location, so the folder can live anywhere.
     food-defaults.md        shorthand → numbers for the meal estimator (required by autofill)
     server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"]}
     summary-brief.md        the owner's rules for the post-workout summary (required by workout-summary.py)
+    car-photos/             v150: gas-fill and odometer photos (never served; the evidence behind the sheet rows)
     harness/                private harness sections + the single-file baseline
 <app>/device-logs.json      runtime state written by the scripts (all gitignored)
-<app>/shared-log.json  server-synced.json  autofill-state.json  draft-state.json  summary-state.json
+<app>/shared-log.json  server-synced.json  autofill-state.json  draft-state.json  summary-state.json  car-state.json
 <app>/food-photos/  videos/  exports/
-<app>/*.log  *.lock  *.off  draft.poke
+<app>/*.log  *.lock  *.off  draft.poke  car.poke
 ```
 
 ## The server
@@ -102,12 +103,33 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
 - `SERVER.summary: true` in `private/data/profile.js` shows the card's status line and polls after End Workout.
 - Test against a scratch copy: `python workout-summary.py /path/to/scratch --trigger=manual`.
 
+## Gas fills by photo (v150)
+
+`serve.py` starts `car-log.py` after a push or a car-photo upload when the phone's car log has work; see
+`docs/agent-contracts.md` §10. Setup:
+
+- `private/budget.json` connected and the budget script at **v2** (`/money.json` shows `"v": 2`); with an older
+  script entries wait as `script-old` and nothing is written.
+- `private/server.json` `"car": {"model": null, "enabled": true, "fullTankHintTotal": 60, "fullTankHintFrac": 0.75,
+  "maxKmPerDay": 800, "priceCentsRange": [80, 300], "totalTolAbs": 0.05, "totalTolFrac": 0.005, "tripTolKm": 25,
+  "oilSoonKm": 1000, "litresOverTankFrac": 1.05}` (`null` = the CLI default model). No block = off; a malformed one
+  is logged to `car.log` and nothing runs. Restart `serve.py` after changing it.
+- `SERVER.car: true` in `private/data/profile.js` shows the capture buttons on the Money tab.
+- Photos land in `private/car-photos/` and are kept (they back the sheet rows); they count against the upload day
+  budget and the disk floor like meal photos.
+- Test against a scratch copy, never the live sheet: copy the app folder, point its `private/budget.json` at a
+  loopback stand-in (`http://127.0.0.1:<port>/exec` is allowed), run `python serve.py --port 8011 --dir <scratch>`,
+  then `curl` an `/upload-car` and a `/push-logs` with a `dj-car-log` entry; or run
+  `python car-log.py <scratch> --trigger=manual` on a seeded `device-logs.json`. `curl -i
+  http://127.0.0.1:8011/private/car-photos/<name>` must be a 404.
+
 ## Pausing things
 
 | File in `<app>` | Effect |
 |---|---|
 | `autofill.off` | the meal count exits immediately (per meal, nightly and Count now); new meals go to the local draft |
 | `summary.off` | no post-workout summary is started (queued workouts wait) |
+| `car.off` | no gas fill or odometer entry is read or posted (entries wait on the phone) |
 | `draft.off` | no drafts are spawned, and the watchdog stops (re)starting the model server, freeing its memory |
 
 ## Logs and state
@@ -120,6 +142,7 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
 | `autofill.log`, `autofill-state.json` | autofill-food.py | one line per counted meal and errors with the call's cost; the status strip's state |
 | `summary.log`, `summary-state.json` | workout-summary.py (+ serve.py's spawn lines) | one line per summary written, rejected answer or error; the Home card's status |
 | `draft.log`, `draft-state.json` | draft-food.py | one line per draft or skip with timing; the drafts themselves |
+| `car.log`, `car-state.json` | car-log.py (+ serve.py's spawn lines) | one line per read, check and posted row, errors; each car entry's state for the phone |
 
 ## Deploying a change
 
@@ -127,7 +150,7 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
 2. Run `node harness/harness.js` (with and without the overlay: `--demo`) and `python -m pytest -q`.
 3. Bump `VERSION` in `sw.js` for any shell change and add a `CHANGELOG.md` entry; without a new version,
    phones keep serving the old cached shell.
-4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py`, `food_common.py` or `summary_common.py` changed (stop
+4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py`, `food_common.py`, `summary_common.py`, `budget_common.py` or `car_common.py` changed (stop
    it; the watchdog restarts it within 5 minutes, or run the watchdog once).
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.
@@ -143,11 +166,23 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
    the next app load.
 5. Check: `curl -s http://127.0.0.1:8000/money.json` → `{"ok": true, ...}`.
 
+Updating the script (v149 and later): Extensions → Apps Script → select all in `Code.gs`, paste the new
+`budget-apps-script.gs`, Save → **Deploy → Manage deployments** → the existing Web app → pencil (Edit) → Version:
+**New version** → Deploy (never "New deployment": that mints a new URL). Re-authorize with the same account if asked;
+the `KEY` property and the URL stay. Then, after `serve.py`'s 60 s cache:
+
+- Read check: `curl -s "http://127.0.0.1:8000/money.json" | python -m json.tool` → `"v": 2` and `"car": {"ok": true, ...}`.
+- Write-free POST check: `python -c "import budget_common as b, json; print(json.dumps(b.post_rows(b.load_config('.'),
+  [{'tab': 'Gas Log', 'id': 'dry-1', 'date': '<today>', 'total': 1.0, 'litres': 1.0}], dry_run=True), indent=1))"` →
+  `ok: true, v: 2, dryRun: true`, the row `added` with its `cells`; the sheet is unchanged (no `Id` header, no row,
+  no Odometer tab).
+
 ## Testing the agents against a scratch copy
 
 ```bash
 python autofill-food.py /path/to/scratch --trigger=request   # with a seeded device-logs.json + shared-log.json
 python draft-food.py /path/to/scratch --trigger=manual
+python car-log.py /path/to/scratch --trigger=manual          # v150, with private/budget.json pointing at a loopback stand-in
 ```
 
 Never point a test at the live folder: the scripts write `shared-log.json`, which the phone imports.

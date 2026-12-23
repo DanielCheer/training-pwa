@@ -12,6 +12,7 @@ repository and demo carry none of it.
 | The Google Sheet web-app URL (a bearer credential: anyone holding it can append rows) | `dj-sheet-url` in localStorage, and therefore inside `device-logs.json` |
 | The budget sheet web-app URL + key (anyone holding both can read the month summary and append Expenses / Gas Log rows) | `private/budget.json` on the PC only, never sent to the phone or logged |
 | The month's finances (income, spending, debts) | the budget Google Sheet; the phone caches the last summary under `money-state`, outside the `dj-` device push |
+| Gas-fill and odometer photos and their read numbers (v150) | the phone's IndexedDB until the entry is done; `private/car-photos/` on the PC (EXIF, GPS included, stripped on the phone by the downscale); the numbers in `car-state.json` (no URL, no key) and in the budget sheet's Gas Log |
 | The PC's disk, GPU and the owner's Claude usage | the agents |
 | The cleanliness of the public repository | git history |
 
@@ -22,6 +23,7 @@ phone browser ──HTTPS (tailnet only)──> Tailscale Serve ──> serve.py
                                                               │
                      device-logs.json, shared-log.json  <─────┤
                                                               ├──> autofill-food.py ──> claude -p (Anthropic)
+                                                              ├──> car-log.py       ──> claude -p (Read only) + the budget web app (POST)
                                                               └──> draft-food.py   ──> Ollama on 127.0.0.1
 public demo: static files on GitHub Pages, no server, different origin
 ```
@@ -36,7 +38,9 @@ the tailnet is the authentication; the app itself has no login. The model server
 set of files plus one level of `icons/`, `app/`, `data/`, `food-photos/` and `videos/`. It is checked on
 the URL-decoded, normalized path, so `/./x`, `/a/../x`, encoded dots and backslashes can't route around
 it; dotfiles are refused and no directory is ever listed. `device-logs.json` (which embeds the Sheet URL),
-logs, sources, tests and `private/` are all 404. `tests/test_public_rel.py` covers the bypass spellings.
+logs, sources, tests and `private/` are all 404 — v150: so are the car photos (`private/car-photos/`, no GET
+route at all); `car-state.json` is served no-store like the other state files. `tests/test_public_rel.py` covers the
+bypass spellings.
 
 **3. Another website making the phone post to the server (CSRF).** The phone's browser can reach the
 tailnet URL, so a malicious page could try. Every POST needs an exact `Content-Type` and the custom header
@@ -55,6 +59,11 @@ gets the error.
 stored snapshot is refused (`409 stale-seq`), so a second device or a reset phone can't overwrite newer
 history. Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
 photo paths must match `food-photos/<safe name>`. Agents append to the inbox and never rewrite it.
+v150: the PC now WRITES to the budget sheet (`car-log.py`, through the script's POST with the key). Every row is
+checked in Python first (who paid, litres, dates, the odometer against the sheet's own readings), anything uncertain
+goes back to the owner instead of being written, the script plans every row before writing any, dedupes by Id,
+refuses a row older than the last fill and reports a hand-typed match instead of copying it; `dryRun` checks the
+path without writing. `/upload-car` takes only `c-<digits>-<lowercase>` ids and a one-digit index.
 
 **6. Prompt injection into the meal estimator.** Meal text and photos go into a headless Claude call.
 The call can only use `Read`, `WebSearch` and `WebFetch` (`Bash`, `Edit`, `Write` and `NotebookEdit` are
@@ -62,7 +71,9 @@ disallowed), it runs with no saved session, and it never writes files: Python pa
 only numbers in range plus an optional name string, and does every write. Residual risk, accepted: an
 instruction hidden in a photo (a menu, a label) could in principle make the model `Read` a local file and
 put its contents into a `WebFetch` URL. The inputs come from the owner's own camera and typing, which keeps
-the likelihood low; restricting `Read` to the photo folder would remove it, and is on the roadmap.
+the likelihood low; restricting `Read` to the photo folder would remove it, and is on the roadmap. v150's car
+read is narrower: `Read` is its only tool (no web tools, so nothing read can leave), and its answer is accepted only
+in the fixed JSON shape, numbers in range.
 
 **7. Escaping into the page (XSS).** Text the owner types or the inbox supplies is escaped (`escHtml`,
 `escAttr`) before it reaches `innerHTML`. Profile strings in `data/profile.js` may contain inline HTML by

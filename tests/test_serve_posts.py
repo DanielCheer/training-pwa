@@ -84,7 +84,7 @@ def test_request_fill_needs_the_client_header(server):
     assert status == 400 and body['state'] == 'stale-snapshot'
 
 
-@pytest.mark.parametrize('path', ['/upload-food?date=2026-10-26&id=f-1', '/upload-video?name=a.mp4'])
+@pytest.mark.parametrize('path', ['/upload-food?date=2026-10-26&id=f-1', '/upload-video?name=a.mp4', '/upload-car?id=c-1-abc&i=0'])
 def test_uploads_need_a_media_type_and_the_client_header(server, path):
     assert post(server, path, b'x' * 10, {'Content-Type': 'image/jpeg'})[1]['reason'] == 'client-header'
     assert post(server, path, b'x' * 10, {'Content-Type': 'text/plain', **CLIENT})[1]['reason'] == 'content-type'
@@ -375,3 +375,93 @@ def test_a_push_with_only_a_queued_photo_no_longer_spawns_a_warm_up(server, tmp_
     payload = dict(PUSH, ls={'dj-foodlog-2026-10-26': json.dumps([{'id': 'f-2', 'n': '', 'pending': True, 'photoQueued': True}])})
     assert push(server, payload)[0] == 200
     assert settled(spawned, 1) == [], 'the upload itself wakes the worker when the photo lands'
+
+
+# ---------- v150: car photos (private/car-photos, never served) and the car-log.py spawn ----------
+
+CAR_CFG = {'model': None, 'enabled': True, 'fullTankHintTotal': 60, 'fullTankHintFrac': 0.75, 'maxKmPerDay': 800,
+           'priceCentsRange': [80, 300], 'totalTolAbs': 0.05, 'totalTolFrac': 0.005, 'tripTolKm': 25, 'oilSoonKm': 1000,
+           'litresOverTankFrac': 1.05}
+
+
+def car_entry(eid='c-1-abc', photos=2, **kw):
+    e = {'id': eid, 'v': 1, 'at': '2026-12-18T23:00:00Z', 'kind': 'fill', 'date': '2026-12-18', 'dateSrc': 'exif',
+         'paidBy': 'other', 'full': True, 'text': '', 'photos': [{'i': i, 'queued': True} for i in range(photos)]}
+    e.update(kw)
+    return e
+
+
+def _with_car(tmp_path, monkeypatch, entries, cfg=CAR_CFG):
+    (tmp_path / 'car-log.py').write_text('# stand-in', encoding='utf-8')
+    (tmp_path / 'private').mkdir(exist_ok=True)
+    (tmp_path / 'private' / 'server.json').write_text(json.dumps({'car': cfg} if cfg else {}), encoding='utf-8')
+    (tmp_path / 'device-logs.json').write_text(json.dumps(
+        {'v': 2, 'pushedAt': '2026-12-18T23:00:00Z', 'seq': 1, 'ls': {'dj-car-log': json.dumps(entries)}}), encoding='utf-8')
+    spawned = []
+    monkeypatch.setattr(serve.subprocess, 'Popen', lambda cmd, **k: spawned.append(cmd))
+    return spawned
+
+
+@pytest.mark.parametrize('q', ['id=c-1-ABC&i=0', 'id=x-1-abc&i=0', 'id=c-1-abc&i=10', 'id=c-1-abc&i=-1', 'id=c-1-abc',
+                               'id=c-1-abc/../x&i=0', 'i=0'])
+def test_upload_car_refuses_a_bad_id_or_index(server, tmp_path, q):
+    assert post(server, '/upload-car?' + q, b'jpeg', UP)[0] == 400
+    assert not (tmp_path / 'private' / 'car-photos').exists() or not list((tmp_path / 'private' / 'car-photos').iterdir())
+
+
+def test_a_car_photo_lands_in_private_and_a_retry_reuses_its_name(server, tmp_path):
+    q = '/upload-car?id=c-1-abc&i=1'
+    assert post(server, q, b'jpegbytes', UP) == (200, {'ok': True, 'saved': 'car-c-1-abc-1.jpg', 'bytes': 9})
+    assert post(server, q, b'jpegbytes', UP)[1]['saved'] == 'car-c-1-abc-1.jpg', 'the same bytes again are the same file'
+    assert sorted(p.name for p in (tmp_path / 'private' / 'car-photos').iterdir()) == ['car-c-1-abc-1.jpg']
+    assert get_status(server, '/private/car-photos/car-c-1-abc-1.jpg') == 404
+    assert get_status(server, '/car-photos/car-c-1-abc-1.jpg') == 404
+
+
+def get_status(srv, path):
+    c = http.client.HTTPConnection('127.0.0.1', srv.port, timeout=10)
+    c.request('GET', path)
+    r = c.getresponse(); r.read(); c.close()
+    return r.status
+
+
+def test_the_worker_starts_once_every_photo_of_the_entry_has_landed(server, tmp_path, monkeypatch):
+    spawned = _with_car(tmp_path, monkeypatch, [car_entry()])
+    assert post(server, '/upload-car?id=c-1-abc&i=0', b'pump', UP)[0] == 200
+    assert settled(spawned, 1) == [], 'photo 1 is still on the phone: nothing to read yet'
+    assert post(server, '/upload-car?id=c-1-abc&i=1', b'dash', UP)[0] == 200
+    assert len(settled(spawned, 1)) == 1 and spawned[0][1].endswith('car-log.py') and spawned[0][-1] == '--trigger=upload'
+    assert (tmp_path / 'car.poke').exists()
+
+
+def test_a_push_with_typed_numbers_spawns_and_a_live_run_is_poked(server, tmp_path, monkeypatch):
+    typed = car_entry(photos=0, confirmed={'date': '2026-12-18', 'pumpTotal': 58.14, 'paid': 0, 'litres': 44.076})
+    spawned = _with_car(tmp_path, monkeypatch, [typed])
+    payload = dict(PUSH, ls={'dj-car-log': json.dumps([typed])})
+    assert push(server, payload)[0] == 200
+    assert len(settled(spawned, 1)) == 1
+    (tmp_path / 'car.lock').write_text(json.dumps({'staleAfter': 9e12}), encoding='utf-8')
+    assert serve.maybe_spawn_car({'dj-car-log': json.dumps([typed])}, popen=lambda *a: spawned.append(a)) == 'poked'
+    assert len(spawned) == 1
+
+
+def test_maybe_spawn_car_is_off_without_the_block_and_never_breaks_a_push(server, tmp_path, monkeypatch):
+    spawned = _with_car(tmp_path, monkeypatch, [car_entry(photos=0, confirmed={'paid': 1})], cfg=None)
+    assert serve.maybe_spawn_car({'dj-car-log': json.dumps([car_entry(photos=0, confirmed={'paid': 1})])}) == 'off'
+    (tmp_path / 'private' / 'server.json').write_text(json.dumps({'car': {'enabled': True}}), encoding='utf-8')
+    assert serve.maybe_spawn_car({}) == 'error', 'a malformed block is logged, never raised'
+    assert 'ERROR' in (tmp_path / 'car.log').read_text(encoding='utf-8')
+    assert push(server, dict(PUSH, ls={'dj-car-log': '{not json'}))[0] == 200, 'the push itself still succeeds'
+    assert settled(spawned, 1) == []
+
+
+def test_reads_wait_for_a_claude_backoff_but_posts_do_not(server, tmp_path, monkeypatch):
+    for n in range(2):
+        (tmp_path / 'private' / 'car-photos').mkdir(parents=True, exist_ok=True)
+        (tmp_path / 'private' / 'car-photos' / ('car-c-1-abc-%d.jpg' % n)).write_bytes(b'x')
+    spawned = _with_car(tmp_path, monkeypatch, [car_entry()])
+    (tmp_path / 'car-state.json').write_text(json.dumps({'entries': {}, 'autoRetryAt': '2999-01-01T00:00:00Z'}), encoding='utf-8')
+    ls = {'dj-car-log': json.dumps([car_entry()])}
+    assert serve.maybe_spawn_car(ls, popen=lambda *a: spawned.append(a)) == 'none'
+    ls = {'dj-car-log': json.dumps([car_entry(photos=0, confirmed={'paid': 0, 'pumpTotal': 5, 'litres': 4})])}
+    assert serve.maybe_spawn_car(ls, popen=lambda *a: spawned.append(a)) == 'spawned'

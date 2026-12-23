@@ -2,6 +2,58 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v150
+App:
+- Log a gas fill or an odometer reading by photo on the Money tab (with `SERVER.car`): **⛽ Log a fill** ·
+  **🔢 Odometer only** · "Type it instead". Picked photos are staged (nothing created or pushed): the date comes from
+  the earliest photo's EXIF time (read before the downscale, which strips EXIF and GPS), else today with a caption;
+  photos from different days warn; DJ can change the date. A fill needs **who paid** ("I paid" / "Someone else
+  paid", none preselected; ✓ Add stays disabled until one is tapped); Full / Not full and a note ("from a quarter",
+  "filled to 3/4") are optional. ✓ Add makes one `dj-car-log` entry for all the photos, pushes it at once and
+  uploads the photos (kept in IndexedDB for their thumbnails until the entry is in the sheet).
+- Pending entries under the capture card show what the PC made of them (uploading, reading, sending, in the
+  sheet). Anything uncertain comes back as a form prefilled from the read: a cut-off total, a dash photo with only
+  the trip meter, a total that isn't litres × price (or matches another grade's price, offered as "Use 131.9"), an
+  odometer below the sheet's, a full-looking fill (Yes / No), someone else paid with no litres (pump total ÷ price
+  offered). A fill already typed into the sheet asks "Different fill — add it / Same fill — remove". The Money tab
+  gets a dot while an entry needs DJ. The oil line turns yellow within the PC's `oilSoonKm`.
+- `app/config.js`: `CAR_POLL_S`, `CAR_POLL_MAX_S`, `CAR_LOG_KEEP`, `CAR_LIMITS` (validated). The photo queue is
+  kind-aware (`kind:'car'` records; `remaining` stays meal-only). `keepFormState` keeps checkboxes too.
+PC:
+- New `car-log.py` + `car_common.py`: one headless Claude call (Read only) per entry's photos, the checks against the
+  sheet's own car summary (thresholds from the new `private/server.json` `"car"` block, validated loudly; tank size
+  from the sheet), then one POST of the clean rows (script v2; the Notes say where every number came from and "paid
+  by someone else" verbatim; Total $ 0 for an unpaid fill even when its total was cut off). A failed read backs off
+  like the meal count; a failed post keeps the read and retries only the post. State in `car-state.json`; `car.off`
+  pauses it.
+- `serve.py`: `POST /upload-car` → `private/car-photos/` (never served), spawns `car-log.py` once an entry's photos
+  have all landed or after a push with car work; `car-state.json` served no-store; `/money.json`'s 60 s cache is
+  dropped after a car post.
+Tests: `tests/test_car.py` (new), server and allowlist tests for `/upload-car`, the cache drop; harness P50 (new),
+P49 updated for the new `#carBody` structure, private §53 (the real 12/18 fill end to end). No snapshot change.
+
+## v149
+App:
+- Car card on the Money tab, above the budget (read-only, from the Gas Log in the budget sheet): gas this month (what
+  DJ paid, fills, litres, how many someone else paid for, last month's spend), the odometer with its date and recent
+  km/day, fuel economy (last tank and the sheet's average, total litres ÷ total km full tank to full tank), the oil
+  change (due km, km left, the date at the recent pace; red once due) and the 5 most recent fills ("paid by someone
+  else" instead of a price, a "full" tag). It rides the Money tab's fetch and `money-state` cache (no new key, no new
+  fetch); a null is "—", never $0.00 or 0 km; an older script shows how to update it; a Gas Log problem shows its
+  error and the budget still renders. New `app/car.js` (after `money.js`), `#carBody`, `.cartag`.
+Sheet script (`budget-apps-script.gs`, needs a redeploy: Manage deployments → New version):
+- `v: 2`; GET adds `car` (`carSummary`: month numbers from the Gas by Month tab, the odometer across the Gas Log and a
+  new Odometer tab, L/100 km cross-checked against the sheet's average, oil from the settings block, unpaid fills
+  found structurally, errors as lines). A Gas Log problem only makes `car` `{ok:false}`.
+- POST, ready for v150: `Odometer` rows (the tab is created on the first real write; `fillDate` fills that day's
+  Gas Log odometer), the gauge fields, `Total $ (receipt)` 0 written as 0, litres-aware manual-match,
+  `out-of-order` for a fill dated before the sheet's last one (never added, even forced), every row checked before
+  anything is written, and `dryRun` (plans everything, writes nothing).
+Server:
+- `budget_common.post_rows(..., dry_run=True)`. `serve.py` is unchanged (`/money.json` passes `car` through).
+Tests: harness P24 extended (carSummary, rowCells, planAppend, planOdometerFill, findIdColumn), P49 (new), private
+§52 on the real 12/22 sheet; pytest for the `car` pass-through and the dry-run flag. No snapshot change.
+
 ## v148
 App:
 - The "New version ready" toast has a ✕ next to Reload. Dismissing it just hides it: the new version is already

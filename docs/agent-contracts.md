@@ -1,6 +1,6 @@
 # Agent contracts
 
-The phone and the PC never share memory. They exchange four files and three endpoints, and every agent that
+The phone and the PC never share memory. They exchange a handful of files and endpoints (listed below), and every agent that
 touches them (the PC scripts, or a Claude session working for the owner) follows the rules below. The rules
 exist because each one was broken once.
 
@@ -187,6 +187,9 @@ count replaces it.
   answer was lost) return the stored name and refund the bytes, never a new `-1.jpg`; a landed photo wakes
   the draft worker straight away. The app pushes a new meal at once and retries a failed push after 5, 15
   and 45 s; coming back online pushes, and every return to the app refetches `draft-state.json`.
+- v150: `POST /upload-car?id=<car entry id>&i=<0-9>` (image body): saves `private/car-photos/car-<id>-<i>.jpg`
+  with the same rules (no-clobber, idempotent, 15 MB) and returns `{ok, saved: "car-…jpg"}`; there is **no GET
+  route** for it. A bad id or index is a `400`. See §10.
 - `POST /upload-video` (the `/upload` page): large files to `videos/`, served back with range support.
 - All uploads share a per-day byte budget and a free-disk floor; past either the server answers `507`.
 
@@ -214,8 +217,34 @@ finds every block by its column-A label and every column by header text, so rows
   debts:[{name, balance, rate, monthly, months}], expenseCategories, errors}`. Blank cells are `null`,
   never 0; an error cell is `null` plus an `errors[]` line. The eat-out weekdays are sheet cells.
 - The phone keeps the last good copy in `money-state` (not a `dj-` key, so it never rides the device push).
-- The script's `doPost` (dedup by an `Id` column, `manual-match` for a hand-typed twin) is in place for the
-  receipt batch (v129); nothing calls it yet.
+- **v149: the car.** The reply carries `v: 2` and `summary.car` = the Gas Log summary (`carSummary`, pure and
+  harness-tested), or `{ok: false, error}` when the Gas Log can't be read (the budget still answers):
+  `{ok, month, thisMonth: {fills, litres, spend, km, costPerKm, unpaidFills} | null, prevMonth | null, avgCentsPerL,
+  odometer: {km, date, src: 'fill'|'reading'} | null, kmPerDay, readings: [{date, km, src}], l100: {last: {value, date} | null,
+  avg, check, stretches}, tankL, oil: {intervalKm, lastAtKm, dueAtKm, kmLeft} | null, lastFill, lastFullFill, recent[≤5], errors}`.
+  Month numbers come from the **Gas by Month** tab (by header); `spend` is what the owner paid (a fill someone else
+  paid for is written with `Total $ (receipt)` = 0 and counted as `unpaidFills`: total 0 with litres, never a Notes
+  match). The settings (tank, `Avg L/100 km`, the two oil labels) are the Gas Log's `Setting | Value` block, found by
+  its header. `l100.avg` is the sheet's own cell; `l100.check` recomputes it as total litres ÷ total km between the
+  first and last full fill (never a mean of per-tank values), and a gap over 0.1 is an `errors[]` line (the sheet's
+  formulas stop at a fixed row). A fill without litres inside that stretch is an error line too. `kmPerDay` = (latest −
+  earliest reading) ÷ days over last month and this month. No `Gas by Month` tab or row = `null`, never zeros. The Car
+  card (`app/car.js`) renders it from the same `money-state` cache; an old script (`v: 1`, no `car`) shows how to update.
+- **POST (`doPost`, v149; first caller: v150's `car-log.py` via `budget_common.post_rows`).**
+  `{key, dryRun?, rows: [...]}` with rows `{tab: 'Expenses', id, date, category, amount, notes, force?}`,
+  `{tab: 'Gas Log', id, date, total?, litres?, centsPerL?, odometer?, gaugeBefore?, filledTo?, notes?, force?}` or
+  `{tab: 'Odometer', id, date, odometer, notes?, fillDate?}` → `{ok, v: 2, dryRun, results: [{id, state, row?,
+  lastDate?, cells?, filled?, fillSkip?}]}`. `state`: `added` (`row` = the sheet row), `duplicate` (the `Id` column
+  already has it), `manual-match` (a hand-typed row with no Id: same date + amount, + category on Expenses, + litres on
+  the Gas Log when both have them, the odometer on the Odometer tab; skipped unless `force`), `out-of-order` (a Gas Log
+  row dated before the tab's last row: never added, even with `force`, because `km since last fill` and `L/100 km` are
+  positional formulas; it goes in by hand). A Gas Log row needs a total or litres; `total: 0` is written as 0. Only
+  input columns are written; the formula columns are copied down. Every row is checked before anything is written.
+  The `Id` header (the Gas Log's blank spacer column N) and the `Odometer` tab (frozen header `Date | Odometer (km) |
+  Notes | Id`) are created on the first real write. An Odometer row with `fillDate` also fills that day's Gas Log
+  odometer when exactly one row that day has it blank (`filled: 'row N'`, else `fillSkip: 'no-row' | 'has-odometer' |
+  'ambiguous'`). `dryRun: true` runs every plan and returns the `cells` each added row would get, writing nothing (no
+  Id header, no tab, no row): the write-free live check of the POST path.
 
 ## 9. Post-workout summary: `workout-summary.py` (v144, optional)
 
@@ -268,9 +297,73 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
 
 `summary.off` in the app folder pauses it.
 
+## 10. Gas fills and odometer readings by photo: `car-log.py` (v150, optional)
+
+The Money tab's Car card gets **⛽ Log a fill · 🔢 Odometer only · Type it instead**. The budget sheet's Gas Log stays
+the source of truth; the PC writes one row per entry through the budget script's POST (§8), and only once nothing
+is uncertain. Config: `private/server.json` `"car": {"model": null, "enabled": true, "fullTankHintTotal": 60,
+"fullTankHintFrac": 0.75, "maxKmPerDay": 800, "priceCentsRange": [80, 300], "totalTolAbs": 0.05, "totalTolFrac":
+0.005, "tripTolKm": 25, "oilSoonKm": 1000, "litresOverTankFrac": 1.05}` (exact keys, typed and ranged,
+`car_common.load_car_cfg`; no block = off, never a default). The tank size is not config: it is the sheet's
+(`car.tankL`). Needs `private/budget.json` (§8) and script v2.
+
+The four rules (`car_common.py` header): spend is what DJ paid (someone else paid → Total $ **0**, never blank, and
+the litres are mandatory); "full tank" is only DJ's word (the chip or the form; a full-looking fill only *asks*);
+a trip meter is never the odometer (it is its own read, a cross-check, and lives only in the Notes); a fill dated
+before the sheet's last fill is never appended.
+
+- **The request channel: `dj-car-log`** (a `dj-` key, so it rides the push): `[{id:'c-<ms>-<rand>', v:1, at, kind:
+  'fill'|'odometer', date, dateSrc:'exif'|'today'|'typed', shotAt:'HH:MM'|null, paidBy:'me'|'other' (fill only,
+  required, never defaulted), full:true|false|null (fill only), text, photos:[{i, queued?:true, saved?}],
+  confirmed?:{date, pumpTotal, paid, litres, centsPerL, odometer, noOdometer, full, gaugeBefore, filledTo, litresCalc,
+  fillDate?, force?, at}, cancelled?:true, done?:{state, at}}]`. The date is the earliest photo's EXIF
+  `DateTimeOriginal`, read on the phone before the downscale (which strips EXIF, GPS included), else today; never
+  shifted after midnight (DJ edits it). Done and cancelled entries are trimmed to the newest `CAR_LOG_KEEP`. A
+  malformed entry is skipped with its reason in `car.log` and recorded `invalid`, never repaired.
+- **Photos: `POST /upload-car?id=<entry id>&i=<0-9>`** (image body) → `private/car-photos/car-<id>-<i>.jpg`, same
+  rules as `/upload-food` (no-clobber, idempotent, the day budget, the disk floor), **never served back** (no GET
+  route). The phone keeps each photo in IndexedDB (`kind:'car'`, `up:true` once uploaded) for its thumbnail until
+  the entry is done or cancelled.
+- **When.** `car_common.car_work(ls, state, photo_exists)`, shared by `serve.py` and the worker: an entry is
+  *read* once every photo has landed (new photos, or a failed read), *posted* when its numbers are known (a kept
+  read, or DJ's `confirmed`), *waiting* while a photo is still on the phone; one the worker already answered with the
+  same inputs (`sig`) is left alone. After every push and every `/upload-car`, `serve.py` spawns `car-log.py`
+  (`car.lock`; a live run gets `car.poke` and re-scans before it exits). Reads wait while a Claude backoff runs (this
+  one's or the meal count's); posts never do.
+- **The read.** One `claude -p` per entry with only the `Read` tool, the photos passed as `private/car-photos/…`
+  paths. Answer (JSON only): `{id, photos:[{i, kind:'pump'|'receipt'|'odometer'|'trip'|'other'}], pump:{total,
+  litres, centsPerL, grade, otherPricesSeen[], confidence}|null, odometer:{km (whole), unit:'km'|'mi',
+  confidence}|null, trip:{km, label, confidence}|null, gauge:{level 0-1, confidence}|null, receiptDate|null}`. Only
+  what the photos show, never a computed number; other grades' prices go in `otherPricesSeen`. Shape-checked
+  (`validate_read`: an odometer with a decimal is the trip meter → rejected); a bad answer is asked once more, then
+  `read-failed`. The same photos are never read twice.
+- **The checks** (`validate_fill` / `validate_odometer`; hard ones stay after DJ confirms, soft ones are his to
+  answer): hard `no-amount`, `unpaid-no-litres` (the form offers total ÷ price, flagged `litresCalc`),
+  `date-future`, `out-of-order`, `odometer-unit` (miles), `odometer-low`; soft `total-mismatch` / `price-label` (the
+  total matches another price seen → offered), `price-range`, `litres-over-tank`, `low-confidence`, `receipt-date`,
+  `total-missing`, `odometer-missing` (incl. a trip-only read), `odometer-jump` / `odometer-first`, `trip-mismatch`,
+  `full-hint`, `litres-missing`. No problem → the row posts without a second tap.
+- **The rows.** Gas Log `{tab, id, date, total (paid: the pump total, or 0), litres?, centsPerL?, odometer?,
+  gaugeBefore?, filledTo? (1 only when DJ said full; else his "filled to"), notes, force?}`; Odometer `{tab, id, date,
+  odometer, notes, fillDate?}`. The Notes are deterministic: every number says photo or typed, "paid by someone
+  else" verbatim, the trip reading only here, DJ's note quoted, ` · app` last. All rows of a run go in one POST; the
+  script dedupes by Id (`duplicate`), and a hand-typed row is a `manual-match` (DJ: different fill → `force`).
+- **State: `car-state.json`** (single writer `car-log.py`; served no-store, network-only, cached on the phone under
+  the non-`dj-` key `car-state`): `{v:1, lastRun, startedBy, lastResult, error, failures, autoRetryAt, limit,
+  limitReset, lastPostAt, scriptV, cfg:{oilSoonKm}, durationS, entries:{<id>:{kind, sig, photoSig, state, read,
+  problems, hint, values, row, posted, error, at}}}`. States: `waiting-photo`, `reading`, `needs-confirm`,
+  `read-failed`, `posting`, `post-failed` (the read is kept; only the post is retried, next push), `script-old`
+  (script older than v2: nothing posted), `logged`, `duplicate`, `manual-match`, `out-of-order`, `invalid`. `values`
+  is what the phone's form starts from (`car_common.form_values`). The phone marks `logged` / `duplicate` entries
+  done; the Money tab shows a dot while one needs DJ (`needs-confirm`, `manual-match`, `read-failed`,
+  `out-of-order`). A post moves `lastPostAt`, which drops `/money.json`'s cached month so the card shows the fill.
+
+`car.off` in the app folder pauses it; `car.log` is its log.
+
 ## 7. POST hardening (every endpoint)
 
 Every POST needs the right `Content-Type` and the header `X-Train-Client: 1` (`/push-logs` accepts JSON
 alone, because `sendBeacon` can't set headers). An `Origin`, when present, must be in
 `private/server.json` `{"allowedOrigins": [...]}` (same host when that file is absent). A cross-site page
-can't send any of these without a CORS preflight, which the server never grants. See `docs/threat-model.md`.
+can't send any of these without a CORS preflight, which the server never grants. `/upload-car` (v150) is held to the
+same rules as `/upload-food`. See `docs/threat-model.md`.

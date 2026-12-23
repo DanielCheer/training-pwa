@@ -7,6 +7,8 @@
 # Also POST /upload-food -> food-photos/ so meal pics ride with the food log (idempotent: the same bytes
 # again reuse the stored name; a landed photo wakes the draft worker).
 # Also POST /request-fill -> runs autofill-food.py now (the in-app "Count now" button).
+# v150: POST /upload-car -> private/car-photos/ (never served back); after a push or a car-photo upload with car
+# work (car_common.car_work), car-log.py reads the photos, checks the numbers and posts the fill to the budget sheet.
 # v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
 # --trigger=meal, or a poke to the run in flight); the local draft (draft-food.py) is the fallback while
 # that is off (private/server.json autofill.perMeal), the claude CLI is missing, or a failed count backed off.
@@ -28,6 +30,7 @@ def set_app_dir(app_dir):
     global DRAFTER, DRAFT_STATE, DRAFT_LOCK, DRAFT_POKE, DRAFT_OFF, DRAFT_LOG, ALLOWED_ORIGINS, UPLOAD_BUDGET_FILE
     global SHARED, FILL_STATE, FILL_POKE, FILL_OFF, FILL_LOG
     global SUMMARIZER, SUMMARY_STATE, SUMMARY_LOCK, SUMMARY_OFF, SUMMARY_LOG
+    global CAR_DIR, CAR_WORKER, CAR_STATE, CAR_LOCK, CAR_POKE, CAR_OFF, CAR_LOG
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
     DEVICE      = os.path.join(APP_DIR, 'device-logs.json')
@@ -52,6 +55,13 @@ def set_app_dir(app_dir):
     SUMMARY_LOCK  = os.path.join(APP_DIR, 'summary.lock')
     SUMMARY_OFF   = os.path.join(APP_DIR, 'summary.off')
     SUMMARY_LOG   = os.path.join(APP_DIR, 'summary.log')
+    CAR_DIR    = os.path.join(PRIVATE_DIR, 'car-photos')   # v150: gas-fill / odometer photos - no GET route, ever
+    CAR_WORKER = os.path.join(APP_DIR, 'car-log.py')
+    CAR_STATE  = os.path.join(APP_DIR, 'car-state.json')    # written only by car-log.py; served no-store
+    CAR_LOCK   = os.path.join(APP_DIR, 'car.lock')
+    CAR_POKE   = os.path.join(APP_DIR, 'car.poke')
+    CAR_OFF    = os.path.join(APP_DIR, 'car.off')
+    CAR_LOG    = os.path.join(APP_DIR, 'car.log')
     ALLOWED_ORIGINS = load_allowed_origins(os.path.join(PRIVATE_DIR, 'server.json'))
     UPLOAD_BUDGET_FILE = os.path.join(PRIVATE_DIR, 'upload-budget.json')   # {date, bytes}: today's upload total
 
@@ -81,6 +91,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common   # the same "does this meal need a draft" rule draft-food.py uses
 import summary_common  # v144: when a workout is due its summary (the same rule workout-summary.py checks)
 import budget_common  # v128: the budget sheet web app client (Money tab)
+import car_common     # v150: the car photo name and "what needs doing" rules (shared with car-log.py)
 MONEY_CACHE_S  = 60    # s a month summary is reused: the Money tab re-fetches on every open
 _money_cache   = {}    # month -> (fetched epoch s, reply)
 FILL_MIN_GAP   = 60    # s between button-triggered runs
@@ -94,6 +105,7 @@ UPLOAD_TYPES   = ('image/', 'video/', 'application/octet-stream')
 POST_RULES = {'/push-logs':    (('application/json',), False),
               '/request-fill': (('application/json',), True),
               '/upload-food':  (UPLOAD_TYPES, True),
+              '/upload-car':   (UPLOAD_TYPES, True),
               '/upload-video': (UPLOAD_TYPES, True)}
 
 def reserve_upload(n):
@@ -200,7 +212,8 @@ function fail(job,why){
 # harness/, .claude/ - is a 404, and no directory is ever listed. Checked on the decoded, normalized
 # path, so /./x, /a/../x and %2D spellings can't route around it (they did around the old prefix blocklist).
 PUBLIC_FILES = {'', 'index.html', 'sw.js', 'manifest.json', 'shared-log.json', 'server-synced.json',
-                'autofill-state.json', 'draft-state.json', 'summary-state.json', 'upload', 'styles.css', 'money.json'}
+                'autofill-state.json', 'draft-state.json', 'summary-state.json', 'upload', 'styles.css', 'money.json',
+                'car-state.json'}
 PUBLIC_DIRS  = ('icons/', 'food-photos/', 'videos/', 'app/', 'data/')   # one file deep, never the folder itself
 # Served from PRIVATE_DIR instead of the committed demo copies whenever PRIVATE_DIR/data/ exists. All or
 # nothing: an overlayable file missing from the overlay is a 404, never a fallback to the demo file -
@@ -299,7 +312,7 @@ class Handler(SimpleHTTPRequestHandler):
             if (p == '/' or p.endswith('.html') or p.endswith('sw.js') or p.endswith('manifest.json')
                     or p.startswith('/app/') or p.startswith('/data/') or p.endswith('.css')):
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
-            elif p == '/money.json':   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
+            elif p in ('/money.json', '/car-state.json'):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
                 self.send_header('Cache-Control', 'no-store')
         except Exception:
             pass
@@ -430,6 +443,21 @@ class Handler(SimpleHTTPRequestHandler):
             snap = food_common.read_json(DEVICE, retries=0)
             self._count_or_draft(snap.get('ls') or {} if isinstance(snap, dict) else {})
 
+    def _upload_car(self):
+        """v150: one photo of a gas fill or an odometer, ?id=<dj-car-log entry id>&i=<0-9>, saved as
+        private/car-photos/car-<id>-<i>.jpg (no-clobber, idempotent like /upload-food; never served back). A landed
+        photo wakes car-log.py once every photo of its entry is on disk."""
+        from urllib.parse import urlparse, parse_qs
+        q = parse_qs(urlparse(self.path).query)
+        cid, i = q.get('id', [''])[0] or '', q.get('i', [''])[0] or ''
+        if not car_common.ENTRY_ID_RX.match(cid) or not re.match(r'^[0-9]$', i):
+            self.send_error(400); return
+        res = self._receive_upload(MAX_FOOD, CAR_DIR, car_common.car_photo_name(cid, int(i)), reuse_identical=True)
+        if res:
+            self._json(200, {"ok": True, "saved": os.path.basename(res[0]), "bytes": res[1]})
+            snap = food_common.read_json(DEVICE, retries=0)
+            maybe_spawn_car(snap.get('ls') or {} if isinstance(snap, dict) else {}, 'upload')
+
     def _serve_money(self):
         """The budget sheet's month summary for the Money tab, proxied from the sheet's web app (the URL +
         key stay here, never in the reply or the access log). 404 not-configured / 502 upstream-error."""
@@ -446,7 +474,7 @@ class Handler(SimpleHTTPRequestHandler):
         now = time.time()
         with LOCK:
             hit = _money_cache.get(month)
-        if hit and now - hit[0] < MONEY_CACHE_S:
+        if hit and now - hit[0] < MONEY_CACHE_S and not car_posted_since(hit[0]):
             self._json(200, hit[1]); return
         summary, why = budget_common.fetch_summary(cfg, month)
         if why:
@@ -583,6 +611,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._upload_video(); return
         if route == '/upload-food':
             self._upload_food(); return
+        if route == '/upload-car':
+            self._upload_car(); return
         if route == '/request-fill':
             if self._drain_body(MAX_BODY):   # no payload is used, but it must leave the connection
                 self._request_fill()
@@ -629,6 +659,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(resp)
         self._count_or_draft(data.get('ls') or {})
         maybe_spawn_summary(data.get('ls') or {})   # v144: never raises (logs to summary.log)
+        maybe_spawn_car(data.get('ls') or {})       # v150: never raises (logs to car.log)
 
 def fill_log(msg):
     try:
@@ -722,6 +753,50 @@ def maybe_spawn_summary(ls, now=None, trigger='push', timer=threading.Timer):
         summary_log('ERROR: %s' % ex); return 'error'
     except Exception as ex:
         summary_log('ERROR: summary spawn failed: %r' % ex); return 'error'
+
+def car_log(msg):
+    try:
+        with open(CAR_LOG, 'a', encoding='utf-8') as f:
+            f.write('%s [serve] %s\n' % (food_common.now_iso(), msg))
+    except OSError:
+        pass
+
+def car_posted_since(t):
+    """True when car-log.py posted a row to the budget sheet after epoch second t (car-state.json lastPostAt):
+    a cached month summary from before that would show the card without the new fill."""
+    st = food_common.read_json(CAR_STATE, retries=0)
+    at = food_common.parse_iso(st.get('lastPostAt')) if isinstance(st, dict) else None
+    return bool(at and at.timestamp() >= int(t))   # lastPostAt has whole seconds: the same second counts as after
+
+def maybe_spawn_car(ls, trigger='push', popen=None):
+    """v150: start car-log.py when the phone's car log has work (car_common.car_work: a read whose photos have
+    all landed, or numbers to check and post); a live run gets car.poke instead. Reads are left alone while a
+    Claude backoff runs (car-state.json or the meal count's autofill-state.json); posts never wait for it. Off
+    without the "car" block, with it disabled, with car.off or without the script.
+    -> 'off' | 'none' | 'poked' | 'spawned' | 'error'. Never raises: a push or upload never fails because of it."""
+    try:
+        cfg = car_common.load_car_cfg(APP_DIR)
+        if not cfg or not cfg['enabled'] or os.path.exists(CAR_OFF) or not os.path.exists(CAR_WORKER):
+            return 'off'
+        st = food_common.read_json(CAR_STATE, retries=0)
+        work = car_common.car_work(ls, st, lambda name: os.path.isfile(os.path.join(CAR_DIR, name)))
+        reads = work['read']
+        if reads and (food_common.claude_backed_off(st) or food_common.claude_backed_off(food_common.read_json(FILL_STATE, retries=0))):
+            reads = []
+        if not reads and not work['post']:
+            return 'none'
+        with open(CAR_POKE, 'a'):
+            pass
+        os.utime(CAR_POKE, None)   # a live run re-scans before it exits
+        if food_common.lock_live(CAR_LOCK):
+            return 'poked'
+        (popen or food_common.spawn_detached)(APP_DIR, 'car-log.py', trigger)
+        car_log('spawned car-log.py (%s: %d to read, %d to post)' % (trigger, len(reads), len(work['post'])))
+        return 'spawned'
+    except car_common.CarConfigError as ex:
+        car_log('ERROR: %s' % ex); return 'error'
+    except Exception as ex:
+        car_log('ERROR: car spawn failed: %r' % ex); return 'error'
 
 def make_server(app_dir=None, port=8000):
     """The app server for app_dir on 127.0.0.1:port. Loopback only, always: Tailscale Serve proxies

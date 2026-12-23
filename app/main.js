@@ -81,11 +81,12 @@ renderSheetUrl();
 renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
 if(HAS_SERVER){
- /* foreground sync: Claude's inbox in, queued meal photos up, then the snapshot out (so the PC
+ /* foreground sync: Claude's inbox in, queued meal + car photos up, then the snapshot out (so the PC
     sees the uploaded photo paths), plus the auto-fill status for the strip */
  const fgSync=()=>{syncServerSyncedIds().then(()=>syncSharedLog()).then(()=>flushPhotoQueue()).then(()=>pushDeviceLogs());
   fetchAutofillState().then(()=>renderFoodLog());
   fetchMoney(); // v128: no-op unless SERVER.money
+  fetchCarState().then(()=>awaitCar()); // v150: no-op unless SERVER.car
   fetchSummaryState().then(()=>renderSummaryCard()); // v144: no-op unless SERVER.summary
   refreshDrafts()};
  /* v132: the drafts are what changes while DJ is away (the PC drafts the meal he just logged), so every

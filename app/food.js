@@ -104,8 +104,8 @@ function foodEditForm(e){
 /* An open edit form survives the re-renders a sync or a draft poll triggers: what was typed (and the
    error shown) is carried over by element id. */
 const FOOD_FORM_IDS=['fe-n',...MEAL_FIELDS.map(([k])=>'fe-'+k)];
-function keepFormState(ids){const s={};ids.forEach(id=>{const el=$(id);if(el)s[id]={v:el.value,d:el.defaultValue}});return s}
-function restoreFormState(s){Object.keys(s).forEach(id=>{const el=$(id);if(el){el.defaultValue=s[id].d;el.value=s[id].v}})}
+function keepFormState(ids){const s={};ids.forEach(id=>{const el=$(id);if(el)s[id]={v:el.value,d:el.defaultValue,c:el.checked}});return s} // v150: + checkboxes
+function restoreFormState(s){Object.keys(s).forEach(id=>{const el=$(id);if(el){el.defaultValue=s[id].d;el.value=s[id].v;if(typeof s[id].c==='boolean')el.checked=s[id].c}})}
 function renderFoodLog(){
  const totEl=$("logTotals"),listEl=$("logList");if(!totEl||!listEl)return;
  const log=loadFoodLog();
@@ -338,17 +338,29 @@ function uploadPhotoBlob(id,date,blob){
    patchFoodEntry(date,id,e=>{e.photo=d.saved;delete e.photoQueued});
    renderFoodLog();renderMealHistory();schedulePush();awaitDrafts();return true})
   .catch(()=>false)}
+/* v150: the queue holds two kinds of record, told apart by r.kind (absent = 'meal', every record before v150):
+   meal {id, date, blob, at} — deleted once uploaded; car {id:'<entry>#<i>', kind:'car', entry, i, blob, at, up?} —
+   KEPT with up:true after upload (there is no GET route for car photos, so the thumbnail can only come from
+   here) until its entry is done or cancelled (app/car.js). `remaining` stays meal-only (requestFill's "N photos
+   still waiting"); `carRemaining` counts car photos not yet uploaded. */
+const PHOTO_KINDS={
+ meal:{owned:r=>foodLogFor(r.date).some(e=>e&&e.id===r.id),upload:r=>uploadPhotoBlob(r.id,r.date,r.blob),keep:false},
+ car:{owned:r=>carEntryOpen(r.entry),upload:r=>uploadCarBlob(r.entry,r.i,r.blob),keep:true}};
 let _flushP=null;
 function flushPhotoQueue(){ // uploads queued photos oldest-first; stops at the first network failure (retried on next trigger)
  if(_flushP)return _flushP;
  _flushP=photoQueueAll().then(async recs=>{
   let uploaded=0;
   for(const r of (recs||[]).sort((a,b)=>String(a.at).localeCompare(String(b.at)))){
-   if(!foodLogFor(r.date).some(e=>e&&e.id===r.id)){await photoQueueDel(r.id);continue} // meal was deleted
-   if(!await uploadPhotoBlob(r.id,r.date,r.blob))break;
-   await photoQueueDel(r.id);uploaded++}
-  return {uploaded,remaining:((await photoQueueAll())||[]).length}})
- .catch(()=>({uploaded:0,remaining:0}))
+   const k=PHOTO_KINDS[r.kind||'meal'];
+   if(!k||!k.owned(r)){await photoQueueDel(r.id);continue} // its meal / car entry is gone (deleted, done, cancelled)
+   if(r.up)continue;                                       // a car photo already on the PC, kept for its thumbnail
+   if(!await k.upload(r))break;
+   if(k.keep)await photoQueuePut({...r,up:true});else await photoQueueDel(r.id);
+   uploaded++}
+  const left=(await photoQueueAll())||[];
+  return {uploaded,remaining:left.filter(r=>(r.kind||'meal')==='meal').length,carRemaining:left.filter(r=>r.kind==='car'&&!r.up).length}})
+ .catch(()=>({uploaded:0,remaining:0,carRemaining:0}))
  .finally(()=>{_flushP=null});
  return _flushP}
 function hydrateQueuedThumbs(el){

@@ -133,6 +133,14 @@ counting prompt also keeps draft-vs-final accuracy measurable. The owner chose (
 the Today bars the moment he logs it; a provisional ≈ share that the final replaces gives him that without
 letting a draft become data.
 
+v150 applies the same rule to the car log. A trip meter photographed instead of the odometer is never written as the
+odometer: it is a separate read, only a cross-check, and the fill waits for DJ ("only the trip meter: type the
+odometer, or log without it") rather than putting a 374 in a column that expects 244,359. Who paid is never
+defaulted: ✓ Add stays disabled until DJ taps "I paid" or "Someone else paid", because a guessed "I paid" would add
+the pump total to his spend, and a fill someone else paid for is written as 0 with its litres, never left blank (the
+sheet would compute a cost). A dollar display cut off at the top of the photo is a null and a question, never
+litres × price.
+
 ## Derive, don't duplicate
 
 **Decision.** Anything that depends on the program reads it from the data: phase from the cumulative

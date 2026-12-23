@@ -153,6 +153,15 @@ const KNOWN_INBOX_TYPES=['workout','workout-update','workout-drops','swap','cust
 const SUMMARY_LIMITS={items:4,chars:240};
 const WORKOUT_SUMMARY_CAP=30,SUMMARY_POLL_S=10,SUMMARY_POLL_MAX_S=300;
 
+/* v150 car log (app/car.js, car-log.py): after a fill or odometer entry is added or confirmed, the app polls
+   car-state.json every CAR_POLL_S for up to CAR_POLL_MAX_S; done and cancelled entries are trimmed to the newest
+   CAR_LOG_KEEP. CAR_LIMITS = photos per entry and characters of DJ's note: car_common.py's MAX_PHOTOS / MAX_TEXT
+   (tests/test_car.py keeps the two copies equal; the upload route's photo index is one digit). */
+const CAR_POLL_S=5,CAR_POLL_MAX_S=180,CAR_LOG_KEEP=20,CAR_LIMITS={photos:10,text:500};
+if(!(Number.isInteger(CAR_POLL_S)&&CAR_POLL_S>0&&Number.isInteger(CAR_POLL_MAX_S)&&CAR_POLL_MAX_S>=CAR_POLL_S))cfgFail('CAR_POLL_S / CAR_POLL_MAX_S must be whole seconds, 0 < CAR_POLL_S <= CAR_POLL_MAX_S');
+if(!(Number.isInteger(CAR_LOG_KEEP)&&CAR_LOG_KEEP>=1))cfgFail('CAR_LOG_KEEP must be a whole number >= 1');
+if(!(Number.isInteger(CAR_LIMITS.photos)&&CAR_LIMITS.photos>=1&&CAR_LIMITS.photos<=10&&Number.isInteger(CAR_LIMITS.text)&&CAR_LIMITS.text>=1))cfgFail('CAR_LIMITS needs photos 1–10 and text >= 1');
+
 /* Sent with every POST to the companion server (serve.py refuses a POST without it, except the
    sendBeacon push, which can't set headers): together with the JSON/image Content-Type it means a page on
    another origin can't make the phone's browser post to the PC. */

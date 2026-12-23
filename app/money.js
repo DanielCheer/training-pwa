@@ -79,6 +79,6 @@ function moneyHTML(st,err,busy,today){
  <div class="card"><div class="stitle" style="color:var(--pu)">Debts</div>${debts||'<div class="small">None listed.</div>'}</div>
  <div class="card"><div class="stitle" style="color:var(--cy)">This month by category</div>${cats}</div>`}
 
-function renderMoney(){const el=$("moneyBody");if(!el)return;el.innerHTML=moneyHTML(loadMoneyState(),_moneyErr,_moneyBusy,localDayKey())}
+function renderMoney(){const el=$("moneyBody");if(!el)return;el.innerHTML=moneyHTML(loadMoneyState(),_moneyErr,_moneyBusy,localDayKey());renderCar()} // v149: the Car card rides the same summary (app/car.js)
 function openMoney(){renderMoney();fetchMoney()}
 {const b=$("navMoney");if(b&&serverHas('money'))b.style.display=''}

@@ -46,7 +46,7 @@ same rule (`node harness/harness.js`, or `--private DIR`, or `--demo` to ignore 
 | `FOODS` | `[[name, kcal, p, c, f, sugar?, fiber?, satFat?], …]` | Staple foods with one default serving each (meal-plan reference; the in-app picker was removed in v131) |
 | `SHAKE_PRESETS` | `[{id, chip, n, items:[[FOODS name, servings], …]}]` | one-tap shake chips on the Meals tab's Log a Meal card (v139): macros are computed from `FOODS`; a tap logs a final meal (never pending). Every item must name a `FOODS` row (cfgFail otherwise); `[]` hides the row |
 | `PROFILE` | object, below | branding + the personal Home/Fuel/Meals cards |
-| `SERVER` | `{push, inbox, autofill, drafts, photos, money?, summary?}` or `null` | which companion-server features exist (`money`: the Money tab, v128; `summary`: the post-workout summary's status line and polling, v144 — stored summaries render without it) |
+| `SERVER` | `{push, inbox, autofill, drafts, photos, money?, summary?, car?}` or `null` | which companion-server features exist (`money`: the Money tab, v128; `summary`: the post-workout summary's status line and polling, v144 — stored summaries render without it; `car`: log a gas fill or an odometer reading by photo on the Money tab, v150 — needs `money`, `photos` and `push`) |
 
 `PROFILE` fields (strings may contain inline HTML; they are the owner's own text):
 `name`, `title` (page title + Home heading), `shortName` (home-screen label), `eyebrow`, `seasonWords?:{to, during}` (the Home hero's words around `SEASON`; default "to the season" / "in-season"), `tz` (named in the
@@ -154,3 +154,15 @@ mirrors every `dj-` key; `food_common.py` reads them), so it stays `dj-` for eve
 localStorage key and `done` today's checkmarks. `v` is 2 since v122, which dropped `tueMode` (the old
 Tuesday full/short toggle). Nothing on the PC side reads `v`, `day`, `sec`, `phase` or `done`; the
 server checks `pushedAt`, `ls` and the integer `seq` (see docs/agent-contracts.md).
+
+## Car log (v150)
+
+`dj-car-log` = `[{id:'c-<ms>-<rand>', v:1, at, kind:'fill'|'odometer', date, dateSrc:'exif'|'today'|'typed', shotAt,
+paidBy:'me'|'other', full:true|false|null, text, photos:[{i, queued?, saved?}], confirmed?, cancelled?, done?}]`: gas
+fills and odometer readings for the PC to read and log in the budget sheet's Gas Log (shape and rules:
+`docs/agent-contracts.md` §10). `paidBy` is required on a fill and never defaulted; `full` is only DJ's word. At most
+`CAR_LIMITS.photos` photos and `CAR_LIMITS.text` characters of note (`app/config.js`, the same numbers as
+`car_common.py`); done and cancelled entries are trimmed to the newest `CAR_LOG_KEEP`. The PC's answer is cached under
+`car-state` (not a `dj-` key, so it never rides the push). Photos wait in IndexedDB (`dj-food`/`photos`, records
+`{id:'<entry>#<i>', kind:'car', entry, i, blob, at, up?}`) and are kept after upload for the thumbnail until the entry
+is done or cancelled. Needs `SERVER.car`.

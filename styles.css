@@ -184,6 +184,11 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 /* v128 Money tab */
 .mrow{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:7px 0;border-top:1px solid var(--bd)}
 .mrow:first-of-type{border-top:none}
+nav button.navdot{position:relative}
+nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--ye)}/* v150: a car entry on the Money tab is waiting for DJ */
+.shakechip.on{background:#0A2A26;border-color:var(--cy);color:var(--cy)}/* v150: a picked chip (who paid, tank) */
+.stage-add[disabled]{opacity:.45}
+.cartag{font-size:10.5px;font-weight:800;color:var(--gr);border:1px solid var(--gr);border-radius:5px;padding:0 4px;margin-left:4px}/* v149: a full-tank fill on the Car card */
 .mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .mcal-h{font-size:10.5px;font-weight:800;color:var(--mu);text-align:center;letter-spacing:.5px}
 .mcal-d{border-radius:7px;min-height:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.15}

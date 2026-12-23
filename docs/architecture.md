@@ -6,7 +6,7 @@ The app has two halves that share no code and talk only through files and three 
   HTML/CSS/JS, no framework, no bundler, no dependencies. All state lives in the phone's `localStorage`
   (plus IndexedDB for meal photos waiting to upload). It works with no network.
 - **The companion server and agents** (`serve.py`, `server-watchdog.py`, `autofill-food.py`,
-  `draft-food.py`, `workout-summary.py`, `food_common.py`, `summary_common.py`): Python standard library only. They run on the owner's PC, reachable
+  `draft-food.py`, `workout-summary.py`, `car-log.py`, `food_common.py`, `summary_common.py`, `car_common.py`): Python standard library only. They run on the owner's PC, reachable
   from the phone over a private Tailscale network. They are optional: the public demo runs without them.
 
 ```mermaid
@@ -23,6 +23,8 @@ flowchart LR
     DF["draft-food.py<br/>local Ollama model"]
     DS[("draft-state.json")]
     WS["workout-summary.py<br/>claude -p, after a workout"]
+    CL["car-log.py<br/>claude -p (Read), gas fill photos"]
+    CS[("car-state.json")]
     WD["server-watchdog.py"]
   end
   PWA <--> SW
@@ -35,6 +37,8 @@ flowchart LR
   S -- "spawns when a workout is due" --> WS
   WS -- "reads" --> DL
   WS -- "workout-summary entry" --> SL
+  S -- "spawns on a car entry / photo" --> CL --> CS
+  CL -- "reads" --> DL
   WD -. "restarts" .-> S
   WD -. "starts, GPU-checked" .-> DF
 ```
@@ -58,6 +62,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase |
 | `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV, Sheet sync, End Workout |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos), drafts, the status strip, Meal History |
+| `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |
 | `app/summary.js` | v144: the workout context the PC reads (`writeWorkoutCtx`), the `workout-summary` entries and their Home card, the summary's status line |
 | `app/sync.js` | the shared-log inbox merge and the device push |
 | `app/main.js` | startup renders, timeline, rest timer, foreground re-sync, service-worker registration and update flow |
@@ -70,7 +75,7 @@ at startup (`DATA_CONTRACT`) and stops with a banner naming any that are missing
 Four tabs (v141): **Home** (`pg-home`: hero, a slot for the workout summary, goal, weigh-in, the week, workout
 history, then collapsed sections Fuel, Body scan, Why this plan and Google Sheet sync, whose open/closed state is
 `dj-home-open`), **Workout** (`pg-plan`), **Meals** (`pg-log`) and **Money** (`pg-money`, only with
-`SERVER.money`). `nav()` sends any other page id to Home.
+`SERVER.money`; v149: the Car card above the budget, `#carBody`, read-only from the Gas Log; v150: `#carCapture` and `#carPending` above the card, with `SERVER.car`). `nav()` sends any other page id to Home.
 
 ### What a day shows: read-time resolution
 
@@ -129,6 +134,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
+| `dj-car-log` | v150: gas fills and odometer readings for the PC to read and log (the request channel: photos, who paid, DJ's confirmed numbers; `docs/agent-contracts.md` §10). Done and cancelled entries trimmed to `CAR_LOG_KEEP`. The PC's answer is cached under `car-state` (not a `dj-` key, never pushed) |
 
 Every write goes through `lsSet()`, which turns a full store into a visible banner instead of a lost save.
 `loadWorkoutLog()` and `foodLogFor()` parse through a per-render memo (`lsJSON`) that is checked against
@@ -151,10 +157,11 @@ allowlist identical.
 
 | Process | What it does |
 |---|---|
-| `serve.py` | static server on `127.0.0.1` with an allowlist (everything else is a 404, nothing is listed); `POST /push-logs`, `/request-fill`, `/upload-food`, `/upload-video`; serves the private data overlay |
+| `serve.py` | static server on `127.0.0.1` with an allowlist (everything else is a 404, nothing is listed); `POST /push-logs`, `/request-fill`, `/upload-food`, `/upload-video`, `/upload-car` (v150, into `private/car-photos/`, never served); serves the private data overlay |
 | `autofill-food.py` | the only thing that **counts** a meal: one headless `claude -p` call for the pending meals, per meal as it lands (v138, spawned by `serve.py`), nightly at 04:30 as the sweep and on "Count now"; answers through `shared-log.json`; a failed call backs off (`autoRetryAt`) and wakes the draft |
 | `workout-summary.py` | v144: the **post-workout summary** — one headless `claude -p` call (no tools) after a workout (End Workout, or idle since the last set), from the phone's `dj-workout-ctx` plus the logs and the food days around it; one `workout-summary` inbox entry; rules in `summary_common.py` (`summary_due`, `build_context`, `validate_summary`) |
 | `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), v138: the fallback while Claude is off, missing or backed off (spawned by `serve.py` after a push or a photo upload, or by a failed count); counted provisionally on the Today card only |
+| `car-log.py` | v150: **gas fills and odometer readings** — one headless `claude -p` call (Read only) per entry's photos, the checks against the sheet's own car summary, and one POST of the clean rows to the budget sheet's web app; anything uncertain goes back to the phone as a form (`car-state.json`). Rules in `car_common.py` (`load_car_cfg`, `car_work`, `validate_fill`, `fill_row`), shared with `serve.py` |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
 | `food_common.py` | the helpers they share: `run_claude`, `append_inbox` and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
@@ -178,6 +185,12 @@ The data paths, end to end:
 - **Drafts.** The fallback: while Claude is off or backed off, `draft-food.py` writes an approximate estimate to `draft-state.json`;
   the Today card, Meal History and the verdict count it provisionally (≈, named) until the final count replaces
   it; then the meal shows how far off the estimate was. The Sheet and the CSV's macros count finals only.
+
+- **Car log (v150).** ⛽ Log a fill on the Money tab stages the photos (date from EXIF, who paid required),
+  pushes one `dj-car-log` entry and uploads the photos to `private/car-photos/`. Once they have all landed,
+  `car-log.py` reads them with Claude, checks the numbers against the Gas Log (via the budget script) and posts
+  the row; a cut-off total, a trip-only dash or anything else uncertain comes back as a form on the phone. The
+  sheet stays the source of truth; the Car card re-reads it after a post.
 
 `docs/agent-contracts.md` has the exact shapes and rules; `docs/operations.md` covers running it.
 

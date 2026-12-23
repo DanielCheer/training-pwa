@@ -1,4 +1,4 @@
-"""Budget sheet web app client (v128 Money tab; v129 receipts reuse it).
+"""Budget sheet web app client (v128 Money tab; v149 the Car card; v150 gas fills and odometer readings).
 
 The budget Google Sheet stays the source of truth; budget-apps-script.gs runs inside it as a web app.
 private/budget.json = {"url": "https://script.google.com/macros/s/.../exec", "key": "..."} - gitignored,
@@ -62,8 +62,12 @@ def fetch_summary(cfg, month):
     return _call(urllib.request.Request(cfg['url'] + '?' + q, headers={'Accept': 'application/json'}))
 
 
-def post_rows(cfg, rows):
-    """Append rows through the web app (deduped there by Id). (reply, None) or (None, why)."""
-    data = json.dumps({'key': cfg['key'], 'rows': rows}).encode('utf-8')
+def post_rows(cfg, rows, dry_run=False):
+    """Append rows through the web app (deduped there by Id). (reply, None) or (None, why).
+    dry_run: the script plans every row and replies with what it would write, writing nothing (v149)."""
+    body = {'key': cfg['key'], 'rows': rows}
+    if dry_run:
+        body['dryRun'] = True
+    data = json.dumps(body).encode('utf-8')
     return _call(urllib.request.Request(cfg['url'], data=data, method='POST',
                                         headers={'Content-Type': 'application/json'}))

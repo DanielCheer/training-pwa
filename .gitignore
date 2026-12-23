@@ -6,12 +6,15 @@ server-synced.json
 autofill-state.json
 draft-state.json
 summary-state.json
+car-state.json
 *.lock
 draft.poke
 autofill.poke
+car.poke
 draft.off
 autofill.off
 summary.off
+car.off
 *.log
 *.log.prev
 *.tmp
