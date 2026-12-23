@@ -1,3 +1,4 @@
 # Tests: pip install -r requirements-dev.txt && pytest
 -r requirements.txt
 pytest>=8,<10
+Pillow>=10,<14   # tests build photo fixtures (test_draft_requests); runtime keeps it optional
