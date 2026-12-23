@@ -8,21 +8,22 @@
    Tags are keyed by exercise NAME — stable across the Monday rotation,
    overrides and gym sessions, unlike slot ids. A name absent from LD_BY_NAME falls
    back to today's plain "weight (lb)" input (safety net, nothing breaks). */
+/* v142: `pick` = the label in the custom-exercise form's load-type list (checked in sanityCheck). */
 const LOAD_TYPES={
- bar:  {lbl:"bar",       base:45, dbl:true,  plates:true},
- trap: {lbl:"trap bar",  base:45, dbl:true,  plates:true},
- ez:   {lbl:"EZ bar",    base:25, dbl:true,  plates:true, entry:'total'}, // v135: typed total by default (DJ: "let me set the weight bro not plates")
- sled: {lbl:"sled",      base:0,  dbl:true,  plates:true},   // plate machine, plates per side, base set per-machine
- belt: {lbl:"belt/lever",base:0,  dbl:true,  plates:true},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
- db:   {ph:"per hand (lb)",  unit:"lb", perHand:true},
- stack:{ph:"stack (lb)",     unit:"lb"},
- held: {ph:"implement (lb)", unit:"lb"},
- box:  {ph:"box height (in)",unit:"in"},
- bw:   {optionalLoad:true},  // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
+ bar:  {pick:'Barbell', lbl:"bar",       base:45, dbl:true,  plates:true},
+ trap: {pick:'Trap bar', lbl:"trap bar",  base:45, dbl:true,  plates:true},
+ ez:   {pick:'EZ bar', lbl:"EZ bar",    base:25, dbl:true,  plates:true, entry:'total'}, // v135: typed total by default (DJ: "let me set the weight bro not plates")
+ sled: {pick:'Plate machine / sled', lbl:"sled",      base:0,  dbl:true,  plates:true},   // plate machine, plates per side, base set per-machine
+ belt: {pick:'Belt / lever machine', lbl:"belt/lever",base:0,  dbl:true,  plates:true},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
+ db:   {pick:'Dumbbells (per hand)', ph:"per hand (lb)",  unit:"lb", perHand:true},
+ stack:{pick:'Cable / stack machine', ph:"stack (lb)",     unit:"lb"},
+ held: {pick:'Held implement (KB, plate)', ph:"implement (lb)", unit:"lb"},
+ box:  {pick:'Box (height)', ph:"box height (in)",unit:"in"},
+ bw:   {pick:'Bodyweight', optionalLoad:true},  // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
  /* Timed holds (v127): `effort:'sec'` logs each set as SECONDS (`sec`, reps null) and the target says
     "beat N s" — a hold never earns the reps-based "+weight". Load axis = the base type's. */
- hold:  {optionalLoad:true, effort:'sec'},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
- dbhold:{ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec'} // loaded hold, weight per hand (KB split-squat iso)
+ hold:  {pick:'Timed hold (bodyweight)', optionalLoad:true, effort:'sec'},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
+ dbhold:{pick:'Timed hold (dumbbells)', ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec'} // loaded hold, weight per hand (KB split-squat iso)
 };
 /* How a plate type's weight is entered (v135). Both store the TOTAL in `weight`; 'plates' also stores the
    stack. A plate type's `entry` is its default; each exercise then remembers the mode last used
@@ -32,7 +33,9 @@ const PLATE_SIZES=[45,25,10,5,2.5];
 
 /* Canonical section list — order = tab order = first-non-empty default. chkOnly sections
    render as simple check rows (no rx/log). Every section-keyed lookup (tabs, colors, content
-   dispatch, exlog-key regex) derives from this — one place to add/rename/reorder a section. */
+   dispatch, exlog-key regex) derives from this — one place to add/rename/reorder a section.
+   v146: the `custom` section is never in the program: it holds the date's custom workout (dj-custom-<date>,
+   app/schedule.js), so it sits before cardio, which must stay last (the empty-day fallback picks the last section). */
 const SECTIONS=[
  {k:"warm", lbl:"Warmup",   col:"var(--ye)"},
  {k:"power",lbl:"⚡ Power", col:"var(--or)"},
@@ -40,8 +43,15 @@ const SECTIONS=[
  {k:"core", lbl:"Core/Hip", col:"var(--gr)"},
  {k:"prep", lbl:"🦶 Prep",  col:"var(--pu)"},
  {k:"str",  lbl:"Stretch",  col:"var(--pu)", chkOnly:true, vsuffix:" stretch", notes:true},
+ {k:"cust", lbl:"Custom",   col:"var(--cy)", custom:true},
  {k:"cardio",lbl:"🧖 Cardio",col:"var(--or)", special:"cardio", always:true} // not a per-day exercise list — its own tab after Stretch; renderContent drops the Cardio & Sauna logger here. `always` keeps the tab present on every day (segrow filter would otherwise drop a 0-length section).
 ];
+/* v146 custom workout: the reserved session pick that means "the custom workout replaces today's program"
+   (dj-session-<date> = this id; no program session may use it), and the most exercises one can hold. */
+const CUSTOM_SESSION_ID='custom',CUSTOM_MAX_EX=30;
+/* v147 day edits (dj-dayedit-<date>, app/schedule.js): the most exercises one day can gain, and the most removals it
+   can hold. The editable sections are derived there (EDIT_SECS: not chkOnly, not special, not custom). */
+const DAY_EDIT_MAX_ADD=CUSTOM_MAX_EX,DAY_EDIT_MAX_RM=60;
 
 /* Fail-loud config guards — if PHW/PHASES fall out of sync, or an exercise's rx array doesn't
    carry either 1 entry (phase-agnostic) or one-per-phase, show a red banner + console.error
@@ -115,13 +125,16 @@ const NUTRIENTS=[
  {k:'satf', label:'Sat fat',ti:7,tgt:[0,31],  kind:'ceil', col:'#FB923C'}
 ];
 
-/* Freshness monitors for the phone→PC push and the PC auto-fill run (status strip on the Log tab). */
+/* Freshness monitors for the phone→PC push and the PC auto-fill run (status strip on the Meals tab). */
 const SYNC_STALE_H=24,AUTOFILL_STALE_H=36,AUTOFILL_OK=['filled','empty','already-filled','nothing-ready','running'];
 /* v138: after a meal is added, the app polls autofill-state.json every FILL_POLL_S for up to FILL_POLL_MAX_S
    and pulls Claude's count in as soon as it lands (awaitFill, app/food.js). */
 const FILL_POLL_S=5,FILL_POLL_MAX_S=180;
 
 /* Local-model draft polling (awaitDrafts) and its overdue threshold. */
+/* v145: how many past meals need both a local estimate and a final count before the app shows the local model's
+   usual error ("local estimates usually run ~X% low over N meals"). Display only: it never adjusts a number. */
+const DRAFT_BIAS_MIN_N=5;
 const DRAFT_POLL_S=3,DRAFT_POLL_MAX_S=600,DRAFT_OVERDUE_MIN=5,DRAFT_OK=['drafted','running','empty','nothing-ready','nothing-usable'];
 /* v132: draft-food.py's GPU skips (transient: it retries, then the next push does) and the guard's holds,
    in words for the meal row. A held draft keeps its number but is not counted. */
@@ -132,7 +145,13 @@ const DRAFT_HOLD_TXT={'placeholder':'unsure','off-history':'unsure'};
 const PUSH_RETRY_S=[5,15,45];
 /* Shared-log inbox: the dedup key, and every entry `type` applySharedEntries() understands. */
 const IMPORTED_KEY='dj-shared-imported-ids';
-const KNOWN_INBOX_TYPES=['workout','workout-update','workout-drops','swap','cardio','weigh','food-move','food-update']; // every `type` branch in applySharedEntries(); a plain food entry has no type
+const KNOWN_INBOX_TYPES=['workout','workout-update','workout-drops','swap','custom-session','day-edit','cardio','weigh','food-move','food-update','workout-summary']; // every `type` branch in applySharedEntries(); a plain food entry has no type
+
+/* v144 post-workout summary (workout-summary.py): every list in it has at most `items` entries and every text at
+   most `chars` characters. summary_common.py reads these numbers from here (one copy of the rule). The phone
+   keeps the newest WORKOUT_SUMMARY_CAP summaries and, after End Workout, polls summary-state.json. */
+const SUMMARY_LIMITS={items:4,chars:240};
+const WORKOUT_SUMMARY_CAP=30,SUMMARY_POLL_S=10,SUMMARY_POLL_MAX_S=300;
 
 /* Sent with every POST to the companion server (serve.py refuses a POST without it, except the
    sendBeacon push, which can't set headers): together with the JSON/image Content-Type it means a page on

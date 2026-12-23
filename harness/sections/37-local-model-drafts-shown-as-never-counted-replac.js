@@ -28,17 +28,19 @@ console.log('\n=== 37. Local-model drafts — provisional ≈ on Today, final ev
  ok(/photo waiting to upload/.test(m.list1),'queued-photo meal says photo waiting (no "drafting…")');
  ok(/draft: estimator-unsure/.test(m.list1),'reported skip shows its reason on the row');
  ok(/>≈1224<\/b>/.test(m.totals1)&&/>≈36g<\/b>/.test(m.totals1),'Today card numbers are the provisional total, marked ≈');
- ok(/incl\. ≈724 kcal · ≈26g protein from 2 drafts — Claude's count replaces them/.test(m.totals1),'Today card says how much of it is drafts');
- ok(/photo drafts run high/.test(m.totals1),'a counted photo draft adds "photo drafts run high"');
+ ok(/incl\. ≈724 kcal · ≈26g protein from 2 local estimates: /.test(m.totals1)&&/>pho<\/b> ≈244 kcal \/ 16 g/.test(m.totals1)&&/>rice again<\/b> ≈480 kcal \/ 10 g/.test(m.totals1)&&/Claude's count replaces them/.test(m.totals1),'Today card names each estimated meal with its numbers (v145)');
+ ok(!/run high/.test(m.totals1),'the old hardcoded "photo drafts run high" is gone (drafts ran LOW on real meals)');
+ ok(/not counted above yet: .*mystery bowl/.test(m.totals1),'the not-counted line names the meals');
  ok(/class="sbf sbd"/.test(m.totals1),'the draft share is a lighter bar segment');
  ok(/⏳ 3 meals pending — not counted above yet/.test(m.totals1),'meals with no countable draft are still called out as not counted');
  // final-only consumers: Meal History, verdict, CSV
  ok(m.totY&&m.totY.final.kcal===300&&m.totY.prov.kcal===700,'an earlier day with a draft: final 300, prov 700');
- ok(/300 kcal · 20g P/.test(m.hist1)&&!/700 kcal/.test(m.hist1),'Meal History shows the final total only');
+ ok(/≈700 kcal · ≈40g P/.test(m.hist1)&&/includes 1 estimate: oats/.test(m.hist1)&&/≈400 · 20P <span[^>]*>local est\./.test(m.hist1),'Meal History: a past day keeps its estimate, ≈, named (v145)');
  const kl=T&&T.kcal[0];
- ok(m.verdict1&&m.verdictIfProv&&(kl-200>1224?m.verdict1.includes((kl-500)+' kcal under'):true)&&(m.verdict1!==m.verdictIfProv||kl-200<=500),'the day verdict judges the final total, not the provisional one');
+ ok(m.verdict1&&/3 meals not counted yet/.test(m.verdict1)&&/Includes 2 local estimates \(pho, rice again\)/.test(m.verdict1)&&!/kcal under|short on protein/.test(m.verdict1),'verdict: names the estimates, no under call while meals are uncounted (v145)');
+ ok(m.verdictDone&&/≈/.test(m.verdictDone)&&!/not counted yet/.test(m.verdictDone)&&(kl-200>1224?/≈\d+ kcal under/.test(m.verdictDone):true),'verdict with only estimates left judges prov, marked ≈ ('+m.verdictDone+')');
  const h1=(m.csv1||[[]])[0],rA=(m.csv1||[]).find(r=>r[2]==='pho');
- ok(rA&&rA[3]===0&&rA[h1.length-2]===244&&rA[h1.length-1]==='pending','CSV: a drafted meal keeps 0 macros, draft in its own column, Status pending');
+ ok(rA&&rA[3]===''&&rA[h1.length-3]===244&&rA[h1.length-2]===16&&rA[h1.length-1]==='pending','CSV: a pending meal has blank macros (not 0), its estimate in the Draft columns, Status pending');
  // the final count reports a duplicate: that draft stops counting
  ok(m.totDup&&m.totDup.draft.n===1&&m.totDup.draft.kcal===244&&m.totDup.prov.kcal===744&&m.totDup.unsure===2,'a draft the final count calls a duplicate is not counted');
  ok(/≈480 duplicate — not counted/.test(m.listDup),'duplicate row says so');
@@ -56,9 +58,10 @@ console.log('\n=== 37. Local-model drafts — provisional ≈ on Today, final ev
  ok(m.tot4&&m.tot4.prov.kcal===500+488+480,'the new draft counts in its place');
  ok(m.A5&&m.A5.pending===undefined&&m.A5.kcal===500&&m.A5.draft&&m.A5.draft.kcal===488,'final food-update clears pending and keeps the draft');
  ok(m.tot5&&m.tot5.final.kcal===1000&&m.tot5.draft.n===1&&m.tot5.prov.kcal===1000+480,'the final replaces the draft: 1000 final + ≈480, never 500 + ≈488 twice ('+JSON.stringify(m.tot5&&m.tot5.prov)+')');
- ok(/draft was ≈488/.test(m.list5),'final row shows "draft was ≈488"');
+ ok(/local est\. 488 kcal \/ 32 g → Claude 500 \/ 33 \(local was 2% low\)/.test(m.list5),'final row: local estimate vs Claude, and which way it was off (v145)');
+ ok(m.A5&&m.A5.countedBy==='claude','the food-update marks who counted it');
  const hdr=(m.csv||[[]])[0],row=(m.csv||[]).find(r=>r[2]==='pho large');
- ok(hdr[hdr.length-2]==='Draft kcal'&&hdr[hdr.length-1]==='Status'&&row&&row[hdr.length-2]===488,'CSV: Draft kcal column before Status');
+ ok(hdr[hdr.length-3]==='Draft kcal'&&hdr[hdr.length-2]==='Draft protein (g)'&&hdr[hdr.length-1]==='Status'&&row&&row[hdr.length-3]===488&&row[3]===500,'CSV: Draft kcal + Draft protein before Status');
  ok(m.moved&&m.moved.draft&&m.moved.draft.kcal===488,'food-move carries the draft with the meal');
  ok(m.unknownAdded===0&&!(m.imported||[]).includes('fut-1'),'unknown inbox type: not added as a meal, not marked imported');
  ok(!a.errors.length,'no console errors ('+a.errors.join(' | ')+')');

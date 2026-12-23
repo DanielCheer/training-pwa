@@ -1,0 +1,42 @@
+/* Public harness section — v141 four tabs: Home · Workout · Meals · Money. Why and Fuel were folded into Home
+   as collapsed sections (every container id kept, so their renders are unchanged); Plan/Log are renamed by
+   label only (pg-plan / pg-log stay). nav() lands on Home for any other page id. The open/closed state of the
+   Home sections round-trips through dj-home-open; a malformed value is ignored loudly. */
+module.exports=({run,ok,MOD,fs,path,DIR})=>{
+console.log('\n=== P41. Four tabs (v141): Home · Workout · Meals · Money ===');
+const html=fs.readFileSync(path.join(DIR,'index.html'),'utf8');
+const navHtml=(html.match(/<nav>([\s\S]*?)<\/nav>/)||[])[1]||'';
+const btns=[...navHtml.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(m=>({attrs:m[1],label:m[2].replace(/<[^>]*>/g,'').replace(/💰/,'').trim(),pg:(m[1].match(/nav\('(\w+)',this\)/)||[])[1]}));
+ok(btns.map(b=>b.label).join()==='Home,Workout,Meals,Money','nav has exactly four buttons in order: '+btns.map(b=>b.label).join(' · '));
+ok(btns.map(b=>b.pg).join()==='home,plan,log,money','they open home, plan, log, money (page ids unchanged)');
+ok(/^ id="navMoney" style="display:none"/.test((btns[3]||{}).attrs||'')&&/<span class="navemo" aria-hidden="true">💰<\/span>Money/.test(navHtml),'Money is last, ships hidden, and its icon is the 💰 (aria-hidden, label "Money")');
+ok(!/id="pg-why"|id="pg-fuel"|nav\('why'|nav\('fuel'/.test(html),'no Why or Fuel page or button');
+const home=html.slice(html.indexOf('id="pg-home"'),html.indexOf('id="pg-plan"'));
+const MOVED=['whycontent','dailyTargets','dtSurplus','dtTee','dtKcalMid','dtPMid','mealSplits','mealTiming','sampleDayCard','shakesCard','stack','aptTitle','apt','scanCard','sheetUrlIn'];
+ok(MOVED.every(id=>(html.match(new RegExp('id="'+id+'"','g'))||[]).length===1&&home.includes('id="'+id+'"')),'every former Why/Fuel container id exists once, inside Home');
+const secs=[...home.matchAll(/<details class="hsec" id="hsec-(\w+)" data-sec="\1" ontoggle="homeSecToggled\(this\)">\s*<summary>/g)].map(m=>m[1]);
+ok(secs.join()==='fuel,scan,why,sheet'&&!/<details class="hsec"[^>]*\bopen\b/.test(home),'Home has the collapsed sections fuel, scan, why, sheet, each with a <summary>, closed in the markup');
+ok(/<label class="vh" for="sheetUrlIn">/.test(home),'the moved Sheet URL field keeps its label');
+ok(home.indexOf('id="summarySlot"')>home.indexOf('id="tlx"')&&home.indexOf('id="summarySlot"')<home.indexOf('id="goalCard"'),'the summary slot sits between the hero and the Goal card');
+const probe=`(function(){var R={},T=DAY_TARGETS;window.scrollTo=function(){}; // the vm has no scrolling
+ R.fuel=document.getElementById('fuelSummary').textContent;R.want=T.kcal[0]+'–'+T.kcal[1]+' kcal · '+T.p[0]+'–'+T.p[1]+' g protein';
+ R.open=HOME_SECS.map(function(k){return document.getElementById('hsec-'+k).open===true});
+ var qsa=document.querySelectorAll; // the stub DOM has no selector engine: hand nav() the four pages
+ document.querySelectorAll=function(q){return q==='.pg'?['home','plan','log','money'].map(function(p){return document.getElementById('pg-'+p)}):qsa.call(document,q)};
+ var pg=function(p){return document.getElementById('pg-'+p).classList.contains('on')};
+ nav('plan');R.plan=pg('plan')&&!pg('home');
+ nav('why');R.why=pg('home')&&!pg('plan');nav('log');nav('fuel');R.fuelNav=pg('home')&&!pg('log');
+ homeSecToggled({dataset:{sec:'why'},open:true});homeSecToggled({dataset:{sec:'nope'},open:true});
+ R.stored=localStorage.getItem('dj-home-open');
+ return R})()`;
+const n=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','{"fuel":true,"scan":false}']],probe});
+if(n.fatal){ok(false,'threw '+n.fatal.split('\n')[0]);return}
+const R=n.probe;
+ok(R.fuel===R.want,'the Fuel summary line shows the DAY_TARGETS bands: "'+R.fuel+'"');
+ok(R.open.join()==='true,false,false,false','dj-home-open is applied at startup (fuel open, the rest closed)');
+ok(R.plan&&R.why&&R.fuelNav,"nav('why') and nav('fuel') land on Home without throwing");
+ok(R.stored==='{"fuel":true,"scan":false,"why":true}','a toggle writes dj-home-open (known sections only): '+R.stored);
+ok(!n.errors.length,'no console errors ('+n.errors.join(' | ')+')');
+const m=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','[not json']],probe:`HOME_SECS.map(function(k){return document.getElementById('hsec-'+k).open===true}).join()`});
+ok(!m.fatal&&m.probe==='false,false,false,false'&&m.errors.some(e=>/dj-home-open is malformed/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed)');
+};

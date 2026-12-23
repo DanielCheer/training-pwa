@@ -1,4 +1,4 @@
-/* app/schedule.js — data contract guard, base epochs, overrides + sessions (dayObj), config sanity check, app state, week/phase resolution, navigation and the Plan tab's day/phase rows. */
+/* app/schedule.js — data contract guard, base epochs, overrides + sessions (dayObj), config sanity check, app state, week/phase resolution, navigation and the Workout tab's day/phase rows. */
 /* Day keys. localDayKey() = local calendar day (workout side, checkmarks, exlog). todayKey() = the
    FOOD day: local time shifted back FOOD_DAY_ROLL_HOUR hours, so 00:00–03:59 still files under the
    previous day (v116; v73 had made both local-midnight, fixing the old UTC/8 PM roll).
@@ -22,7 +22,8 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','
  if(missing.length){cfgFail('data/*.js is missing required global'+(missing.length>1?'s':'')+': '+missing.join(', ')+' — see docs/data-contract.md');
   throw new Error('data contract: missing '+missing.join(', '))}})();
 
-function ldOf(name){return LD_BY_NAME[name]}
+/* The ONE load-type lookup: the program's LD_BY_NAME, else a custom exercise DJ created (v142, userEx). */
+function ldOf(name){return LD_BY_NAME[name]||(userEx(name)||{}).ld}
 function ldCfg(name){const t=ldOf(name);return t?LOAD_TYPES[t]:null}
 function isTimed(name){const c=ldCfg(name);return !!(c&&c.effort==='sec')} // a timed hold: sets log seconds
 function loadBaseOverrides(){try{return JSON.parse(localStorage.getItem('dj-plate-base')||'{}')}catch(e){return{}}}
@@ -39,12 +40,17 @@ function saveLoadMode(name,mode){if(!LOAD_ENTRY_MODES.includes(mode))throw new E
 
 
 
+/* v146: the section that holds a date's custom workout (the one SECTIONS entry with `custom`, checked in sanityCheck). */
+const CUSTOM_SEC=(SECTIONS.find(s=>s.custom)||{}).k;
+/* v147: the sections whose programmed cards can be swapped, removed or added to for a day — every exercise list of the
+   program (not a check-only list, not the cardio logger, not the custom workout's own section). */
+const EDIT_SECS=SECTIONS.filter(x=>!x.chkOnly&&!x.special&&!x.custom).map(x=>x.k);
 const EXLOG_SLOT_RX=new RegExp('^('+DAYS.map(d=>d.k).join('|')+')('+SECTIONS.map(s=>s.k).join('|')+')(\\d+)$');
 
 /* sanityCheck() runs below, AFTER WEEK_OVERRIDES is defined, so it can validate override days too. */
 
 
-/* Which base epoch (BASE_EPOCHS in data/program.js: weekly base + Why tab + options) is in effect for
+/* Which base epoch (BASE_EPOCHS in data/program.js: weekly base + Why section + options) is in effect for
    a local day (defaults to today). dayObj + exNameFromExlogKey both route through this, so today's
    render AND historical note resolution pick the right era. Epochs are ascending by `from`; the
    first has from:'' (validated in sanityCheck). */
@@ -78,15 +84,22 @@ function nextSession(){
  const today=localDayKey(),wd=wdKeyOf(today),ep=BASE_EPOCHS.find(e=>e.sessionPicker),floor=ep&&ep.from?ep.from:fmtDayKey(START);
  const p=today.split('-'),d=new Date(+p[0],+p[1]-1,+p[2],12);let lid=null;
  for(;;){d.setDate(d.getDate()-1);const dk=fmtDayKey(d);if(dk<floor)break;
-  const s=effectiveSession(dk);if(s&&s!==GYM_REST.id&&!(sessionById(s)||{}).accessory){lid=s;break}}
+  const s=effectiveSession(dk);if(s&&s!==GYM_REST.id&&s!==CUSTOM_SESSION_ID&&!(sessionById(s)||{}).accessory){lid=s;break}} // v146: a day the custom workout replaced does not advance the rotation
  const rot=GYM_SESSIONS.filter(s=>!s.accessory),n=rot.length,i=rot.findIndex(s=>s.id===lid);
  for(let step=1;step<=n;step++){const s=rot[(i+step)%n];if(!(s.avoid||[]).includes(wd))return s.id}
  return null}
+/* v146: a session chip tapped while the custom workout replaces today's program leaves replace mode: the custom
+   exercises stay, alongside the session picked ("keep the program too"). Nothing is deleted. */
 function setGymSession(id){
+ const dk=localDayKey(),rec=loadCustom(dk);
+ if(rec&&rec.mode==='replace')setCustomMode(dk,'add');
  try{if(id)lsSet(sessKey(),id);else localStorage.removeItem(sessKey())}catch(e){}
- const S=dayObj(day).secs;
- sec=(SECTIONS.find(s=>(S[s.k]||[]).length)||SECTIONS[SECTIONS.length-1]).k;
+ sec=defaultSec(dayObj(day));
  renderDay();schedulePush()}
+/* The section a day opens on: the first with a live card (v147: one not removed for the day), or the custom workout's
+   while it replaces the day; else the last one (cardio, always present). */
+function defaultSec(D){const S=D.secs;
+ return (SECTIONS.find(s=>liveCount(S[s.k])||(s.custom&&D._sess===CUSTOM_SESSION_ID))||SECTIONS[SECTIONS.length-1]).k}
 
 
 function activeOverride(dk){dk=dk||localDayKey();return WEEK_OVERRIDES.find(o=>o.from<=dk&&dk<=o.to)||null}
@@ -109,8 +122,10 @@ function dayObj(k,dk){dk=dk||tabDate(k);
     weekday that date really falls on, so browsing other day tabs still shows their own content. */
  const S=sessionById(pickedSession(dk));
  if(S&&wdKeyOf(dk)===k)out={...out,...S,k,l:base.l,secs:{...out.secs,...S.secs},_sess:S.id};
- /* v137: that date's exercise swaps, last of all (they name the slot as the day finally resolved) */
- if(wdKeyOf(dk)===k)out=applySwaps(out,dk);
+ /* v146: that date's custom workout — its own section, and in replace mode the whole day; v147: the exercises added
+    for the day (appended to their sections); v137: that date's exercise swaps; v147: the exercises removed for the day,
+    last of all (a removal names the slot as the day finally resolved, so swap-then-remove works) */
+ if(wdKeyOf(dk)===k){out=applyCustom(out,dk);out=applyDayAdds(out,dk);out=applySwaps(out,dk);out=applyDayRemovals(out,dk)}
  return out}
 
 /* ───────── EXERCISE SWAP (v137) ─────────
@@ -120,28 +135,113 @@ function dayObj(k,dk){dk=dk||tabDate(k);
    instead of landing it on the wrong lift. Everything downstream (sets, targets, the "last" line, load
    type, notes, history) follows through dayObj. The rx is kept when the effort kind (reps vs timed) matches.
    exLibrary(): every programmed exercise (one with an rx) by name, over every epoch, the Monday variants,
-   the sessions and the overrides; the newest definition of a name wins. Memoised: program data is static. */
-let _exLib=null;
-function exLibrary(){if(_exLib)return _exLib;const m=new Map();
+   the sessions and the overrides; the newest definition of a name wins. Memoised: program data is static.
+   v142: exLibrary() = the program's exercises plus DJ's custom ones (dj-user-exercises, below) as
+   {n, rx:[rx||''], t:[], region, _user:true}; a program name always wins. Re-memoised when that key changes. */
+let _progLib=null,_exLib=null,_exLibRaw=null;
+function programLibrary(){if(_progLib)return _progLib;const m=new Map();
  const add=l=>(l||[]).forEach(e=>{if(e&&typeof e.n=='string'&&Array.isArray(e.rx)&&!m.has(e.n))m.set(e.n,e)});
  const addDay=d=>{if(d&&d.secs)SECTIONS.filter(x=>!x.chkOnly&&!x.special).forEach(x=>add(d.secs[x.k]))};
  [...BASE_EPOCHS].reverse().forEach(ep=>(ep.days||[]).forEach(addDay));
  [...GYM_SESSIONS,...GYM_SESSIONS_LEGACY].forEach(addDay);
  [...WEEK_OVERRIDES].reverse().forEach(o=>Object.values(o.days||{}).forEach(addDay));
  MON_VARIANTS.forEach(add);
- return _exLib=m}
+ return _progLib=m}
+function exLibrary(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(_exLib&&_exLibRaw===raw)return _exLib;
+ const m=new Map(programLibrary());
+ loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,_user:true,...(u.hidden?{hidden:true}:{})})});
+ _exLibRaw=raw;return _exLib=m}
+/* ── Custom exercises (v142) ───────────────────────────────────────────────
+   DJ: "when adding the quick swap, allow me to create a new exercise if not listed". dj-user-exercises =
+   [{n, ld, region, rx?, at, hidden?}]: mirrored by the device push, never pruned (a set logged under one keeps
+   resolving), hide-only (hidden = left out of the picker, still resolves for old dates). validUserExercise is
+   the ONE validator for the form and the loader. */
+const USER_EX_KEY=LS_NS+'user-exercises';
+const USER_EX_NAME_RX=/^[A-Za-z0-9][A-Za-z0-9 ()+.,:\/-]*$/; // no < > & " ' : exRow prints the name as HTML
+const USER_EX_RX_RX=/^[^<>&"'`\\\x00-\x1f]*$/;    // the rx note is printed as HTML too
+function validUserExercise(x,taken){
+ if(!x||typeof x!='object'||Array.isArray(x))return 'not an object';
+ const n=typeof x.n=='string'?x.n:'';
+ if(n.trim()!==n||n.length<2||n.length>60)return 'the name needs 2–60 characters';
+ if(!USER_EX_NAME_RX.test(n))return 'the name can use letters, numbers, spaces and ( ) + . , : / - only';
+ const lc=n.toLowerCase();if([...(taken||programLibrary().keys())].some(k=>k.toLowerCase()===lc))return '"'+n+'" is already an exercise';
+ if(!Object.prototype.hasOwnProperty.call(LOAD_TYPES,x.ld))return 'pick how it is loaded';
+ if(!Object.prototype.hasOwnProperty.call(MUSCLE_GROUPS,x.region))return 'pick the muscle it works';
+ if(x.rx!=null&&!(typeof x.rx=='string'&&x.rx.length<=60&&USER_EX_RX_RX.test(x.rx)))return 'the sets × reps note can be up to 60 characters, without quotes, backslashes or < > &';
+ if(x.hidden!=null&&typeof x.hidden!='boolean')return 'hidden must be true or false';
+ return null}
+let _userExRaw=null,_userEx=[];
+function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(raw===_userExRaw)return _userEx;
+ _userExRaw=raw;_userEx=[];if(!raw)return _userEx;
+ let a;try{a=JSON.parse(raw)}catch(e){a=null}
+ if(!Array.isArray(a)){console.error(USER_EX_KEY+' is not a list — custom exercises ignored');return _userEx}
+ const taken=new Set(programLibrary().keys());
+ a.forEach((x,i)=>{const why=validUserExercise(x,taken);
+  if(why){console.error(USER_EX_KEY+'['+i+'] ignored: '+why);return}
+  taken.add(x.n);_userEx.push(x)});
+ return _userEx}
+function userEx(name){return loadUserExercises().find(u=>u.n===name)||null}
 /* Body-map regions (MUSCLE_GROUPS, data/program.js) an exercise's `t` tags fall in; its primary region is
    the region of its first tag that maps to one. */
-function regionsOf(name){const tags=((exLibrary().get(name)||{}).t)||[];return Object.keys(MUSCLE_GROUPS).filter(r=>MUSCLE_GROUPS[r].some(t=>tags.includes(t)))}
-function primaryRegion(name){for(const t of ((exLibrary().get(name)||{}).t)||[]){const r=Object.keys(MUSCLE_GROUPS).find(r=>MUSCLE_GROUPS[r].includes(t));if(r)return r}return null}
+function regionsOf(name){const e=exLibrary().get(name)||{};if(e.region)return [e.region]; // v142: a custom exercise names its region
+ const tags=e.t||[];return Object.keys(MUSCLE_GROUPS).filter(r=>MUSCLE_GROUPS[r].some(t=>tags.includes(t)))}
+function primaryRegion(name){const e=exLibrary().get(name)||{};if(e.region)return e.region;
+ for(const t of e.t||[]){const r=Object.keys(MUSCLE_GROUPS).find(r=>MUSCLE_GROUPS[r].includes(t));if(r)return r}return null}
 /* Same-muscle options: every exercise that works NAME's primary region; those whose own primary region it
    is come first, then by how many regions they share, then by name. */
-function swapOptions(name){const p=primaryRegion(name);if(!p)return[];const mine=regionsOf(name);
- return [...exLibrary().keys()].filter(n=>n!==name&&regionsOf(n).includes(p))
+function swapOptions(name){const p=primaryRegion(name);if(!p)return[];const mine=regionsOf(name),lib=exLibrary();
+ return [...lib.keys()].filter(n=>n!==name&&!lib.get(n).hidden&&regionsOf(n).includes(p))
   .map(n=>({n,prim:primaryRegion(n)===p?1:0,ov:regionsOf(n).filter(r=>mine.includes(r)).length}))
   .sort((a,b)=>(b.prim-a.prim)||(b.ov-a.ov)||a.n.localeCompare(b.n)).map(x=>x.n)}
+/* ── Exercise order (v143) ─────────────────────────────────────────────────
+   DJ can drag the cards of a section into the order he trains them. The order is DISPLAY-ONLY: a card keeps
+   its id (day + section + programmed index), so checkmarks, notes, plates, swap slots and sets never move.
+   dj-order = {"<session or weekday>|<epoch from>|<section>": {sig:[names in slot order], order:[index…]}},
+   kept per session + section until Reset. sig is the programmed names (a swapped slot counts as what it
+   replaced), so a program change leaves a stored order inert instead of shuffling new exercises. */
+const ORDER_KEY=LS_NS+'order';
+/* v146: the custom section's list belongs to one date, so its order is kept per date ("<date>|cust"). v147: so is the
+   order of a section that gained exercises for the day ("<date>|<section>"): a move there never rewrites the session's
+   own order, which the next date of that session uses. */
+function sessionOrderKey(D,sk,dk){dk=dk||tabDate(D.k);return (D._sess||D.sess||D.k)+'|'+epochFor(dk).from+'|'+sk}
+function dateOrderKey(dk,sk){return dk+'|'+sk}
+function customOrderKey(dk){return dateOrderKey(dk,CUSTOM_SEC)}
+function hasDayAdds(list){return (list||[]).some(e=>e&&e._add)}
+function orderKey(D,sk,dk){dk=dk||tabDate(D.k);return sk===CUSTOM_SEC||hasDayAdds(D.secs[sk])?dateOrderKey(dk,sk):sessionOrderKey(D,sk,dk)}
+function orderSig(list){return (list||[]).map(e=>(e&&(e._swapFor||e.n))||'')}
+function loadOrders(){const o=lsJSON(ORDER_KEY);return o&&typeof o=='object'&&!Array.isArray(o)?o:{}}
+function isPermutation(a,n){return Array.isArray(a)&&a.length===n&&a.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(a).size===n}
+/* The order stored under key k for LIST: when it is a permutation of the list and its sig still matches; null when
+   there is none, or it is inert (the program changed under it); a malformed one is ignored with a console error. */
+function storedOrder(k,list){const rec=loadOrders()[k];
+ if(!rec)return null;
+ if(!Array.isArray(rec.sig)||!isPermutation(rec.order,rec.sig.length)){console.error('dj-order "'+k+'" is malformed — ignored');return null}
+ const sig=orderSig(list);
+ if(rec.sig.length!==sig.length||rec.sig.some((n,i)=>n!==sig[i]))return null; // the program changed under it: inert
+ return rec.order.slice()}
+/* The section's display order as a list of programmed indexes: the stored one, else the programmed order. v147: a
+   section with exercises added for the day uses its per-date order when one matches; otherwise the session's order
+   over the programmed cards, then the added ones (always the tail of the list) in the order added. */
+function sectionOrder(D,sk,dk){dk=dk||tabDate(D.k);const list=D.secs[sk]||[],id=list.map((_,i)=>i);
+ if(sk===CUSTOM_SEC)return storedOrder(dateOrderKey(dk,sk),list)||id;
+ const nProg=list.findIndex(e=>e&&e._add);
+ if(nProg<0)return storedOrder(sessionOrderKey(D,sk,dk),list)||id;
+ const own=storedOrder(dateOrderKey(dk,sk),list);if(own)return own;
+ const prog=list.slice(0,nProg);
+ return (storedOrder(sessionOrderKey(D,sk,dk),prog)||prog.map((_,i)=>i)).concat(id.slice(nProg))}
+function hasCustomOrder(D,sk,dk){const o=sectionOrder(D,sk,dk);return o.some((v,i)=>v!==i)}
+function saveOrder(D,sk,order,dk){const list=D.secs[sk]||[];
+ if(!isPermutation(order,list.length))throw new Error('saveOrder: '+JSON.stringify(order)+' is not an order of '+list.length+' cards');
+ const all=loadOrders(),k=orderKey(D,sk,dk);
+ if(order.every((v,i)=>v===i))delete all[k];else all[k]={sig:orderSig(list),order:order.slice()};
+ return lsSet(ORDER_KEY,JSON.stringify(all))}
+/* Reset clears the key the section's order comes from. v147: with exercises added for the day, the per-date order when
+   there is one, else the session's (a second Reset then clears that too). */
+function resetOrder(D,sk,dk){dk=dk||tabDate(D.k);const all=loadOrders();let k=orderKey(D,sk,dk);
+ if(!(k in all)&&sk!==CUSTOM_SEC&&hasDayAdds(D.secs[sk]))k=sessionOrderKey(D,sk,dk);
+ if(!(k in all))return true;delete all[k];return lsSet(ORDER_KEY,JSON.stringify(all))}
 function swapKey(dk){return LS_NS+'swap-'+dk}
-const SWAP_SLOT_RX=new RegExp('^('+SECTIONS.filter(x=>!x.chkOnly&&!x.special).map(x=>x.k).join('|')+')([0-9]+)$');
+const SWAP_SLOT_RX=new RegExp('^('+EDIT_SECS.join('|')+')([0-9]+)$'); // v146: a custom workout's card is never swapped (add or remove it instead)
 function loadSwaps(dk){const a=lsJSON(swapKey(dk));return Array.isArray(a)?a.filter(x=>x&&SWAP_SLOT_RX.test(x.slot)&&typeof x.from=='string'&&typeof x.to=='string'):[]}
 function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let secs=null;
  for(const x of sw){const m=SWAP_SLOT_RX.exec(x.slot),cur=secs||out.secs,list=cur[m[1]],i=+m[2];
@@ -153,12 +253,139 @@ function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let 
   secs[m[1]][i]={...lib,rx:orig.rx&&isTimed(orig.n)===isTimed(x.to)?orig.rx:lib.rx,_swapFor:orig._swapFor||orig.n}}
  return secs?{...out,secs}:out}
 
+/* ───────── CUSTOM WORKOUT (v146) ─────────
+   DJ: "a custom button so I can input whatever workout, like yesterday where I followed a friend's routine".
+   dj-custom-YYYY-MM-DD = {v:1, ex:[exercise names], name?, mode:'replace'|'add', was?, at, src?}, never pruned (old
+   dates keep resolving), mirrored by the device push. Resolved at READ time by dayObj, like a swap: the names become
+   the CUSTOM_SEC section (each one from exLibrary(), so load type, rx, targets and the "last" line work as for any
+   lift); card ids are day + CUSTOM_SEC + index, and sets stay ordinary dj-workout-log rows {date, day:<weekday>,
+   exercise…}, so nothing about stored sets changes. mode 'replace' = the reserved pick dj-session-<date> =
+   CUSTOM_SESSION_ID: every other exercise section of the day is blanked (cardio stays) and the day reads as the
+   custom workout; `was` keeps the pick it replaced so Cancel / "keep the program too" can put it back. mode 'add' =
+   the program day as resolved, plus the Custom tab. The PICK decides replace (a stored mode that disagrees is
+   rewritten by setCustomMode/setGymSession, the only writers). validCustomSession is the ONE validator for the UI,
+   the loader and the inbox (custom-session, app/sync.js). */
+const CUSTOM_MODES=['replace','add'];
+function customKey(dk){return LS_NS+'custom-'+dk}
+/* An exercise name a stored record may hold (custom workout, day edits): why not, or null. The program's own names may
+   carry an em dash ("Spanish Squat — isometric hold"), so the rule is the HTML-safe one, not USER_EX_NAME_RX. */
+function exNameProblem(n){
+ return typeof n!='string'||n.trim()!==n||n.length<2||n.length>60||!USER_EX_RX_RX.test(n)?'exercise '+JSON.stringify(n)+' is not a 2–60 character name without quotes, backslashes or < > &':null}
+function validCustomSession(x){
+ if(!x||typeof x!='object'||Array.isArray(x))return 'not an object';
+ if(x.v!==1)return 'v must be 1';
+ if(!Array.isArray(x.ex)||x.ex.length>CUSTOM_MAX_EX)return 'ex must be a list of at most '+CUSTOM_MAX_EX+' exercise names';
+ const seen=new Set();
+ for(const n of x.ex){
+  const bad=exNameProblem(n);if(bad)return bad;
+  if(seen.has(n))return '"'+n+'" is listed twice';seen.add(n)}
+ if(x.name!=null&&!(typeof x.name=='string'&&x.name.trim()===x.name&&x.name.length>=1&&x.name.length<=40&&USER_EX_RX_RX.test(x.name)))return 'the name can be up to 40 characters, without quotes, apostrophes, backslashes or < > &';
+ if(!CUSTOM_MODES.includes(x.mode))return 'mode must be '+CUSTOM_MODES.join(' or ');
+ if(x.was!=null&&!(typeof x.was=='string'&&x.was&&x.was!==CUSTOM_SESSION_ID))return 'was must be the session id it replaced';
+ if(typeof x.at!='string'||!x.at)return 'at must be a timestamp';
+ if(x.src!=null&&typeof x.src!='string')return 'src must be text';
+ return null}
+/* The date's record, or null (none, or malformed: console error, ignored — the day shows its program). */
+function loadCustom(dk){const k=customKey(dk);if(localStorage.getItem(k)===null)return null;
+ const x=lsJSON(k),why=validCustomSession(x);
+ if(why){console.error(k+' ignored: '+why);return null}
+ return x}
+function saveCustom(dk,rec){const why=validCustomSession(rec);if(why)throw new Error('saveCustom '+dk+': '+why);return lsSet(customKey(dk),JSON.stringify(rec))}
+/* Switch a date's custom workout between replacing the day and sitting beside it. Replace stores the current pick
+   in `was` and picks CUSTOM_SESSION_ID; add puts `was` back (or clears the pick). false = no record / not saved. */
+function setCustomMode(dk,mode){const rec=loadCustom(dk);if(!rec||!CUSTOM_MODES.includes(mode))return false;
+ const cur=pickedSession(dk),r={...rec,mode};delete r.was;
+ if(mode==='replace'){const was=cur===CUSTOM_SESSION_ID?rec.was:cur;if(was)r.was=was}
+ if(!saveCustom(dk,r))return false;
+ if(mode==='replace')return lsSet(sessKey(dk),CUSTOM_SESSION_ID);
+ if(cur===CUSTOM_SESSION_ID){if(rec.was)return lsSet(sessKey(dk),rec.was);localStorage.removeItem(sessKey(dk))}
+ return true}
+/* Drop a date's custom workout (Cancel, only while it has no exercises): the replaced pick comes back. */
+function clearCustom(dk){const rec=loadCustom(dk);
+ if(pickedSession(dk)===CUSTOM_SESSION_ID){if(rec&&rec.was){if(!lsSet(sessKey(dk),rec.was))return false}else localStorage.removeItem(sessKey(dk))}
+ localStorage.removeItem(customKey(dk));
+ const all=loadOrders(),k=customOrderKey(dk);if(k in all){delete all[k];return lsSet(ORDER_KEY,JSON.stringify(all))}
+ return true}
+function applyCustom(out,dk){const rec=loadCustom(dk),replace=pickedSession(dk)===CUSTOM_SESSION_ID;
+ if(!rec){if(replace)console.error(sessKey(dk)+' is "'+CUSTOM_SESSION_ID+'" but '+customKey(dk)+' holds no custom workout — showing the program day');return out}
+ const lib=exLibrary(),list=rec.ex.map(n=>{const e=lib.get(n);
+  if(!e)console.error(customKey(dk)+': "'+n+'" is not in the program or dj-user-exercises — shown without its load type or rx');
+  return {...(e||{n,rx:[''],t:[]}),_cust:true}});
+ if(!replace)return {...out,secs:{...out.secs,[CUSTOM_SEC]:list},_custom:rec};
+ const secs={...out.secs};SECTIONS.forEach(s=>{if(!s.special)secs[s.k]=s.custom?list:[]}); // warm-up and stretch go too: the routine is his whole session
+ return {...out,secs,focus:rec.name||'Custom workout',map:[...new Set(rec.ex.map(primaryRegion).filter(Boolean))],
+  note:'Custom workout in place of the program today: each exercise\'s target and "last" line come from its own history, and the session rotation carries on from the last program session.',
+  _sess:CUSTOM_SESSION_ID,_custom:rec}}
+
+/* ───────── DAY EDITS (v147) ─────────
+   DJ: add an exercise to a programmed day, and take one off it, for today only (a permanent change is a new program
+   epoch). dj-dayedit-YYYY-MM-DD = {v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}, never pruned,
+   mirrored by the device push; the key is removed when both lists are empty. Resolved at READ time by dayObj, like a
+   swap: an add appends {...library entry, _add:true} to its section (so ids are day + section + index and a set is an
+   ordinary dj-workout-log row); a removal marks the slot's entry _rm (it stays in the list, so no id ever shifts, notes
+   keep resolving, and the card collapses to a "removed for today · ↩ undo" row). An add whose name is already in the
+   day, or a removal whose slot no longer holds that name, is inert. Sets already logged stay in the log, history,
+   CSV, Sheet and targets. A custom workout that replaces the day leaves its day edits inert. validDayEdit is the ONE
+   validator for the UI, the loader and the inbox (day-edit, app/sync.js). */
+function dayEditKey(dk){return LS_NS+'dayedit-'+dk}
+function validDayEdit(x){
+ if(!x||typeof x!='object'||Array.isArray(x))return 'not an object';
+ if(x.v!==1)return 'v must be 1';
+ if(!Array.isArray(x.add)||x.add.length>DAY_EDIT_MAX_ADD)return 'add must be a list of at most '+DAY_EDIT_MAX_ADD+' exercises';
+ if(!Array.isArray(x.rm)||x.rm.length>DAY_EDIT_MAX_RM)return 'rm must be a list of at most '+DAY_EDIT_MAX_RM+' removals';
+ const obj=v=>!!v&&typeof v=='object'&&!Array.isArray(v),txt=v=>typeof v=='string'&&!!v,names=new Set(),slots=new Set();
+ for(const a of x.add){
+  if(!obj(a))return 'every add must be an object';
+  if(!EDIT_SECS.includes(a.sec))return 'add sec must be one of '+EDIT_SECS.join(', ');
+  const bad=exNameProblem(a.n);if(bad)return bad;
+  if(names.has(a.n))return '"'+a.n+'" is added twice';names.add(a.n);
+  if(!txt(a.at))return 'every add needs at (a timestamp)';
+  if(a.src!=null&&typeof a.src!='string')return 'src must be text'}
+ for(const r of x.rm){
+  if(!obj(r))return 'every rm must be an object';
+  if(typeof r.slot!='string'||!SWAP_SLOT_RX.test(r.slot))return 'rm slot '+JSON.stringify(r.slot)+' is not a section key + index';
+  const bad=exNameProblem(r.n);if(bad)return bad;
+  if(slots.has(r.slot))return 'slot '+r.slot+' is removed twice';slots.add(r.slot);
+  if(!(r.sess===null||txt(r.sess)))return 'rm sess must be a session id or null';
+  if(!txt(r.at))return 'every rm needs at (a timestamp)';
+  if(r.src!=null&&typeof r.src!='string')return 'src must be text'}
+ return null}
+/* The date's record, or null (none, or malformed: console error, ignored — the day shows its program). */
+function loadDayEdit(dk){const k=dayEditKey(dk);if(localStorage.getItem(k)===null)return null;
+ const x=lsJSON(k),why=validDayEdit(x);
+ if(why){console.error(k+' ignored: '+why);return null}
+ return x}
+function saveDayEdit(dk,rec){const why=validDayEdit(rec);if(why)throw new Error('saveDayEdit '+dk+': '+why);
+ if(!rec.add.length&&!rec.rm.length){localStorage.removeItem(dayEditKey(dk));return true}
+ return lsSet(dayEditKey(dk),JSON.stringify(rec))}
+/* Every exercise name in a resolved day's exercise sections (a removed card's too). */
+function dayNames(D){const s=new Set();SECTIONS.filter(x=>!x.chkOnly&&!x.special).forEach(x=>(D.secs[x.k]||[]).forEach(e=>{if(e&&e.n)s.add(e.n)}));return s}
+/* The names swapped out of a resolved day (each comes back with that swap's ↩ undo). Adds resolve BEFORE swaps, so an
+   add of one of these would be inert: the UI and the inbox refuse it instead. */
+function swappedOutNames(D){const s=new Set();EDIT_SECS.forEach(k=>(D.secs[k]||[]).forEach(e=>{if(e&&e._swapFor)s.add(e._swapFor)}));return s}
+function applyDayAdds(out,dk){const rec=loadDayEdit(dk);if(!rec)return out;
+ if(out._sess===CUSTOM_SESSION_ID)return out; // the custom workout replaced the day: its program edits are inert
+ const lib=exLibrary(),taken=dayNames(out),secs={...out.secs};
+ for(const a of rec.add){
+  if(taken.has(a.n))continue; // inert: already in the day
+  const e=lib.get(a.n);
+  if(!e)console.error(dayEditKey(dk)+': added "'+a.n+'" is not in the program or dj-user-exercises — shown without its load type or rx');
+  secs[a.sec]=[...(secs[a.sec]||[]),{...(e||{n:a.n,rx:[''],t:[]}),_add:true}];taken.add(a.n)}
+ return {...out,secs,_edit:rec}}
+function applyDayRemovals(out,dk){const rec=loadDayEdit(dk);if(!rec||!rec.rm.length)return out;let secs=null;
+ for(const x of rec.rm){const m=SWAP_SLOT_RX.exec(x.slot),list=(secs||out.secs)[m[1]],i=+m[2];
+  if(!list||!list[i]||list[i].n!==x.n||list[i]._rm)continue; // inert: the slot no longer holds what was removed
+  if(!secs)secs={...out.secs};if(secs[m[1]]===out.secs[m[1]])secs[m[1]]=secs[m[1]].slice();
+  secs[m[1]][i]={...list[i],_rm:true}}
+ return secs?{...out,secs}:out}
+/* How many of a section's cards are live (not removed for the day): the tab's count. */
+function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
 /* Fail-loud config guard (runs after WEEK_OVERRIDES so it can validate override days). Bad rx
    lengths render a silent wrong-week prescription; a malformed override from/to silently never
    activates — both should shout, not slip. */
 (function sanityCheck(){
  ['bw','bfPct','lean'].forEach(k=>{if(!(typeof (PROFILE.scan||{})[k]=='number'&&isFinite(PROFILE.scan[k])))cfgFail('PROFILE.scan.'+k+' must be a number — the Goal card bars read it.')});
- (PROFILE.sampleDay.items||[]).forEach(i=>{if(!['kcal','p','c','f'].every(k=>typeof i[k]=='number'&&isFinite(i[k])))cfgFail('PROFILE.sampleDay item "'+i.n+'" needs numeric kcal, p, c and f — the Fuel tab totals are computed from them.')});
+ (PROFILE.sampleDay.items||[]).forEach(i=>{if(!['kcal','p','c','f'].every(k=>typeof i[k]=='number'&&isFinite(i[k])))cfgFail('PROFILE.sampleDay item "'+i.n+'" needs numeric kcal, p, c and f — the Fuel section totals are computed from them.')});
  if(!(GOAL.bw>0&&GOAL.bfPct>0&&GOAL.bfPct<100))cfgFail('GOAL needs bw > 0 and 0 < bfPct < 100 — the Goal card bars read it.');
  if(PHW.length!==PHASES.length)cfgFail('PHW has '+PHW.length+' entries but PHASES has '+PHASES.length+' — every phase needs a week count.');
  const chk=(list,where)=>(list||[]).forEach(e=>{if(e&&Array.isArray(e.rx)&&e.rx.length!==1&&e.rx.length!==PHASES.length)cfgFail('"'+e.n+'" ('+where+'): '+e.rx.length+' rx entries — needs 1 or '+PHASES.length+'.')});
@@ -179,9 +406,17 @@ function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let 
  const seen={};[...GYM_SESSIONS,GYM_REST,...GYM_SESSIONS_LEGACY].forEach(s=>{
   if(seen[s.id])cfgFail('Gym session id "'+s.id+'" is declared twice — a stored pick would resolve ambiguously.');seen[s.id]=1;
   (s.avoid||[]).forEach(w=>{if(!WD_KEYS.includes(w))cfgFail('Gym session "'+s.id+'" avoid: "'+w+'" is not a weekday key ('+WD_KEYS.join('/')+').')})});
+ if(seen[CUSTOM_SESSION_ID])cfgFail('Gym session id "'+CUSTOM_SESSION_ID+'" is reserved for the custom workout (CUSTOM_SESSION_ID) — rename the session.');
+ // v146: one custom section, never in the program (the custom workout fills it), and an `always` section last (the empty-day fallback)
+ const cust=SECTIONS.filter(s=>s.custom);
+ if(cust.length!==1||cust[0].special||cust[0].chkOnly)cfgFail('SECTIONS needs exactly one `custom` section (not special, not chkOnly) — the custom workout renders in it.');
+ if(!SECTIONS[SECTIONS.length-1].always)cfgFail('The last SECTIONS entry must be `always` (cardio) — a day with no exercises opens on it.');
+ const progDays=[...(BASE_EPOCHS||[]).flatMap(ep=>ep.days||[]),...GYM_SESSIONS,...GYM_SESSIONS_LEGACY,GYM_REST,...WEEK_OVERRIDES.flatMap(o=>Object.values(o.days||{}))];
+ if(CUSTOM_SEC&&progDays.some(d=>d&&d.secs&&d.secs[CUSTOM_SEC]!==undefined))cfgFail('The program defines secs.'+CUSTOM_SEC+', the custom workout\'s own section — move those exercises to another section.');
  if(!GYM_REST.lbl)cfgFail('GYM_REST needs a lbl — it labels the "No gym" chip.');
- SECTIONS.filter(s=>!s.special).forEach(s=>{if(!Array.isArray((GYM_REST.secs||{})[s.k]))cfgFail('GYM_REST.secs.'+s.k+' must be an array (empty) — a rest pick blanks every section.')});
+ SECTIONS.filter(s=>!s.special&&!s.custom).forEach(s=>{if(!Array.isArray((GYM_REST.secs||{})[s.k]))cfgFail('GYM_REST.secs.'+s.k+' must be an array (empty) — a rest pick blanks every section.')});
  Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.effort!=null&&c.effort!=='sec')cfgFail('LOAD_TYPES.'+k+'.effort must be "sec" or absent.');
+  if(!(typeof c.pick=='string'&&c.pick))cfgFail('LOAD_TYPES.'+k+' needs a pick label (the custom-exercise form lists it).');
   if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.')});
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
@@ -195,6 +430,7 @@ function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let 
    else sp.items.forEach(it=>{if(!Array.isArray(it)||!fn.has(it[0]))cfgFail(w+': "'+(it&&it[0])+'" is not a FOODS name.');
     else if(!(typeof it[1]=='number'&&isFinite(it[1])&&it[1]>0))cfgFail(w+': "'+it[0]+'" needs a positive number of servings.')})})}
  // v137: MUSCLE_GROUPS maps body-map regions (RG, app/diagrams.js) to exercise `t` tags — the swap picker's same-muscle list
+ Object.keys(RG).forEach(r=>{if(!(typeof RG_LABELS[r]=='string'&&RG_LABELS[r]))cfgFail('RG_LABELS has no label for body-map region "'+r+'".')});
  if(!MUSCLE_GROUPS||typeof MUSCLE_GROUPS!='object'||Array.isArray(MUSCLE_GROUPS))cfgFail('MUSCLE_GROUPS must be an object {region:[tags]}.');
  else Object.entries(MUSCLE_GROUPS).forEach(([r,tags])=>{if(!RG[r])cfgFail('MUSCLE_GROUPS region "'+r+'" is not a body-map region ('+Object.keys(RG).join('/')+').');
   if(!Array.isArray(tags)||!tags.length||tags.some(t=>typeof t!='string'||!t))cfgFail('MUSCLE_GROUPS.'+r+' must be a non-empty list of tag strings.')});
@@ -268,9 +504,15 @@ resolveWeek();
 function tlWeek(){return (HOLD_AT_PHASE!=null&&phase===HOLD_AT_PHASE&&HOLD_END_WEEK!=null)?Math.min(wkNow,HOLD_END_WEEK):wkNow}
 
 const _scroll={};
-function nav(p,btn){const cur=document.querySelector(".pg.on");if(cur)_scroll[cur.id]=window.scrollY; // remember where you were on the page you're leaving
+/* v141: four pages — Home · Workout (pg-plan) · Meals (pg-log) · Money. Why and Fuel were folded into Home;
+   any other page id (an old link, a stale call) lands on Home instead of throwing. The nav button is the one
+   whose onclick names the page when the caller didn't pass it. */
+const PAGES=['home','plan','log','money'];
+function navButton(p){return Array.from(document.querySelectorAll("nav button")).find(b=>(b.getAttribute('onclick')||'').indexOf("nav('"+p+"'")===0)||null}
+function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
+ const cur=document.querySelector(".pg.on");if(cur)_scroll[cur.id]=window.scrollY; // remember where you were on the page you're leaving
  document.querySelectorAll(".pg").forEach(e=>e.classList.remove("on"));$("pg-"+p).classList.add("on");
- document.querySelectorAll("nav button").forEach(b=>b.classList.remove("on"));btn.classList.add("on");
+ document.querySelectorAll("nav button").forEach(b=>b.classList.remove("on"));btn=btn||navButton(p);if(btn)btn.classList.add("on");
  if(p==='money')openMoney(); // v128: re-read the budget sheet each time the tab opens (server caches 60 s)
  if(p==='home')renderWorkoutStats(); // refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
  window.scrollTo(0,_scroll['pg-'+p]||0)}
@@ -280,8 +522,7 @@ function renderPhaseRow(){$("phrow").innerHTML=PHASES.map((p,i)=>`<button class=
 function setPhase(i){phase=i;renderPhaseRow();renderContent()}
 
 function renderDayRow(){$("dayrow").innerHTML=DAYS.map(d=>`<button class="${d.k==day?'on':''}" onclick="setDay('${d.k}')">${d.l}</button>`).join("")}
-function setDay(k){day=k;const S=dayObj(k).secs;
- sec=(SECTIONS.find(s=>(S[s.k]||[]).length)||SECTIONS[SECTIONS.length-1]).k;
+function setDay(k){day=k;sec=defaultSec(dayObj(k));
  renderDayRow();renderDay();saveView()}
 
 function renderDay(){
@@ -302,11 +543,19 @@ function renderDay(){
    +`<button class="${!eff||eff===GYM_REST.id?'on':''}" onclick="setGymSession('${D.sess?GYM_REST.id:''}')">${GYM_REST.lbl}</button>`;
  }
  else tt.style.display="none";
- const S=D.secs;
- const tabs=SECTIONS.map(s=>[s.k,s.lbl,(S[s.k]||[]).length]).filter(t=>t[2]||SECTIONS.find(s=>s.k==t[0]).always);
+ const tabs=segTabs(D);
  if(!tabs.some(t=>t[0]==sec))sec=tabs.length?tabs[0][0]:"str"; // parked section gone (e.g. a window reverted under an open app) → jump to first live tab
- $("segrow").innerHTML=tabs.map(t=>{const col=SECTIONS.find(x=>x.k==t[0]).col;
-  return `<button class="${sec==t[0]?'on':''}" style="${sec==t[0]?'color:'+col+';border-bottom-color:'+col:''}" onclick="setSec('${t[0]}')">${t[1]}${t[2]?' ('+t[2]+')':''}</button>`}).join("");
+ renderSegRow(D);
  $("dnote").innerHTML="⚠️ "+D.note;
+ renderCustomBar();
  renderContent()}
+/* The section tabs: [key, label, cards, live cards]. A tab stays while it has any card (v147: even when every card is
+   removed for the day, so the undo stays reachable); v146: a started custom workout keeps its tab while still empty. */
+function segTabs(D){const S=D.secs;
+ return SECTIONS.map(s=>[s.k,s.lbl,(S[s.k]||[]).length,liveCount(S[s.k])]).filter(t=>t[2]||SECTIONS.find(s=>s.k==t[0]).always||(t[0]===CUSTOM_SEC&&D._custom))}
+/* The tab row alone (v147: a remove/undo refreshes the counts without re-rendering the cards). The count is the live
+   cards; none shows no "(0)". */
+function renderSegRow(D){D=D||dayObj(day);
+ $("segrow").innerHTML=segTabs(D).map(t=>{const col=SECTIONS.find(x=>x.k==t[0]).col;
+  return `<button class="${sec==t[0]?'on':''}" style="${sec==t[0]?'color:'+col+';border-bottom-color:'+col:''}" onclick="setSec('${t[0]}')">${t[1]}${t[3]?' ('+t[3]+')':''}</button>`}).join("")}
 function setSec(s){sec=s;renderDay();saveView()}

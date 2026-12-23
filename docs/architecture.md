@@ -6,7 +6,7 @@ The app has two halves that share no code and talk only through files and three 
   HTML/CSS/JS, no framework, no bundler, no dependencies. All state lives in the phone's `localStorage`
   (plus IndexedDB for meal photos waiting to upload). It works with no network.
 - **The companion server and agents** (`serve.py`, `server-watchdog.py`, `autofill-food.py`,
-  `draft-food.py`, `food_common.py`): Python standard library only. They run on the owner's PC, reachable
+  `draft-food.py`, `workout-summary.py`, `food_common.py`, `summary_common.py`): Python standard library only. They run on the owner's PC, reachable
   from the phone over a private Tailscale network. They are optional: the public demo runs without them.
 
 ```mermaid
@@ -22,6 +22,7 @@ flowchart LR
     AF["autofill-food.py<br/>claude -p, per meal + nightly + Count now"]
     DF["draft-food.py<br/>local Ollama model"]
     DS[("draft-state.json")]
+    WS["workout-summary.py<br/>claude -p, after a workout"]
     WD["server-watchdog.py"]
   end
   PWA <--> SW
@@ -31,6 +32,9 @@ flowchart LR
   AF -- "reads" --> DL
   AF -- "food-update entries" --> SL
   DF -- "reads" --> DL
+  S -- "spawns when a workout is due" --> WS
+  WS -- "reads" --> DL
+  WS -- "workout-summary entry" --> SL
   WD -. "restarts" .-> S
   WD -. "starts, GPU-checked" .-> DF
 ```
@@ -47,18 +51,26 @@ design (the harness runs the files the same way and turns a violation into a fai
 |---|---|
 | `app/config.js` | engine constants shared by every profile: load types, sections, nutrients, sync and draft timings, the inbox contract, `cfgFail`, `appBanner`, `lsSet`, the log-parse memo |
 | `data/profile.js` | the person: goal, daily targets, food list, supplement stack, branding, `SERVER` |
-| `data/program.js` | the program: block dates, phases, targets, base weeks (`BASE_EPOCHS`), gym sessions, Why tab |
+| `data/program.js` | the program: block dates, phases, targets, base weeks (`BASE_EPOCHS`), gym sessions, the Why section |
 | `data/overrides.js` | dated one-off schedule changes (`WEEK_OVERRIDES`) |
 | `data/seed.js` | first-open localStorage seed (the demo's history; `null` for a real install) |
 | `app/diagrams.js` | the stick-figure diagram library, the tween engine, the muscle map |
 | `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase |
-| `app/plan.js` | Plan tab: targets, exercise cards, set logging with a plate picker, notes, workout CSV, Sheet sync, End Workout |
+| `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV, Sheet sync, End Workout |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos), drafts, the status strip, Meal History |
+| `app/summary.js` | v144: the workout context the PC reads (`writeWorkoutCtx`), the `workout-summary` entries and their Home card, the summary's status line |
 | `app/sync.js` | the shared-log inbox merge and the device push |
 | `app/main.js` | startup renders, timeline, rest timer, foreground re-sync, service-worker registration and update flow |
 
 `docs/data-contract.md` documents every global the `data/` files must declare. The engine checks them all
 at startup (`DATA_CONTRACT`) and stops with a banner naming any that are missing.
+
+### Pages
+
+Four tabs (v141): **Home** (`pg-home`: hero, a slot for the workout summary, goal, weigh-in, the week, workout
+history, then collapsed sections Fuel, Body scan, Why this plan and Google Sheet sync, whose open/closed state is
+`dj-home-open`), **Workout** (`pg-plan`), **Meals** (`pg-log`) and **Money** (`pg-money`, only with
+`SERVER.money`). `nav()` sends any other page id to Home.
 
 ### What a day shows: read-time resolution
 
@@ -78,6 +90,19 @@ contains today), so the Friday tab on a Thursday shows Friday's program, not Thu
    (`dj-session-<date>`) wins over both, because it records what was actually trained. A base day can
    name a default session (`sess`, sharing that session's `secs` by reference); its chip is lit with no
    tap, and the `GYM_REST` pick records a skipped day.
+5. **Custom workout** (v146). A date's `dj-custom-<date>` fills the `cust` section with its exercises (each one from
+   `exLibrary()`, so load type, rx, targets and the "last" line work as for any lift). When the date's pick is the
+   reserved `custom` (replace mode), every other exercise section is blanked (cardio stays) and the day takes the
+   custom workout's name, body map and note; such a day does not advance the session rotation (`nextSession`). In add
+   mode the resolved day keeps its program and gains the Custom tab.
+6. **Day edits: adds** (v147). The date's `dj-dayedit-<date>` `add` list appends each exercise (from `exLibrary()`,
+   marked `_add`) to the end of its section, so programmed ids never move. An add whose name is already in the day
+   is inert; a custom workout that replaces the day makes them all inert.
+7. **Exercise swaps** (v137). The date's `dj-swap-<date>` entries apply only while a slot still holds what was
+   swapped out (custom cards and added cards are never swapped).
+8. **Day edits: removals** (v147), last of all. Each `rm` entry marks its slot `_rm` while the slot still holds that
+   name (so a swapped card can be removed, and undo of either works). The entry stays in the list: ids never shift,
+   the card renders as a slim "removed for today · ↩ undo" row, the section tab counts live cards only.
 
 Logged sets and notes are keyed by `day + section + index` (`dj-exlog-wedmain0`) plus a date, so
 `exNameFromExlogKey(slot, date)` resolves any historical note back to an exercise name through the same
@@ -90,11 +115,17 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | Key | Holds |
 |---|---|
 | `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?, drops?, slot?, swapFor?}`; a timed hold has `sec` (seconds) and `reps: null`; `drops` `[{weight, reps}]` are drop sets done straight after that set, in its unit (never on a timed set, never read for targets) |
-| `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted |
+| `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted. v140: a member of a multi-photo meal group also carries `g` (group id, shared), `gi` (0-based), `gn` (size at creation, display only) and `gd` (the shared description); its `n` starts empty and Claude names each photo |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
 | `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
 | `dj-done-<date>`, `dj-plates-<date>`, `dj-session-<date>` | today's checkmarks and plate picks; the gym session picked for a date |
+| `dj-workout-ctx`, `dj-workout-summaries` | v144: today's workout context for the PC (lifts with their `targetFor` targets, phase, goal, day targets, shakes; `lastSetAt`, `endedAt`) and the summaries the PC wrote (newest first, capped) |
+| `dj-order` | the display order of a section's cards (v143) `{"<session or weekday>\|<epoch from>\|<section>": {sig, order}}`: indexes into the programmed list, used only while `order` is a permutation and `sig` (the programmed names, a swapped slot counting as what it replaced) still matches; card ids never change. Per date instead (`"<date>\|<section>"`) for the custom section (v146) and for a section that gained exercises for the day (v147): with no per-date order there, the session's order applies to the programmed cards and the added ones follow in the order added; a move writes the per-date key and never the session's |
+| `dj-user-exercises` | custom exercises created in the swap picker `[{n, ld, region, rx?, at, hidden?}]` (v142): part of the exercise library, never pruned, hide-only |
+| `dj-custom-<date>` | that date's custom workout `{v:1, ex, name?, mode:'replace'\|'add', was?, at, src?}` (v146): its exercises fill the `cust` section; in replace mode the pick `dj-session-<date>` is `custom` and `was` keeps the replaced pick; never pruned |
+| `dj-dayedit-<date>` | that date's day edits `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}` (v147): exercises added to a programmed day and cards removed from it, for that date only; removed when both lists are empty; never pruned. Sets logged on a removed card stay in the log, history, CSV and Sheet |
 | `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at}]` (v137), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
+| `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is ignored with a console error |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
@@ -110,7 +141,7 @@ previous day (`todayKey()`); the workout side uses the calendar day (`localDayKe
 
 `sw.js` precaches the shell (`SHELL`: every file `index.html` and the manifest load) under a versioned
 cache name and serves it cache-first, refreshing in the background. Files the PC writes (`shared-log.json`,
-`server-synced.json`, `autofill-state.json`, `draft-state.json`) and media (`food-photos/`, `videos/`) are
+`server-synced.json`, `autofill-state.json`, `draft-state.json`, `summary-state.json`) and media (`food-photos/`, `videos/`) are
 network-only. An offline navigation falls back to the cached `index.html`; any other miss is an explicit
 503. A new version reloads by itself right after launch, or shows a "New version ready" toast when the
 user is mid-edit. `tests/test_shell_consistency.py` keeps `SHELL`, the `index.html` tags and the server
@@ -122,9 +153,10 @@ allowlist identical.
 |---|---|
 | `serve.py` | static server on `127.0.0.1` with an allowlist (everything else is a 404, nothing is listed); `POST /push-logs`, `/request-fill`, `/upload-food`, `/upload-video`; serves the private data overlay |
 | `autofill-food.py` | the only thing that **counts** a meal: one headless `claude -p` call for the pending meals, per meal as it lands (v138, spawned by `serve.py`), nightly at 04:30 as the sweep and on "Count now"; answers through `shared-log.json`; a failed call backs off (`autoRetryAt`) and wakes the draft |
+| `workout-summary.py` | v144: the **post-workout summary** — one headless `claude -p` call (no tools) after a workout (End Workout, or idle since the last set), from the phone's `dj-workout-ctx` plus the logs and the food days around it; one `workout-summary` inbox entry; rules in `summary_common.py` (`summary_due`, `build_context`, `validate_summary`) |
 | `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), v138: the fallback while Claude is off, missing or backed off (spawned by `serve.py` after a push or a photo upload, or by a failed count); counted provisionally on the Today card only |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
-| `food_common.py` | the helpers they share: atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
+| `food_common.py` | the helpers they share: `run_claude`, `append_inbox` and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
 The data paths, end to end:
 
@@ -140,10 +172,12 @@ The data paths, end to end:
   rest. Each run sends the pending meals with the owner's food defaults and writes one `food-update` per meal.
   Errors and skips stay pending with a reason the app shows; a failed call backs off (a usage limit until its
   reset) and the draft covers new meals meanwhile. Photos picked for a new meal are staged with an optional
-  description until "Add meal", so the count always gets the description.
+  description until "Add meal", so the count always gets the description. v140: several photos staged together
+  are one **meal group** (one meal per photo, the description shared as `gd`); the count waits until every
+  member's photo has landed, sends the group as one block, and each member gets its own numbers and name.
 - **Drafts.** The fallback: while Claude is off or backed off, `draft-food.py` writes an approximate estimate to `draft-state.json`;
-  the Today card counts it provisionally (≈, a lighter bar segment) until the final count replaces it.
-  Everything else (Meal History, verdict, Sheet, CSV) counts finals only.
+  the Today card, Meal History and the verdict count it provisionally (≈, named) until the final count replaces
+  it; then the meal shows how far off the estimate was. The Sheet and the CSV's macros count finals only.
 
 `docs/agent-contracts.md` has the exact shapes and rules; `docs/operations.md` covers running it.
 

@@ -22,12 +22,13 @@ function syncSharedLog(){
   if(t.touchedWorkout)renderWorkoutStats()
   if(t.touchedCardio)renderCardio()
   if(t.touchedBW)renderBW()
-  if(t.touchedSwap)renderDay() // a swap for today re-resolves the cards
+  if(t.touchedSwap)renderDay() // a swap or a custom workout for today re-resolves the cards
+  if(t.touchedSummary)renderSummaryCard()
  }).catch(()=>{})}
 /* The merge itself — synchronous (v116 split out of syncSharedLog so the harness can drive it). */
 function applySharedEntries(entries){
   let imported;try{imported=new Set(JSON.parse(localStorage.getItem(IMPORTED_KEY)||'[]'))}catch(e){imported=new Set()}
-  let touchedToday=false,touchedWorkout=false,touchedCardio=false,touchedBW=false,touchedSwap=false;
+  let touchedToday=false,touchedWorkout=false,touchedCardio=false,touchedBW=false,touchedSwap=false,touchedSummary=false;
   for(const e of entries){
    if(!e||typeof e.id!='string'||imported.has(e.id))continue;
    if(e.type!==undefined&&!KNOWN_INBOX_TYPES.includes(e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
@@ -85,6 +86,15 @@ function applySharedEntries(entries){
     arr.push({slot:e.slot,from:e.from,to:e.to,sess:typeof e.sess=='string'?e.sess:null,at:new Date().toISOString(),src:'c'});
     lsSet(swapKey(e.date),JSON.stringify(arr));
     touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true;continue}
+   if(e.type=='custom-session'){ // v146: a custom workout for that date, as "＋ Custom workout" builds one
+    imported.add(e.id); // a malformed one is skipped loudly and never retried
+    if(importCustomSession(e)){touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true}continue}
+   if(e.type=='day-edit'){ // v147: add exercises to / remove them from a programmed day, as "＋ Add exercise" and ✕ do
+    imported.add(e.id); // a malformed one is skipped loudly and never retried
+    if(importDayEdit(e)){touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true}continue}
+   if(e.type=='workout-summary'){ // v144: the PC's post-workout summary (workout-summary.py) → dj-workout-summaries
+    imported.add(e.id); // a malformed one is skipped loudly and never retried
+    if(storeWorkoutSummary(e))touchedSummary=true;continue}
    if(e.type=='cardio'){ // stairmaster/sauna minutes reported by Claude
     imported.add(e.id);
     if(typeof e.activity!='string'||typeof e.min!='number'||!isFinite(e.min))continue;
@@ -122,7 +132,7 @@ function applySharedEntries(entries){
     if(typeof e.n=='string')tgt.n=e.n;
     ['kcal','p','c','f',...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
     if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
-    if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k])))delete tgt.pending; // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
+    if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
     lsSet(fk,JSON.stringify(flog));
     if(e.date==todayKey()||fk==='dj-foodlog-'+todayKey())touchedToday=true;
     continue}
@@ -136,7 +146,79 @@ function applySharedEntries(entries){
    lsSet(key,JSON.stringify(log));
    if(e.date==todayKey())touchedToday=true}
   lsSet(IMPORTED_KEY,JSON.stringify([...imported]));
-  return {touchedToday,touchedWorkout,touchedCardio,touchedBW,touchedSwap}}
+  return {touchedToday,touchedWorkout,touchedCardio,touchedBW,touchedSwap,touchedSummary}}
+
+/* v146: one custom-session entry {id, date, name?, mode?, exercises:[{n, ld?, region?, rx?}]} → dj-custom-<date>, plus
+   dj-user-exercises for an exercise it defines (a name the library lacks, with ld + region: validUserExercise), plus
+   the session pick in replace mode (setCustomMode keeps `was`). Everything is validated before anything is written;
+   false = malformed (console error, nothing written). An existing record for the date is merged: its exercises stay
+   first and new names are appended; name and mode replace its own when given. */
+function importCustomSession(e){
+ const bad=why=>{console.error('shared-log: custom-session '+e.id+' ignored: '+why);return false};
+ if(!Array.isArray(e.exercises)||!e.exercises.length)return bad('exercises must be a non-empty list');
+ if(e.mode!==undefined&&!CUSTOM_MODES.includes(e.mode))return bad('mode must be '+CUSTOM_MODES.join(' or '));
+ if(e.name!==undefined&&typeof e.name!='string')return bad('name must be text');
+ const def=inboxExercises(e.exercises);if(def.why)return bad(def.why);
+ const newEx=def.newEx,names=e.exercises.map(x=>x.n);
+ const prev=loadCustom(e.date);
+ if(!prev&&localStorage.getItem(customKey(e.date))!==null)return bad(customKey(e.date)+' holds a malformed record (see the error above); nothing merged into it');
+ const mode=e.mode||(prev?prev.mode:'replace'),rec=prev?{...prev,ex:prev.ex.slice(),mode}:{v:1,ex:[],mode,at:new Date().toISOString(),src:'c'};
+ names.forEach(n=>{if(!rec.ex.includes(n))rec.ex.push(n)});
+ if(e.name!==undefined){const nm=e.name.trim();if(nm)rec.name=nm;else delete rec.name}
+ const why=validCustomSession(rec);if(why)return bad(why);
+ if(!saveUserExercises(newEx))return false;
+ if(!saveCustom(e.date,rec))return false;
+ return setCustomMode(e.date,mode)}
+
+/* The exercises an inbox entry names, [{n, ld?, region?, rx?}]: every one needs a name; one the library lacks must define
+   itself with ld + region (validUserExercise). -> {newEx: rows for dj-user-exercises} or {why}. Writes nothing. */
+function inboxExercises(list){
+ const lib=exLibrary(),taken=new Set(lib.keys()),newEx=[];
+ for(const x of list){
+  if(!x||typeof x!='object'||typeof x.n!='string')return {why:'every exercise needs a name (n)'};
+  if(!lib.has(x.n)&&!newEx.some(u=>u.n===x.n)){
+   if(x.ld===undefined||x.region===undefined)return {why:'"'+x.n+'" is not an exercise yet: define it with ld and region'};
+   const row={n:x.n,ld:x.ld,region:x.region,...(x.rx!=null?{rx:x.rx}:{}),at:new Date().toISOString()},why=validUserExercise(row,taken);
+   if(why)return {why:'"'+x.n+'": '+why};
+   taken.add(x.n);newEx.push(row)}}
+ return {newEx}}
+function saveUserExercises(rows){if(!rows.length)return true;
+ const raw=lsJSON(USER_EX_KEY),list=Array.isArray(raw)?raw:[];return lsSet(USER_EX_KEY,JSON.stringify([...list,...rows]))}
+
+/* v147: one day-edit entry {id, date, add?:[{n, sec, ld?, region?, rx?}], remove?:[{n, slot?}]} → dj-dayedit-<date>
+   (plus dj-user-exercises for an exercise it defines). A removal without a slot is found by name in that date's day as
+   it resolves now. An exercise already in the day, or a card already removed, is skipped (idempotent). Everything is
+   validated before anything is written; false = malformed (console error, nothing written) or nothing new. */
+function importDayEdit(e){
+ const bad=why=>{console.error('shared-log: day-edit '+e.id+' ignored: '+why);return false};
+ const adds=e.add===undefined?[]:e.add,rms=e.remove===undefined?[]:e.remove;
+ if(!Array.isArray(adds)||!Array.isArray(rms))return bad('add and remove must be lists');
+ if(!adds.length&&!rms.length)return bad('nothing to add or remove');
+ if(adds.some(x=>!x||!EDIT_SECS.includes(x.sec)))return bad('every add needs sec, one of '+EDIT_SECS.join(', '));
+ const def=inboxExercises(adds);if(def.why)return bad(def.why);
+ const prev=loadDayEdit(e.date);
+ if(!prev&&localStorage.getItem(dayEditKey(e.date))!==null)return bad(dayEditKey(e.date)+' holds a malformed record (see the error above); nothing merged into it');
+ const D=dayObj(wdKeyOf(e.date),e.date),taken=dayNames(D),at=new Date().toISOString(),rec={v:1,add:[],rm:[],...(prev||{})};
+ const add=rec.add.slice(),rm=rec.rm.slice();
+ const out=swappedOutNames(D),back=adds.find(x=>out.has(x.n));
+ if(back)return bad('"'+back.n+'" was swapped out of '+e.date+' (undo that swap instead): the add would be inert');
+ for(const x of adds){if(taken.has(x.n))continue;taken.add(x.n);add.push({sec:x.sec,n:x.n,at,src:'c'})}
+ for(const x of rms){
+  if(!x||typeof x!='object'||typeof x.n!='string')return bad('every removal needs a name (n)');
+  let slot=x.slot;
+  if(slot!==undefined){
+   if(typeof slot!='string'||!SWAP_SLOT_RX.test(slot))return bad('slot '+JSON.stringify(slot)+' is not a section key + index');
+   const m=SWAP_SLOT_RX.exec(slot),cur=(D.secs[m[1]]||[])[+m[2]];
+   if(!cur||cur.n!==x.n)return bad(e.date+' '+slot+' holds '+(cur?'"'+cur.n+'"':'nothing')+', not "'+x.n+'"')}
+  else{slot=null;for(const sk of EDIT_SECS){const i=(D.secs[sk]||[]).findIndex(c=>c&&c.n===x.n);if(i>=0){slot=sk+i;break}}
+   if(!slot)return bad('"'+x.n+'" is not in '+e.date+'\'s workout')}
+  const m=SWAP_SLOT_RX.exec(slot);
+  if(D.secs[m[1]][+m[2]]._rm||rm.some(r=>r.slot===slot))continue; // already removed
+  rm.push({slot,n:x.n,sess:D._sess||D.sess||null,at,src:'c'})}
+ if(add.length===rec.add.length&&rm.length===rec.rm.length)return false; // nothing new: already applied
+ const r={...rec,add,rm},why=validDayEdit(r);if(why)return bad(why);
+ if(!saveUserExercises(def.newEx))return false;
+ return saveDayEdit(e.date,r)}
 
 /* server-synced.json — Claude's back-channel for "I already sent these ids to the Sheet
    server-side." Union-merged into the phone's synced sets (monotone, so re-merging is

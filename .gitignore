@@ -5,10 +5,13 @@ shared-log.json
 server-synced.json
 autofill-state.json
 draft-state.json
+summary-state.json
 *.lock
 draft.poke
+autofill.poke
 draft.off
 autofill.off
+summary.off
 *.log
 *.log.prev
 *.tmp

@@ -3,6 +3,7 @@ food days, so a repeat is estimated as the remainder or skipped as a duplicate (
 `duplicateOf`); a local draft's numbers never reach the prompt; a failed Claude call leaves shared-log.json
 untouched. Never calls the real Claude CLI: run_claude is replaced, and the app dir is a tmp fixture."""
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -12,12 +13,16 @@ D = '2026-12-07'
 
 
 @pytest.fixture
-def af(tmp_path):
+def af(tmp_path, monkeypatch):
     (tmp_path / 'app').mkdir()
     (tmp_path / 'app' / 'config.js').write_text((REPO / 'app' / 'config.js').read_text(encoding='utf-8'), encoding='utf-8')
     (tmp_path / 'private').mkdir()
     (tmp_path / 'private' / 'food-defaults.md').write_text('Milk is 2%.', encoding='utf-8')
-    return load_script('autofill-food.py', [str(tmp_path), '--trigger=request'])
+    mod = load_script('autofill-food.py', [str(tmp_path), '--trigger=request'])
+    # pin the clock to the fixture's day: the inbox prune (PRUNE_DAYS) is measured from "now", so the real date
+    # would start deleting these 2026-12-07 entries 14 days later and fail the tests for no code change
+    monkeypatch.setattr(mod, 'now_utc', lambda: datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc))
+    return mod
 
 
 def write_app(tmp_path, meals, shared_entries=()):

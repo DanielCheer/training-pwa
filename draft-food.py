@@ -40,7 +40,7 @@ from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from food_common import (MACROS, now_iso, atomic_write, read_json, RunLock, load_nutrients, valid_num,
                          pending_food_entries, draft_inputs, draft_work, config_path, defaults_path, load_defaults,
-                         uploaded_photo, load_draft_gpu, nvidia_gpus, GpuConfigError)
+                         uploaded_photo, load_draft_gpu, nvidia_gpus, GpuConfigError, meal_group)
 
 ARGS     = [a for a in sys.argv[1:] if not a.startswith('--')]
 FLAGS    = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and '=' in a)
@@ -103,8 +103,21 @@ def build_prompt(defaults, nutrients, date, entry, has_photo):
     # for the sum check); nutrients (sugar/fiber/satf) are left to the final count.
     keys = list(MACROS)
     desc = (entry.get('n') or '').strip()
-    what = ('DJ typed: %s\n' % json.dumps(desc, ensure_ascii=False) if desc else 'DJ typed nothing.\n') + \
-           ('The photo shows the meal - use it to judge HOW MUCH.\n' if has_photo else 'There is no photo.\n')
+    gd = entry['gd'].strip() if isinstance(entry.get('gd'), str) else ''
+    if meal_group(entry) and not desc:
+        # v140: one photo of a multi-photo meal; the shared description covers every photo of it
+        n = entry.get('gn') if isinstance(entry.get('gn'), int) and not isinstance(entry.get('gn'), bool) else 0
+        what = ('This is one of %s photos of one meal. DJ described the whole meal: %s\n'
+                'Estimate ONLY what is visible in this photo.\n'
+                % (n or 'several', json.dumps(gd, ensure_ascii=False) if gd else '(nothing)'))
+    else:
+        what = ('DJ typed: %s\n' % json.dumps(desc, ensure_ascii=False) if desc else 'DJ typed nothing.\n') + \
+               ('The photo shows the meal - use it to judge HOW MUCH.\n' if has_photo else 'There is no photo.\n')
+    return _prompt(date, defaults, what, keys)
+
+
+def _prompt(date, defaults, what, keys):
+    """The one-meal prompt around `what` (the description / photo lines)."""
     return (
         "You estimate nutrition for ONE meal DJ ate (food day %s).\n\n"
         "## DJ's standing defaults (authoritative - apply them exactly)\n%s\n\n"
@@ -355,8 +368,11 @@ def save_state(st, result, error=None, snapshot_at=None):
 
 def prune(st, ls_pending_ids):
     cutoff = (datetime.now(timezone.utc) - timedelta(days=PRUNE_DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    # v145: a draft is kept PRUNE_DAYS whether or not its meal is still pending. Claude's count can land before
+    # the phone has copied the draft onto the meal (entry.draft); dropping it then lost the draft-vs-final
+    # comparison for good (12/14). draft_work only walks pending meals, so a kept draft is never re-drafted.
     st['drafts'] = {i: d for i, d in st['drafts'].items()
-                    if i in ls_pending_ids and isinstance(d, dict) and str(d.get('at', '')) >= cutoff}
+                    if isinstance(d, dict) and str(d.get('at', '')) >= cutoff}
     st['skipped'] = [s for s in st['skipped'] if isinstance(s, dict) and s.get('id') in ls_pending_ids
                      and str(s.get('at', '')) >= cutoff]
 

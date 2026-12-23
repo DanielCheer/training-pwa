@@ -39,14 +39,14 @@ same rule (`node harness/harness.js`, or `--private DIR`, or `--demo` to ignore 
 | Global | Shape | Used for |
 |---|---|---|
 | `GOAL` | `{bw, bfPct}` | goal text in the phase descriptions (`GOAL_STR` is derived from it here) and the Goal card's targets (lean-mass goal = `bw × (1 − bfPct/100)`) |
-| `STACK` | `[[icon, name, text], …]` | Fuel tab: supplement stack |
-| `APT` | `[[heading, text], …]` | Fuel tab: weekly protocol card (title = `PROFILE.aptTitle`) |
-| `DAY_TARGETS` | `{kcal:[lo,hi], p:[lo,hi], c:[lo,hi], f:[lo,hi]}` | Log bars, day verdict, Fuel targets |
-| `TEE` | number | Fuel tab surplus = `DAY_TARGETS.kcal − TEE` |
+| `STACK` | `[[icon, name, text], …]` | Fuel section (Home): supplement stack |
+| `APT` | `[[heading, text], …]` | Fuel section: weekly protocol card (title = `PROFILE.aptTitle`) |
+| `DAY_TARGETS` | `{kcal:[lo,hi], p:[lo,hi], c:[lo,hi], f:[lo,hi]}` | Meals bars, day verdict, Fuel targets |
+| `TEE` | number | Fuel section surplus = `DAY_TARGETS.kcal − TEE` |
 | `FOODS` | `[[name, kcal, p, c, f, sugar?, fiber?, satFat?], …]` | Staple foods with one default serving each (meal-plan reference; the in-app picker was removed in v131) |
-| `SHAKE_PRESETS` | `[{id, chip, n, items:[[FOODS name, servings], …]}]` | one-tap shake chips on the Log card (v139): macros are computed from `FOODS`; a tap logs a final meal (never pending). Every item must name a `FOODS` row (cfgFail otherwise); `[]` hides the row |
-| `PROFILE` | object, below | branding + the personal Home/Fuel/Log cards |
-| `SERVER` | `{push, inbox, autofill, drafts, photos, money?}` or `null` | which companion-server features exist (`money`: the Money tab, v128) |
+| `SHAKE_PRESETS` | `[{id, chip, n, items:[[FOODS name, servings], …]}]` | one-tap shake chips on the Meals tab's Log a Meal card (v139): macros are computed from `FOODS`; a tap logs a final meal (never pending). Every item must name a `FOODS` row (cfgFail otherwise); `[]` hides the row |
+| `PROFILE` | object, below | branding + the personal Home/Fuel/Meals cards |
+| `SERVER` | `{push, inbox, autofill, drafts, photos, money?, summary?}` or `null` | which companion-server features exist (`money`: the Money tab, v128; `summary`: the post-workout summary's status line and polling, v144 — stored summaries render without it) |
 
 `PROFILE` fields (strings may contain inline HTML; they are the owner's own text):
 `name`, `title` (page title + Home heading), `shortName` (home-screen label), `eyebrow`, `seasonWords?:{to, during}` (the Home hero's words around `SEASON`; default "to the season" / "in-season"), `tz` (named in the
@@ -60,12 +60,12 @@ The Goal card's bars are derived, never typed in: bodyweight from the latest `dj
 (`goal.bfNote` is appended to the body-fat goal). The demo keeps the scan numbers in one `SCAN` constant
 that both `scan` and its first rows read, so the card and the bars can't disagree.
 
-The Fuel tab's sample day computes its Total row and a "vs your targets" line from the item rows; its `intro`
+The Fuel section's sample day computes its Total row and a "vs your targets" line from the item rows; its `intro`
 and `note` may name a band with `{kcal}`, `{p}`, `{c}` or `{f}`, filled from `DAY_TARGETS` (never type the
 numbers into the prose: they go stale the day the targets move).
 
 `SERVER=null` is a static checkout (the public demo): no phone→PC push, no shared-log inbox, no
-auto-fill, no drafts, no photo upload; the Log tab's status strip says so. Network paths additionally need
+auto-fill, no drafts, no photo upload; the Meals tab's status strip says so. Network paths additionally need
 an http(s) origin (`HAS_SERVER`). The service worker registers on any http(s) origin regardless, so the
 demo works offline.
 
@@ -78,13 +78,13 @@ demo works offline.
 | `PHASES` | `[{n, d, c, bg, bd, t, heavy?}]` | `d` is filled by the date generator (keep it) |
 | `PHW` | `[weeks per phase]` | same length as `PHASES` (cfgFail otherwise) |
 | `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE`, `HOLD_END_WEEK` | derived | keep the derivation lines as in the demo; `HOLD_AT_PHASE` = a phase index to hold at, or `null` |
-| `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js`; a type with `effort:'sec'` (`hold`, `dbhold`) makes the exercise a timed hold: its sets log seconds; a plate type's `entry:'total'` (the `ez` bar) makes it default to a typed total instead of the plate picker (either way `weight` is the total) |
+| `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js` (each type has a `pick` label, v142: the custom-exercise form lists them; checked by `sanityCheck`); a type with `effort:'sec'` (`hold`, `dbhold`) makes the exercise a timed hold: its sets log seconds; a plate type's `entry:'total'` (the `ez` bar) makes it default to a typed total instead of the plate picker (either way `weight` is the total) |
 | `MUSCLE_GROUPS` | `{region: [tag, …]}` | body-map regions (`RG` in `app/diagrams.js`) → the exercise `t` tags that work them; the exercise-swap picker (v137) offers exercises sharing the swapped one's primary region (its first tag that maps). Regions must be `RG` keys (cfgFail otherwise); a tag may sit in several regions |
 | `TARGETS` | `{exerciseName: {t0, inc?, hold?}}` | Build-phase 🎯 seeds; `hold` = never ramp (a string is the reason shown); every key needs a load type |
 | `MON_VARIANTS` | `[[exercise…], …]` | Monday's main block rotates weekly through these (`DAYS` Monday) |
 | `DAYS` | 7 day objects, keys `mon`…`sun` | the first base week |
 | `BASE_EPOCHS` | `[{from, days, why, sessionPicker?}]`; a day may carry `sess` (a default `GYM_SESSIONS` id) | ascending; the first has `from:''`; history resolves through the epoch of its own date |
-| `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, avoid?, accessory?, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever; `avoid` lists weekday keys the session is never suggested for; `accessory:true` marks a short add-on session that is pickable but outside the rotation (never suggested, and a day it was picked on does not count as the last session trained) |
+| `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, avoid?, accessory?, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever; the id `custom` (`CUSTOM_SESSION_ID`, v146) is reserved for the custom workout and no session may use it, nor define `secs.cust` (the custom section) — `sanityCheck` fails loud; `avoid` lists weekday keys the session is never suggested for; `accessory:true` marks a short add-on session that is pickable but outside the rotation (never suggested, and a day it was picked on does not count as the last session trained) |
 | `GYM_REST` | `{id, lbl, focus, …, secs}` with every section empty | the stored "No gym" pick; on a weekday with a default session it records the skip |
 
 Day object: `{k, l, time, focus, map:[muscle keys], fin?, note, secs:{warm, power, main, core, prep?, str}}`.
@@ -103,6 +103,45 @@ exercise names through the override that was active on their date.
 `SEED` = `null` (a real install — its history is already in localStorage) or `{localStorageKey: value}`.
 On first open the engine writes each key that is still empty (objects are JSON-encoded) and sets the
 marker `dj-seeded`, so it never runs twice or overwrites data.
+
+## Custom exercises (v142)
+
+`dj-user-exercises` = `[{n, ld, region, rx?, at, hidden?}]`: exercises DJ created in the swap picker. `ld` is a
+`LOAD_TYPES` key, `region` a `MUSCLE_GROUPS` key (labelled by `RG_LABELS` in `app/diagrams.js`), `n` 2–60
+characters of letters, numbers, spaces and `( ) + . , : / -`, never a case-insensitive repeat of an exercise in
+the program. They join `exLibrary()` (a program name always wins) and `ldOf()`; never pruned, hide-only
+(`hidden: true` leaves the picker, old dates still resolve). `validUserExercise` is the one validator; a
+malformed stored row is skipped with a console error.
+
+## Custom workout (v146)
+
+`dj-custom-YYYY-MM-DD` = `{v:1, ex:[exercise names], name?, mode:'replace'|'add', was?, at, src?}`: the date's custom
+workout ("＋ Custom workout" on today's tab, or the inbox `custom-session`). `ex` holds at most `CUSTOM_MAX_EX` (30)
+unique names of 2–60 characters without quotes, backslashes or `< > &` (the program's own names may carry an em
+dash), resolved through `exLibrary()` (program + `dj-user-exercises`); `name` is up to 40 characters without quotes
+or apostrophes. In `replace` mode the date's pick `dj-session-<date>` is the reserved `CUSTOM_SESSION_ID` (`custom`)
+and `was` keeps the pick it replaced; in `add` mode the program day stays and the custom exercises sit beside it.
+Never pruned. It lives in the `custom: true` entry of `SECTIONS` (`cust`, before cardio, which must stay last), so
+card ids are `<weekday>cust<index>`; sets stay ordinary `dj-workout-log` rows with `day` = the weekday. The workout
+context (`dj-workout-ctx`) carries `custom` (the name, or `true`) only when the custom workout replaced the program.
+`validCustomSession` is the one validator; a malformed record is ignored with a console error.
+
+## Day edits (v147)
+
+`dj-dayedit-YYYY-MM-DD` = `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}`: exercises added to the
+date's programmed day ("＋ Add exercise" under a section's cards on today's tab) and cards removed from it (one tap on
+the ✕ in a card's header; the card collapses to a "removed for today · ↩ undo" row, no confirm). Today only: a
+permanent change is a new program epoch. `sec` is one of `EDIT_SECS` (every `SECTIONS` entry that is not `chkOnly`,
+not `special`, not `custom`); `slot` is section key + index (`main2`), the slot as the day resolves after swaps; `n`
+follows the custom-workout name rule (2–60 characters, HTML-safe; the program's em dashes are allowed); add names are
+unique; at most `DAY_EDIT_MAX_ADD` (= `CUSTOM_MAX_EX`) adds and `DAY_EDIT_MAX_RM` (60) removals, one per slot. An add
+is appended to its section (`_add`), a removal marks the slot's entry `_rm` while it still holds `n`; an add whose
+name is already in the day (or was swapped out of it: undo the swap instead) is refused by the UI and the inbox, and
+inert if stored. Removing the last added card of a section while it has no set, note or checkmark drops the add
+instead (the mis-tap case). Never pruned; the key is removed when both lists are empty. Rotation and
+`nextSession` are unchanged. The workout context carries `removed: [{slot, exercise}]` only when something was
+removed, and `added: true` on an added lift. `validDayEdit` is the one validator; a malformed record is ignored with
+a console error.
 
 ## localStorage namespace
 

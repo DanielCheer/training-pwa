@@ -16,7 +16,7 @@
 </head>
 <body>
 
-<!-- ══════════ HOME ══════════ -->
+<!-- ══════════ HOME (v141: Home + Why + Fuel in one page; the reference sections are collapsed) ══════════ -->
 <div class="pg on" id="pg-home">
   <div class="card hero">
     <div class="scan"></div>
@@ -26,6 +26,8 @@
     <div class="tl" id="tl"></div>
     <div class="tlx" id="tlx"></div>
   </div>
+
+  <div id="summarySlot"></div>
 
   <div class="card" id="goalCard"></div>
 
@@ -40,8 +42,6 @@
     <div id="bwList"></div>
   </div>
 
-  <div class="card" id="scanCard"></div>
-
   <div class="card">
     <div class="stitle" style="color:var(--pu)">The Week</div>
     <div id="wk"></div>
@@ -53,15 +53,58 @@
     <div class="small" style="margin-bottom:10px">Open any exercise card and log each set (weight × reps) as you go — saved here permanently, one row per set. The checkmarks track today's progress — they now stick through reloads (and reels) and reset the next morning; the logged sets are saved permanently regardless.</div>
     <div id="workoutHistory" style="margin-bottom:10px"></div>
     <button onclick="exportWorkoutCSV()" style="width:100%;padding:11px;border-radius:10px;background:var(--cy);color:#00110F;font-weight:800;font-size:13.5px">Export CSV</button>
-    <div class="small" style="margin:12px 0 6px"><b style="color:var(--tx)">Google Sheet sync</b> (optional) — paste your Apps Script Web App URL (see README for the one-time setup). "End Workout" sends anything new to it automatically.</div>
-    <label class="vh" for="sheetUrlIn">Google Sheet Apps Script URL</label>
-    <input id="sheetUrlIn" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveSheetUrl()" style="width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit">
   </div>
 
+  <details class="hsec" id="hsec-fuel" data-sec="fuel" ontoggle="homeSecToggled(this)">
+    <summary><span class="hsec-t">Fuel</span><span class="hsec-s" id="fuelSummary"></span></summary>
+    <div class="card">
+      <div class="stitle" style="color:var(--cy)">Daily Targets</div>
+      <div class="grid2" id="dailyTargets"></div>
+      <div class="small" style="margin-top:9px">That's a ~<span id="dtSurplus"></span> kcal surplus over your TEE (<span id="dtTee"></span>). Weigh in every Sun morning before the gym. Gaining <b style="color:var(--tx)">faster than ~0.75 lb/week after week 3</b> = you're adding fat, trim 150–200 kcal. Stalling 2 weeks = add 150.</div>
+    </div>
 
+    <div class="card">
+      <div class="stitle" style="color:var(--pu)">Meal Structure</div>
+      <div class="small" style="margin-bottom:9px">Total calories and protein decide body composition — meal count alone doesn't burn more fat or build more muscle. But at ~<span id="dtKcalMid"></span> kcal / <span id="dtPMid"></span> g protein a day, <b style="color:var(--tx)">4–5 meals</b> beats 2–3: easier to actually eat the volume without forcing it, and spreading protein into ~50 g doses roughly every 3–4 hours gives your muscles more separate windows to use it instead of one or two big boluses.</div>
+      <div class="grid2" id="mealSplits"></div>
+      <div class="small" style="margin-top:9px" id="mealTiming"></div>
+    </div>
+
+    <div class="card" id="sampleDayCard"></div>
+
+    <div class="card" id="shakesCard"></div>
+
+    <div class="card">
+      <div class="stitle" style="color:var(--ye)">Stack</div>
+      <div id="stack"></div>
+    </div>
+
+    <div class="card gcard">
+      <div class="stitle" id="aptTitle"></div>
+      <div id="apt"></div>
+    </div>
+  </details>
+  <details class="hsec" id="hsec-scan" data-sec="scan" ontoggle="homeSecToggled(this)">
+    <summary><span class="hsec-t">Body scan</span></summary>
+    <div class="card" id="scanCard"></div>
+  </details>
+  <details class="hsec" id="hsec-why" data-sec="why" ontoggle="homeSecToggled(this)">
+    <summary><span class="hsec-t">Why this plan</span></summary>
+    <div class="eyebrow">Plan Summary</div>
+    <h2 class="hsec-h">Why every piece exists</h2>
+    <div id="whycontent"></div>
+  </details>
+  <details class="hsec" id="hsec-sheet" data-sec="sheet" ontoggle="homeSecToggled(this)">
+    <summary><span class="hsec-t">Google Sheet sync</span></summary>
+    <div class="card">
+      <div class="small" style="margin-bottom:8px">Optional — paste your Apps Script Web App URL (see README for the one-time setup). "End Workout" sends anything new to it automatically.</div>
+      <label class="vh" for="sheetUrlIn">Google Sheet Apps Script URL</label>
+      <input id="sheetUrlIn" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveSheetUrl()" style="width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit">
+    </div>
+  </details>
 </div>
 
-<!-- ══════════ PLAN ══════════ -->
+<!-- ══════════ WORKOUT (page id stays pg-plan) ══════════ -->
 <div class="pg" id="pg-plan">
   <div class="row ph" id="phrow"></div>
   <div class="pban" id="pban"></div>
@@ -78,51 +121,14 @@
   </div>
 
   <div class="row" id="sessRow" style="display:none"></div>
+  <div id="customBar"></div>
 
   <div class="seg" id="segrow"></div>
+  <div id="reorderBar"></div>
   <div id="content"></div>
+  <div id="addBar"></div>
   <div class="note" id="dnote"></div>
   <button id="endWorkoutBtn" onclick="endDay()" style="width:100%;padding:13px;border-radius:11px;background:var(--gr);color:#00110F;font-weight:800;font-size:14px;margin-top:2px">🏁 End Workout — Save</button>
-</div>
-
-<!-- ══════════ WHY ══════════ -->
-<div class="pg" id="pg-why">
-  <div class="eyebrow">Plan Summary</div>
-  <h1 style="margin-bottom:12px">Why every piece exists</h1>
-  <div id="whycontent"></div>
-</div>
-
-<!-- ══════════ FUEL ══════════ -->
-<div class="pg" id="pg-fuel">
-  <div class="eyebrow">Nutrition · Supplements · Recovery</div>
-  <h1 style="margin-bottom:12px">Fuel</h1>
-
-  <div class="card">
-    <div class="stitle" style="color:var(--cy)">Daily Targets</div>
-    <div class="grid2" id="dailyTargets"></div>
-    <div class="small" style="margin-top:9px">That's a ~<span id="dtSurplus"></span> kcal surplus over your TEE (<span id="dtTee"></span>). Weigh in every Sun morning before the gym. Gaining <b style="color:var(--tx)">faster than ~0.75 lb/week after week 3</b> = you're adding fat, trim 150–200 kcal. Stalling 2 weeks = add 150.</div>
-  </div>
-
-  <div class="card">
-    <div class="stitle" style="color:var(--pu)">Meal Structure</div>
-    <div class="small" style="margin-bottom:9px">Total calories and protein decide body composition — meal count alone doesn't burn more fat or build more muscle. But at ~<span id="dtKcalMid"></span> kcal / <span id="dtPMid"></span> g protein a day, <b style="color:var(--tx)">4–5 meals</b> beats 2–3: easier to actually eat the volume without forcing it, and spreading protein into ~50 g doses roughly every 3–4 hours gives your muscles more separate windows to use it instead of one or two big boluses.</div>
-    <div class="grid2" id="mealSplits"></div>
-    <div class="small" style="margin-top:9px" id="mealTiming"></div>
-  </div>
-
-  <div class="card" id="sampleDayCard"></div>
-
-  <div class="card" id="shakesCard"></div>
-
-  <div class="card">
-    <div class="stitle" style="color:var(--ye)">Stack</div>
-    <div id="stack"></div>
-  </div>
-
-  <div class="card gcard">
-    <div class="stitle" id="aptTitle"></div>
-    <div id="apt"></div>
-  </div>
 </div>
 
 <!-- ══════════ MONEY (v128: read-only view of the budget sheet; shown only when SERVER.money) ══════════ -->
@@ -132,7 +138,7 @@
   <div id="moneyBody"></div>
 </div>
 
-<!-- ══════════ LOG ══════════ -->
+<!-- ══════════ MEALS (page id stays pg-log) ══════════ -->
 <div class="pg" id="pg-log">
   <div class="eyebrow">Macro Tracking</div>
   <h1 style="margin-bottom:12px">Food Log</h1>
@@ -185,11 +191,9 @@
 
 <nav>
   <button class="on" onclick="nav('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
-  <button onclick="nav('plan',this)"><svg viewBox="0 0 24 24"><path d="M4 7h4M4 12h4M4 17h4M12 7h8M12 12h8M12 17h8"/></svg>Plan</button>
-  <button onclick="nav('why',this)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1 1-1.1 1.8M12 17h.01"/></svg>Why</button>
-  <button onclick="nav('fuel',this)"><svg viewBox="0 0 24 24"><path d="M12 3c3 4 6 6.5 6 10a6 6 0 1 1-12 0c0-3.5 3-6 6-10z"/></svg>Fuel</button>
-  <button id="navMoney" style="display:none" onclick="nav('money',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>Money</button>
-  <button onclick="nav('log',this)"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v2H9zM8 11h8M8 15h5"/></svg>Log</button>
+  <button onclick="nav('plan',this)"><svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>Workout</button>
+  <button onclick="nav('log',this)"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v2H9zM8 11h8M8 15h5"/></svg>Meals</button>
+  <button id="navMoney" style="display:none" onclick="nav('money',this)"><span class="navemo" aria-hidden="true">💰</span>Money</button>
 </nav>
 
 <script src="app/config.js"></script>
@@ -202,6 +206,7 @@
 <script src="app/plan.js"></script>
 <script src="app/food.js"></script>
 <script src="app/money.js"></script>
+<script src="app/summary.js"></script>
 <script src="app/sync.js"></script>
 <script src="app/main.js"></script>
 </body>

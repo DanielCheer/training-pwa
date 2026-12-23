@@ -7,7 +7,8 @@
 #   server-watchdog.py (starts the draft model server on that same configured GPU)
 # One copy of each rule lives here so they can't drift apart.
 
-import json, os, re, shutil, subprocess, sys, time, tempfile
+import json
+import math, os, re, shutil, subprocess, sys, time, tempfile
 from datetime import datetime, timezone, timedelta
 
 MACROS = ('kcal', 'p', 'c', 'f')
@@ -312,12 +313,77 @@ def answered_ids(shared_entries):
             if isinstance(x, dict) and x.get('type') == 'food-update' and all(k in x for k in MACROS)}
 
 
+def countable_draft(entry, drafts=None, dup_ids=()):
+    """v145: the local estimate that counts (provisionally, marked approximate) for a PENDING meal, or None.
+    Mirrors draftCountable() in app/food.js: same inputs as the meal, numeric macros, not held by the guard,
+    and not reported as a duplicate by the final count. Looks at the phone's entry.draft first, then
+    draft-state.json's drafts (the PC may have one the phone has not copied yet)."""
+    if not (isinstance(entry, dict) and entry.get('pending') is True) or entry.get('id') in set(dup_ids or ()):
+        return None
+    for rec in (entry.get('draft'), (drafts or {}).get(entry.get('id'))):
+        if (isinstance(rec, dict) and same_inputs(entry, rec) and not rec.get('hold')
+                and all(valid_num(rec.get(k)) for k in MACROS)):
+            return rec
+    return None
+
+
+def _js_round(x):
+    """Math.round: halves go up (-22.5 -> -22), so the PC and the phone print the same number."""
+    return int(math.floor(x + 0.5))
+
+
+def estimate_bias(ls, min_n):
+    """v145: the local model's usual error - median signed % (estimate vs final) for kcal and protein over every
+    counted meal that kept its draft (not held). Mirrors draftAccuracy() in app/food.js. None below min_n."""
+    ks, ps = [], []
+    for k, v in (ls or {}).items():
+        if not k.startswith('dj-foodlog-'):
+            continue
+        try:
+            log = json.loads(v)
+        except (ValueError, TypeError):
+            continue
+        for e in log if isinstance(log, list) else []:
+            d = e.get('draft') if isinstance(e, dict) else None
+            if (e.get('pending') if isinstance(e, dict) else True) or not isinstance(d, dict) or d.get('hold'):
+                continue
+            if not (valid_num(d.get('kcal')) and valid_num(d.get('p')) and valid_num(e.get('kcal')) and e['kcal'] > 0):
+                continue
+            ks.append(_js_round((d['kcal'] - e['kcal']) / e['kcal'] * 100))
+            if valid_num(e.get('p')) and e['p'] > 0:
+                ps.append(_js_round((d['p'] - e['p']) / e['p'] * 100))
+    if len(ks) < min_n:
+        return None
+
+    def med(a):
+        if not a:
+            return None
+        a = sorted(a)
+        m = len(a) // 2
+        return _js_round(a[m] if len(a) % 2 else (a[m - 1] + a[m]) / 2)
+    return {'meals': len(ks), 'kcalPct': med(ks), 'proteinPct': med(ps)}
+
+
+def meal_group(entry):
+    """v140: the group id of a meal that is one photo of a multi-photo meal group ({g, gi, gn, gd}), else None."""
+    g = entry.get('g') if isinstance(entry, dict) else None
+    return g if isinstance(g, str) and g else None
+
+
+# a ready group member waits while a sibling's photo is not countable yet: the description covers all the photos
+GROUP_WAIT = {'waiting-photo': 'waiting-group', 'photo-missing': 'group-photo-missing'}
+
+
 def fill_work(ls, shared_entries, find_photo=None, photo_exists=None):
     """Pure: the pending meals the final count can estimate now.
     -> (ready, skipped, pending): ready = [(date, entry, photo_rel or None)], skipped = [{id, reason}]
     (waiting-photo: still queued on the phone; photo-missing: named but not on disk), pending = every
     pending meal not already answered in the inbox. find_photo(date, entry) -> 'food-photos/..' for a queued
-    photo whose upload already landed; photo_exists(rel) -> bool (default: assume it exists)."""
+    photo whose upload already landed; photo_exists(rel) -> bool (default: assume it exists).
+    v140 meal groups: members of one group (same `g`, across all dates - a member may have been re-dated) are
+    counted together. While any pending member waits for its photo, its ready siblings are skipped
+    `waiting-group` (`group-photo-missing` when a member's photo is missing on disk). Membership is what the
+    snapshot holds: a deleted, counted or already-answered member never blocks the rest."""
     done = answered_ids(shared_entries)
     pending = [(d, e) for (d, e) in pending_food_entries(ls) if e['id'] not in done]
     ready, skipped = [], []
@@ -330,6 +396,21 @@ def fill_work(ls, shared_entries, find_photo=None, photo_exists=None):
         if photo and photo_exists is not None and not photo_exists(photo):
             skipped.append({'id': e['id'], 'reason': 'photo-missing'}); continue
         ready.append((date, e, photo or None))
+    by_id = {e['id']: e for (_, e) in pending}
+    blocked = {}   # group id -> the sibling reason (missing outranks waiting: it will not resolve by itself)
+    for sk in skipped:
+        g = meal_group(by_id.get(sk['id']))
+        if g and blocked.get(g) != GROUP_WAIT['photo-missing']:
+            blocked[g] = GROUP_WAIT[sk['reason']]
+    if blocked:
+        keep = []
+        for item in ready:
+            g = meal_group(item[1])
+            if g in blocked:
+                skipped.append({'id': item[1]['id'], 'reason': blocked[g]})
+            else:
+                keep.append(item)
+        ready = keep
     return ready, skipped, pending
 
 
@@ -342,6 +423,111 @@ def carry_skipped(prev_skipped, new_skipped, filled=(), pending_ids=None):
     keep = [s for s in (prev_skipped or []) if isinstance(s, dict) and s.get('id') not in seen
             and (pending_ids is None or s.get('id') in pending_ids)]
     return keep + new
+
+
+CLAUDE_DENY = 'Bash,Edit,Write,NotebookEdit'
+
+
+def run_claude(app_dir, prompt, model, tools, timeout, log, claude=None):
+    """One headless `claude -p` call, shared by the meal count and the workout summary (v144). tools = the
+    built-in tools it may use (a tuple of names; () = none at all, `--tools ""`); shell/edit tools are always
+    denied. claude = the CLI path (callers resolve it so tests can stand it in). Returns (text, error)."""
+    claude = claude or find_claude()
+    if not claude:
+        return None, 'claude CLI not found'
+    names = ','.join(tools)
+    cmd = ['cmd', '/c', claude, '-p', '--tools', names]
+    if names:
+        cmd += ['--allowedTools', names]
+    cmd += ['--disallowedTools', CLAUDE_DENY, '--no-session-persistence', '--output-format', 'json']
+    if model:
+        cmd += ['--model', model]
+    try:
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding='utf-8',
+                              cwd=app_dir, timeout=timeout,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except subprocess.TimeoutExpired:
+        return None, 'claude timed out after %ds' % timeout
+    try:
+        env = json.loads(proc.stdout or '')
+    except ValueError:
+        if is_limit_error((proc.stdout or '') + (proc.stderr or '')):   # a limit printed as plain text
+            return None, 'claude error: ' + ((proc.stdout or '') + ' ' + (proc.stderr or '')).strip()[:200].replace('\n', ' ')
+        return None, 'claude output not JSON (rc=%s): %s' % (proc.returncode, ((proc.stdout or '') + (proc.stderr or ''))[:200].replace('\n', ' '))
+    if isinstance(env, list):   # newer CLIs emit the whole event list; the answer is the `result` event
+        env = next((x for x in reversed(env) if isinstance(x, dict) and x.get('type') == 'result'), None)
+    if not isinstance(env, dict):
+        return None, 'claude JSON had no result event (rc=%s)' % proc.returncode
+    denials = env.get('permission_denials') or []
+    if denials:
+        log('WARN: permission denials: %s' % json.dumps(denials)[:400])
+    if env.get('is_error'):
+        return None, 'claude error: %s' % str(env.get('result'))[:200]
+    log('claude ok: %ss, cost $%s' % (round((env.get('duration_ms') or 0) / 1000), env.get('total_cost_usd')))
+    return env.get('result') or '', None
+
+
+def append_inbox(path, new_entries, prune_days, now=None):
+    """Append to shared-log.json the agent way (docs/agent-contracts.md §2): re-read the file now, append, prune
+    entries older than prune_days, atomic write, read back. new_entries = a list, or a function of the file's
+    current entries returning the list (so "already answered" is decided against what is there right now).
+    -> (state, added): state 'ok' | 'unreadable' (touched nothing) | 'nothing' | 'write-error' | 'write-lost'."""
+    shared = read_json(path)
+    if not isinstance(shared, dict) or not isinstance(shared.get('entries'), list):
+        return 'unreadable', []
+    add = list(new_entries(shared['entries']) if callable(new_entries) else new_entries)
+    if not add:
+        return 'nothing', []
+    shared['entries'].extend(add)
+    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=prune_days)).strftime('%Y-%m-%d')
+    shared['entries'] = [x for x in shared['entries']
+                         if not (isinstance(x, dict) and isinstance(x.get('date'), str) and x['date'] < cutoff)]
+    if not atomic_write(path, shared):
+        return 'write-error', add
+    have = {x.get('id') for x in (read_json(path) or {}).get('entries', []) if isinstance(x, dict)}
+    if any(x.get('id') not in have for x in add):
+        return 'write-lost', add
+    return 'ok', add
+
+
+def counted_meals(ls, shared_entries, dates):
+    """Pure: the meals COUNTED on the given food days, with every number they carry -> [{date, id, n, at, kcal, p,
+    c, f, <nutrients>}] in date order: the phone's counted meals, the inbox's plain food entries, and a pending
+    meal whose full food-update is waiting in the inbox (counted with those numbers, its own `at`). One row per
+    id. Final numbers only: a pending meal's local draft is never part of it."""
+    rows, seen, pend = [], set(), {}
+    for date in sorted(dates):
+        try:
+            log = json.loads((ls or {}).get('dj-foodlog-' + date) or '[]')
+        except (ValueError, TypeError):
+            log = []
+        for e in log if isinstance(log, list) else []:
+            if not (isinstance(e, dict) and isinstance(e.get('id'), str)):
+                continue
+            if e.get('pending'):
+                pend[e['id']] = (date, e); continue
+            if valid_num(e.get('kcal')):
+                seen.add(e['id']); rows.append(_meal_row(date, e['id'], e, e))
+    for x in shared_entries or []:
+        if not (isinstance(x, dict) and x.get('date') in dates and valid_num(x.get('kcal'))):
+            continue
+        if x.get('type') is None and isinstance(x.get('id'), str) and x['id'] not in seen:   # a plain inbox meal
+            seen.add(x['id']); rows.append(_meal_row(x['date'], x['id'], x, x))
+        elif (x.get('type') == 'food-update' and isinstance(x.get('target'), str) and x['target'] not in seen
+                and all(valid_num(x.get(k)) for k in MACROS)):   # a final the phone has not merged yet
+            src = pend.get(x['target'], (None, {}))[1]
+            seen.add(x['target']); rows.append(_meal_row(x['date'], x['target'], dict(src, **x), src))
+    rows.sort(key=lambda r: r['date'])
+    return rows
+
+
+def _meal_row(date, mid, nums, entry):
+    row = {'date': date, 'id': mid, 'n': str(nums.get('n') or entry.get('n') or ''), 'at': entry.get('at')}
+    for k, v in nums.items():
+        if k not in row and k not in ('id', 'type', 'target', 'date', 'pending', 'draft', 'photo', 'photoQueued', 'src',
+                                      'g', 'gi', 'gn', 'gd', 'preset') and valid_num(v):
+            row[k] = v
+    return row
 
 
 def find_claude():

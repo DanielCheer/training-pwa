@@ -11,7 +11,7 @@ from conftest import assert_tmp
 import serve
 
 ALLOWED = ['/', '/index.html', '/?v=1', '/index.html#x', '/sw.js', '/manifest.json', '/styles.css',
-           '/shared-log.json', '/server-synced.json', '/autofill-state.json', '/draft-state.json', '/upload',
+           '/shared-log.json', '/server-synced.json', '/autofill-state.json', '/draft-state.json', '/summary-state.json', '/upload',
            '/app/main.js', '/data/profile.js', '/icons/icon-192.png',
            '/food-photos/2026-10-26-f-1.jpg', '/videos/clip.mp4', '/videos/my%20clip.mp4']
 
@@ -28,6 +28,7 @@ REFUSED = [
     # sources and logs
     '/serve.py', '/food_common.py', '/draft-food.py', '/autofill-food.py', '/server-watchdog.py',
     '/serve-access.log', '/draft.log', '/server-watchdog.log', '/autofill.lock',
+    '/workout-summary.py', '/summary_common.py', '/summary.log', '/summary.lock',
     # nested paths and the private overlay itself
     '/app/sub/x.js', '/food-photos/a/b.jpg', '/private/data/profile.js', '/private/server.json',
     '/harness/harness.js', '/tests/conftest.py', '/README.md', '/../index.html/../device-logs.json',

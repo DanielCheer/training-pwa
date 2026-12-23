@@ -14,9 +14,10 @@ script derives its paths from its own location, so the folder can live anywhere.
     manifest.json
     food-defaults.md        shorthand → numbers for the meal estimator (required by autofill)
     server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"]}
+    summary-brief.md        the owner's rules for the post-workout summary (required by workout-summary.py)
     harness/                private harness sections + the single-file baseline
 <app>/device-logs.json      runtime state written by the scripts (all gitignored)
-<app>/shared-log.json  server-synced.json  autofill-state.json  draft-state.json
+<app>/shared-log.json  server-synced.json  autofill-state.json  draft-state.json  summary-state.json
 <app>/food-photos/  videos/  exports/
 <app>/*.log  *.lock  *.off  draft.poke
 ```
@@ -88,11 +89,25 @@ still proves the watchdog is alive.
 
 Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or unregister the task.
 
+## Post-workout summary (v144)
+
+`serve.py` starts `workout-summary.py` after a push once a workout is due (End Workout tapped, or `idleMin` since
+the last set), or from its one timer when that moment comes; see `docs/agent-contracts.md` §9. Setup:
+
+- `private/server.json` `"summary": {"model": null, "enabled": true, "idleMin": 30, "minSets": 3, "foodDays": 7,
+  "maxAgeH": 48, "maxPerDay": 2}` (`null` = the CLI default model). No block = off. Restart `serve.py` after
+  changing it.
+- `private/summary-brief.md`: the owner's rules (training rules, goal, food targets, allergies). Required; start
+  from `docs/workout-summary-brief-template.md`.
+- `SERVER.summary: true` in `private/data/profile.js` shows the card's status line and polls after End Workout.
+- Test against a scratch copy: `python workout-summary.py /path/to/scratch --trigger=manual`.
+
 ## Pausing things
 
 | File in `<app>` | Effect |
 |---|---|
 | `autofill.off` | the meal count exits immediately (per meal, nightly and Count now); new meals go to the local draft |
+| `summary.off` | no post-workout summary is started (queued workouts wait) |
 | `draft.off` | no drafts are spawned, and the watchdog stops (re)starting the model server, freeing its memory |
 
 ## Logs and state
@@ -103,6 +118,7 @@ Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or
 | `server-watchdog.log` | watchdog | faults, restarts, daily heartbeat |
 | `ollama-draft.log` | the model server | its own log, rotated at 5 MB (the watchdog reads it for the GPU check); `ollama-3070.log` is the pre-v132 one |
 | `autofill.log`, `autofill-state.json` | autofill-food.py | one line per counted meal and errors with the call's cost; the status strip's state |
+| `summary.log`, `summary-state.json` | workout-summary.py (+ serve.py's spawn lines) | one line per summary written, rejected answer or error; the Home card's status |
 | `draft.log`, `draft-state.json` | draft-food.py | one line per draft or skip with timing; the drafts themselves |
 
 ## Deploying a change
@@ -111,7 +127,7 @@ Pause it with an `autofill.off` file in `<app>`. To stop it entirely, disable or
 2. Run `node harness/harness.js` (with and without the overlay: `--demo`) and `python -m pytest -q`.
 3. Bump `VERSION` in `sw.js` for any shell change and add a `CHANGELOG.md` entry; without a new version,
    phones keep serving the old cached shell.
-4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py` or `food_common.py` changed (stop
+4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py`, `food_common.py` or `summary_common.py` changed (stop
    it; the watchdog restarts it within 5 minutes, or run the watchdog once).
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.

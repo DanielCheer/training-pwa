@@ -185,7 +185,7 @@ const DRAFT_EPI=`;(function(){var c={};var D='2026-10-18',Y='2026-10-17';
    'f-Y':{kcal:400,p:20,c:50,f:12,of:{n:'oats',photo:''},at:'2026-10-17T15:45:00Z',src:'text'},
    'f-ghost':{kcal:5,p:1,c:1,f:0,of:{n:'x',photo:''},at:'2026-10-18T15:45:00Z'}},skipped:[]});
  c.A1=E('f-A');c.C1=E('f-C');c.H1=E('f-H');c.tot1=dayFoodTotals(D);c.totY=dayFoodTotals(Y);
- c.verdict1=dayVerdict(c.tot1);c.verdictIfProv=dayVerdict(Object.assign({},c.tot1,{final:c.tot1.prov}));
+ c.verdict1=dayVerdict(c.tot1);c.verdictDone=dayVerdict(Object.assign({},c.tot1,{unknown:[]}));
  setDS({lastRun:'2026-10-18T15:46:00Z',lastResult:'drafted',drafts:{},skipped:[{id:'f-D',reason:'estimator-unsure',of:{n:'mystery bowl',photo:''},transient:false,at:'2026-10-18T15:59:30Z'}]});
  renderFoodLog();renderMealHistory();
  c.list1=document.getElementById('logList').innerHTML;c.totals1=document.getElementById('logTotals').innerHTML;
@@ -238,7 +238,7 @@ if(OVERLAY&&fs.existsSync(PRIV_EPIS))Object.assign(EPIS,require(PRIV_EPIS));
 
 function makeEl(id){return{id,innerHTML:'',textContent:'',value:'',dataset:{},
  style:{},classList:{_s:new Set(),add(){for(var i=0;i<arguments.length;i++)this._s.add(arguments[i])},remove(){for(var i=0;i<arguments.length;i++)this._s.delete(arguments[i])},toggle(c,f){if(f===undefined){this._s.has(c)?this._s.delete(c):this._s.add(c)}else{f?this._s.add(c):this._s.delete(c)}},contains(c){return this._s.has(c)}},
- appendChild(){},removeChild(){},remove(){},insertAdjacentHTML(){},setAttribute(){},getAttribute(){return null},
+ appendChild(){},insertBefore(){},removeChild(){},remove(){},insertAdjacentHTML(){},setAttribute(){},getAttribute(){return null},
  querySelector(){return null},querySelectorAll(){return[]},addEventListener(){},focus(){},click(){},href:'',download:''};}
 
 function run(src,pinY,pinM,pinD,opts){

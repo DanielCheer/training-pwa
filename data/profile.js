@@ -6,17 +6,17 @@
 const GOAL={bw:175,bfPct:12};
 const GOAL_STR=GOAL.bw+' lb @ ~'+GOAL.bfPct+'% body fat';
 
-/* Fuel tab: supplement stack — [icon, name, how/why]. */
+/* Fuel (Home section): supplement stack — [icon, name, how/why]. */
 const STACK=[["🔑","Creatine Monohydrate","5 g/day, any time of day. Expect a pound or two of water weight in the first weeks — that's muscle hydration, not fat."],
 ["🔑","Whey Protein","1–2 scoops/day to close the gap to the protein target on days real food falls short."],
 ["➕","Vitamin D3","1000–2000 IU/day through the darker months."]];
 
-/* Fuel tab: weekly mobility protocol — [heading, items]. Card title: PROFILE.aptTitle. */
+/* Fuel (Home section): weekly mobility protocol — [heading, items]. Card title: PROFILE.aptTitle. */
 const APT=[["🔵 Mobilize","Hips (90/90, couch stretch) · thoracic spine (foam roller) · ankles (wall drill)"],
 ["⚡ Every session","5-minute general warm-up · two ramp-up sets before the first heavy lift"],
 ["❌ Never","Skipping the warm-up on a heavy day · testing a max without a spotter or safety pins"]];
 
-/* Daily macro bands — the Log tab bars, the day verdict and the Fuel tab all read these. */
+/* Daily macro bands — the Meals tab bars, the day verdict and the Fuel section all read these. */
 const DAY_TARGETS={kcal:[2700,2900],p:[160,180],c:[300,340],f:[75,90]};
 const TEE=2600; // estimated total daily energy expenditure — the Fuel-tab surplus prose derives from DAY_TARGETS minus this
 
@@ -84,5 +84,6 @@ const PROFILE={
 };
 
 /* Companion-server features (serve.py + the PC agents). null = a static checkout with none of them:
-   no phone→PC push, no shared-log inbox, no auto-fill, no drafts, no photo upload. */
+   no phone→PC push, no shared-log inbox, no auto-fill, no drafts, no photo upload. A real install lists the ones
+   it runs: {push, inbox, autofill, drafts, photos, money?, summary?} (summary: the v144 post-workout summary). */
 const SERVER=null;

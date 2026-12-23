@@ -25,6 +25,18 @@ nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;display
 nav button{flex:1;background:none;color:var(--mu);font-size:11.5px;font-weight:700;letter-spacing:.4px;padding:8px 2px;border-radius:10px;display:flex;flex-direction:column;gap:3px;align-items:center}
 nav button.on{color:var(--cy)}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav .navemo{width:22px;height:22px;font-size:19px;line-height:22px;text-align:center}/* v141: the Money tab's 💰, sized like the SVG icons */
+
+/* v141 Home: collapsed reference sections (Fuel, Body scan, Why, Sheet sync); open/closed kept in dj-home-open */
+details.hsec{margin-bottom:12px}
+details.hsec>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 16px;background:var(--card);border:1px solid var(--bd);border-radius:14px;cursor:pointer}
+details.hsec>summary::-webkit-details-marker{display:none}
+details.hsec>summary::after{content:"›";margin-left:auto;color:var(--mu);font-size:20px;font-weight:800;transition:transform .15s}
+details.hsec[open]>summary{margin-bottom:12px}
+details.hsec[open]>summary::after{transform:rotate(90deg)}
+.hsec-t{font-size:12.5px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--tx)}
+.hsec-s{font-size:12px;color:var(--mu);font-weight:700}
+.hsec-h{font-size:21px;font-weight:800;letter-spacing:-.3px;margin:4px 0 12px}
 
 /* scanline hero */
 .hero{position:relative;overflow:hidden}
@@ -66,7 +78,16 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;st
 
 /* exercise rows */
 .ex{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;overflow:hidden}
-.exh{display:flex;align-items:center;gap:10px;padding:12px 13px;cursor:pointer}
+.exh{display:flex;align-items:center;gap:10px;padding:12px 13px;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}/* v143: a long-press lifts the card, not the iOS text menu */
+.ex.lifted{position:relative;z-index:20;box-shadow:0 10px 26px rgba(0,0,0,.6);border-color:var(--cy);opacity:.96}
+.reobar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.custbar{margin:0 0 8px}/* v146: the custom workout's name + mode row above its cards */
+.ex.rmd{background:var(--card2);opacity:.75}/* v147: a card removed for today — the slim row with ↩ undo */
+.ex.rmd .exh{padding:7px 13px;cursor:default}
+.ex.rmd .n{font-size:14px;font-weight:600;color:var(--mu)}
+.ex.rmd .r{font-size:12px;color:var(--mu)}
+.mvbtns{display:flex;gap:4px;flex:none}
+.mvbtn{width:44px;height:44px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--cy);font-size:15px;font-weight:800}
 .chk{width:23px;height:23px;min-width:23px;padding:0;border-radius:50%;border:2px solid var(--dim);display:flex;align-items:center;justify-content:center;font-size:13px;color:#00110F;background:transparent}
 .chk.on{background:var(--gr);border-color:var(--gr)}
 .exn{flex:1}
@@ -111,6 +132,8 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;st
 /* "New version ready" — shown when a service-worker update lands mid-session */
 .toast{position:fixed;left:14px;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);border:1px solid var(--cy);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .toast button{background:var(--cy);color:#00110F;font-weight:800;border-radius:8px;padding:8px 14px;font-size:13px}
+.toastbtns{display:flex;gap:6px;align-items:center}
+.toast .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);padding:8px 11px}
 .small{font-size:12.5px;color:var(--mu);line-height:1.55}
 .gcard{border:1px solid #14532D;background:#071410}
 .gcard .stitle{color:var(--gr)}
@@ -166,3 +189,13 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;st
 .mcal-d{border-radius:7px;min-height:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.15}
 .mcal-d span{font-size:10px;font-weight:800}
 .mcal-d.today b{text-decoration:underline}
+
+/* v144 workout summary card (Home) */
+.wshl{font-size:15px;font-weight:800;line-height:1.35;margin-bottom:8px}
+.wsh{font-size:11.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin:10px 0 4px}
+.wsl{margin:0 0 0 18px;font-size:12.5px;line-height:1.5;color:#CFE2DC}
+.wsp{color:#CFE2DC}
+.wsfood{border-top:1px solid var(--bd);margin-top:10px;padding-top:2px}
+.wsold{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px}
+.wsold>summary,.wsitem>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--mu);padding:6px 0;min-height:32px}
+.wsitem{margin-left:6px}

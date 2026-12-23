@@ -267,6 +267,9 @@ function playImg(src){const v=$("lbVideo"),im=$("lbImg");v.style.display="none";
 /* ───────── MUSCLE MAP ───────── */
 const RG={chest:[0,"e",30,32,11,6],deltF:[0,"e2",17,27,4.5,4,43,27,4.5,4],bic:[0,"e2",14,38,3.5,6,46,38,3.5,6],abs:[0,"e",30,45,6,8],hipfx:[0,"e2",25,54,3,4,35,54,3,4],quad:[0,"e2",25,64,4,9,35,64,4,9],add:[0,"e",30,60,3,5],
 upback:[1,"e",30,30,10,6],lats:[1,"e2",22,38,4,7,38,38,4,7],lowback:[1,"e",30,48,5,4],tri:[1,"e2",14,38,3.5,6,46,38,3.5,6],glute:[1,"e",30,56,8,5],ham:[1,"e2",25,68,4,8,35,68,4,8],calf:[1,"e2",25,82,3.5,6,35,82,3.5,6]};
+/* v142: what each region is called where DJ picks one (the custom-exercise form); sanityCheck: every RG key has one. */
+const RG_LABELS={chest:'Chest',deltF:'Front delts',bic:'Biceps',abs:'Abs',hipfx:'Hip flexors',quad:'Quads',add:'Adductors',
+ upback:'Upper back',lats:'Lats',lowback:'Lower back',tri:'Triceps',glute:'Glutes',ham:'Hamstrings',calf:'Calves'};
 function bodySVG(view,hot){
  let r="";
  for(const[k,v]of Object.entries(RG)){if(v[0]!=view)continue;const h=hot.includes(k)?" hot":"";

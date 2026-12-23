@@ -31,8 +31,8 @@
 # claude CLI default); the AUTOFILL_MODEL env var overrides it.
 # Pause with an `autofill.off` file in the app dir.
 
-import json, os, re, sys, time, subprocess
-from datetime import datetime, timezone, timedelta
+import json, os, re, sys, time, subprocess   # subprocess: tests stand in subprocess.run (food_common.run_claude uses it)
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
@@ -57,6 +57,11 @@ OFF        = os.path.join(APP_DIR, 'autofill.off')
 POKE       = os.path.join(APP_DIR, 'autofill.poke')   # serve.py touches it on every meal push/upload (activity)
 MAX_PASSES = 3                                        # a meal run re-counts when meals land mid-run, at most this often
 PRUNE_DAYS = 14
+
+
+def now_utc():
+    """The run's clock (UTC). One seam so tests can pin "now" instead of depending on the real date."""
+    return datetime.now(timezone.utc)
 CLAUDE_TIMEOUT = 600
 LOCK_STALE_S   = CLAUDE_TIMEOUT + 120   # serve.py reads this file's mtime with the same rule
 STALE_SNAPSHOT_H = 24
@@ -144,35 +149,67 @@ def wake_draft_fallback(ls):
 def counted_context(ls, shared_entries, dates):
     """Pure: what is ALREADY counted on the given food days, so the estimator can spot a pending meal
     that repeats one (DJ logs a photo, then Claude adds the same meal from chat). -> [(date, id, name, kcal)]:
-    the phone's counted meals plus the inbox's food entries for those dates, one row per id. Final numbers
-    only: a pending meal's local draft is never part of it (the final stays independent of the draft)."""
-    rows, seen = [], set()
-    for date in sorted(dates):
-        try:
-            log = json.loads((ls or {}).get('dj-foodlog-' + date) or '[]')
-        except (ValueError, TypeError):
-            log = []
-        for e in log if isinstance(log, list) else []:
-            if isinstance(e, dict) and not e.get('pending') and isinstance(e.get('id'), str) and valid_num(e.get('kcal')):
-                seen.add(e['id']); rows.append((date, e['id'], str(e.get('n') or ''), e['kcal']))
-    for x in shared_entries or []:
-        if not (isinstance(x, dict) and x.get('date') in dates and valid_num(x.get('kcal'))):
+    the phone's counted meals plus the inbox's food entries for those dates, one row per id (v144:
+    food_common.counted_meals, which the workout summary reads with every macro). Final numbers only: a pending
+    meal's local draft is never part of it (the final stays independent of the draft)."""
+    rows = food_common.counted_meals(ls, shared_entries, dates)
+    return [(r['date'], r['id'], r['n'], r['kcal']) for r in rows]
+
+
+def group_ids(ls):
+    """v140: {meal id: group id} for every meal on the phone that is one photo of a multi-photo group."""
+    out = {}
+    for k, v in (ls or {}).items():
+        if not k.startswith('dj-foodlog-'):
             continue
-        if x.get('type') is None and isinstance(x.get('id'), str) and x['id'] not in seen:   # a plain inbox meal
-            seen.add(x['id']); rows.append((x['date'], x['id'], str(x.get('n') or ''), x['kcal']))
-        elif (x.get('type') == 'food-update' and isinstance(x.get('target'), str) and x['target'] not in seen
-                and all(valid_num(x.get(k)) for k in MACROS)):   # a final the phone has not merged yet
-            seen.add(x['target']); rows.append((x['date'], x['target'], str(x.get('n') or ''), x['kcal']))
-    return rows
+        try:
+            entries = json.loads(v)
+        except (ValueError, TypeError):
+            continue
+        for e in entries if isinstance(entries, list) else []:
+            if isinstance(e, dict) and isinstance(e.get('id'), str) and food_common.meal_group(e):
+                out[e['id']] = e['g']
+    return out
 
 
-def build_prompt(defaults, nutrients, items, counted=()):
-    lines = []
-    for i, (date, e, full) in enumerate(items, 1):
-        lines.append('%d. id: %s | food day: %s | logged at: %s\n   description: %s\n   photo: %s'
-                     % (i, e['id'], date, e.get('at') or 'unknown',
-                        json.dumps(e.get('n', ''), ensure_ascii=False), full or 'none'))
-    done = ['- %s | id: %s | %s | %g kcal' % (d, i, json.dumps(n, ensure_ascii=False), k) for (d, i, n, k) in counted]
+def group_description(members):
+    """The group's shared description (gd, the same on every member); '' when none was typed."""
+    return next((e['gd'] for (_, e, _) in members if isinstance(e.get('gd'), str) and e['gd'].strip()), '')
+
+
+def build_prompt(defaults, nutrients, items, counted=(), groups_of=None):
+    """items = [(date, entry, photo path or None)]. v140: members of a meal group (several photos staged with
+    one description) are one block: the shared description once, then each member's id, food day and photo.
+    groups_of = {meal id: group id} for the counted rows (a sibling counted in an earlier run is tagged)."""
+    lines, groups, order = [], {}, []
+    for it in items:
+        g = food_common.meal_group(it[1])
+        if g is None:
+            order.append(('meal', it))
+        else:
+            if g not in groups:
+                groups[g] = []; order.append(('group', g))
+            groups[g].append(it)
+    label = {}
+    i = 0
+    for kind, x in order:
+        i += 1
+        if kind == 'meal':
+            date, e, full = x
+            lines.append('%d. id: %s | food day: %s | logged at: %s\n   description: %s\n   photo: %s'
+                         % (i, e['id'], date, e.get('at') or 'unknown',
+                            json.dumps(e.get('n', ''), ensure_ascii=False), full or 'none'))
+            continue
+        members = sorted(groups[x], key=lambda it: it[1].get('gi') if isinstance(it[1].get('gi'), int) else 0)
+        label[x] = 'meal group %d' % i
+        lines.append('%d. MEAL GROUP (%d photos of one meal, one shared description)\n   description: %s\n   members:\n%s'
+                     % (i, len(members), json.dumps(group_description(members), ensure_ascii=False),
+                        '\n'.join('   - id: %s | food day: %s | logged at: %s | photo: %s'
+                                   % (e['id'], date, e.get('at') or 'unknown', full or 'none') for (date, e, full) in members)))
+    groups_of = groups_of or {}
+    done = ['- %s | id: %s | %s | %g kcal%s' % (d, i, json.dumps(n, ensure_ascii=False), k,
+                                                 ' | same group as %s' % label[groups_of[i]] if groups_of.get(i) in label else '')
+            for (d, i, n, k) in counted]
     keys = list(MACROS) + nutrients
     example = '{' + ','.join('"%s":%s' % (k, v) for k, v in zip(['id'] + keys, ['"f-123"', 930, 70, 52, 50] + [5] * len(nutrients))) + ',"n":"optional cleaned-up name"}'
     return (
@@ -191,48 +228,34 @@ def build_prompt(defaults, nutrients, items, counted=()):
         "nutrition before estimating. If you estimate instead, put the basis in the name as \"[est.: ...]\".\n"
         "- Estimate: " + ', '.join(keys) + " (kcal, then grams).\n"
         "- \"n\" is optional: return it only to replace DJ's shorthand with a clear name (e.g. expanding \"gom\").\n"
+        + (GROUP_RULES if groups else "") +
         "- If an item cannot be estimated at all, return {\"id\":\"...\",\"skip\":true,\"reason\":\"short reason\"} - never guess zeros.\n"
         "- Output ONLY a raw JSON array, one object per id listed, no markdown fences, no prose:\n"
         "  [" + example + "]\n"
     )
 
 
+GROUP_RULES = (
+    "- A MEAL GROUP is one meal shot as several photos, with ONE description for all of them. Match each part of the "
+    "description to the photo that shows it. Each member's numbers cover ONLY what its own photo shows; every item "
+    "described is counted exactly once across the group. An item described but shown in no photo goes on the most "
+    "related member, and that member's \"n\" says so.\n"
+    "- Every group member needs its own \"n\" (what its photo shows).\n"
+    "- Two photos of the same food: count it on one member and return the other as "
+    "{\"id\":\"...\",\"skip\":true,\"duplicateOf\":\"<that sibling's id>\",\"reason\":\"duplicate\"}.\n"
+    "- A row \"same group as meal group N\" under Already counted is a photo of that group counted earlier: count only the rest.\n")
+
+
+AUTOFILL_TOOLS = ('Read', 'WebSearch', 'WebFetch')   # read the photos, look up published nutrition
+
+
 def run_claude(prompt):
-    """One headless call. Returns (text, error). Read-only + web lookups; no shell/edit tools."""
+    """One headless call (food_common.run_claude). Returns (text, error). Read-only + web lookups; no shell/edit
+    tools. A thin wrapper so tests can stand it in."""
     claude = find_claude()
     if not claude:
         return None, 'claude CLI not found'
-    cmd = ['cmd', '/c', claude, '-p',
-           '--tools', 'Read,WebSearch,WebFetch',
-           '--allowedTools', 'Read,WebSearch,WebFetch',
-           '--disallowedTools', 'Bash,Edit,Write,NotebookEdit',
-           '--no-session-persistence', '--output-format', 'json']
-    model = claude_model()
-    if model:
-        cmd += ['--model', model]
-    try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding='utf-8',
-                              cwd=APP_DIR, timeout=CLAUDE_TIMEOUT,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    except subprocess.TimeoutExpired:
-        return None, 'claude timed out after %ds' % CLAUDE_TIMEOUT
-    try:
-        env = json.loads(proc.stdout or '')
-    except ValueError:
-        if food_common.is_limit_error((proc.stdout or '') + (proc.stderr or '')):   # a limit printed as plain text
-            return None, 'claude error: ' + ((proc.stdout or '') + ' ' + (proc.stderr or '')).strip()[:200].replace('\n', ' ')
-        return None, 'claude output not JSON (rc=%s): %s' % (proc.returncode, ((proc.stdout or '') + (proc.stderr or ''))[:200].replace('\n', ' '))
-    if isinstance(env, list):   # newer CLIs emit the whole event list; the answer is the `result` event
-        env = next((x for x in reversed(env) if isinstance(x, dict) and x.get('type') == 'result'), None)
-    if not isinstance(env, dict):
-        return None, 'claude JSON had no result event (rc=%s)' % proc.returncode
-    denials = env.get('permission_denials') or []
-    if denials:
-        log('WARN: permission denials: %s' % json.dumps(denials)[:400])
-    if env.get('is_error'):
-        return None, 'claude error: %s' % str(env.get('result'))[:200]
-    log('claude ok: %ss, cost $%s' % (round((env.get('duration_ms') or 0) / 1000), env.get('total_cost_usd')))
-    return env.get('result') or '', None
+    return food_common.run_claude(APP_DIR, prompt, claude_model(), AUTOFILL_TOOLS, CLAUDE_TIMEOUT, log, claude=claude)
 
 
 def main():
@@ -315,11 +338,12 @@ def count_once():
         write_state('nothing-ready', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, pending_ids=pending_ids); return 0
 
     by_date = {e['id']: date for (date, e, _) in items}
-    by_desc = {e['id']: e.get('n', '') for (_, e, _) in items}
+    by_desc = {e['id']: e.get('n') or e.get('gd') or '' for (_, e, _) in items}
     counted = counted_context(ls, shared['entries'], set(by_date.values()))
     counted_ids = {i for (_, i, _, _) in counted}
+    group_of = {e['id']: food_common.meal_group(e) for (_, e, _) in items if food_common.meal_group(e)}
 
-    text, err = run_claude(build_prompt(defaults, nutrients, items, counted))
+    text, err = run_claude(build_prompt(defaults, nutrients, items, counted, group_ids(ls)))
     if err:
         bo = backoff_after_error(read_json(STATE, retries=0), err)
         log('ERROR: %s - retry after %s%s' % (err, bo['autoRetryAt'], ' (usage limit)' if bo['limit'] else ''))
@@ -337,14 +361,20 @@ def count_once():
         write_state('parse-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='estimator returned no JSON array', pending_ids=pending_ids, backoff=backoff_after_error(read_json(STATE, retries=0), 'estimator returned no JSON array')); wake_draft_fallback(ls); return 1
 
     updates, answered = [], set()
+    # v140: a group member may be a duplicate of a SIBLING that this same answer counts
+    estimated = {r['id'] for r in results if isinstance(r, dict) and r.get('id') in by_date
+                 and r.get('skip') is not True and all(valid_num(r.get(k)) for k in MACROS)}
     for r in results:
         if not isinstance(r, dict) or r.get('id') not in by_date:
             continue
         rid = r['id']; answered.add(rid)
         if r.get('skip') is True:
             sk = {'id': rid, 'reason': 'estimator-skip: ' + str(r.get('reason') or '')[:120]}
-            if r.get('duplicateOf') in counted_ids:   # structured, and only an id that really is counted
-                sk['duplicateOf'] = r['duplicateOf']
+            dup = r.get('duplicateOf')
+            sibling = (dup in estimated and dup != rid and group_of.get(rid) is not None
+                       and group_of.get(dup) == group_of.get(rid))
+            if dup in counted_ids or sibling:   # structured, and only an id that really is counted
+                sk['duplicateOf'] = dup
             skipped.append(sk); continue
         if not all(valid_num(r.get(k)) for k in MACROS):
             skipped.append({'id': rid, 'reason': 'invalid-numbers'}); continue
@@ -354,6 +384,8 @@ def count_once():
                 vals[k] = round(float(r[k]), 1)
         if isinstance(r.get('n'), str) and 0 < len(r['n'].strip()) <= 200:
             vals['n'] = r['n'].strip()
+        elif rid in group_of:   # the rule asks for one; the numbers still land, the row shows "Photo i of N"
+            log('WARN: group member %s answered without a name' % rid)
         updates.append((rid, by_date[rid], vals))
     for rid in by_date:
         if rid not in answered:
@@ -363,40 +395,36 @@ def count_once():
         log('WARN: nothing usable from claude for %d item(s)' % len(items))
         write_state('nothing-usable', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
 
-    # re-read shared-log to narrow the race with an interactive Claude writing the same file
-    shared = read_json(SHARED)
-    if not isinstance(shared, dict) or not isinstance(shared.get('entries'), list):
+    # re-read shared-log at write time (food_common.append_inbox) to narrow the race with an interactive Claude
+    now = now_utc()
+    stamp = now.strftime('%Y%m%dT%H%M%SZ')
+    filled = []
+
+    def new_entries(existing):
+        now_done = answered_ids(existing)
+        out = []
+        for i, (rid, date, vals) in enumerate(updates):
+            if rid in now_done:
+                continue
+            ent = {'id': 'u-%s-auto-%d' % (stamp, i), 'type': 'food-update', 'date': date, 'target': rid}
+            ent.update(vals)
+            out.append(ent); filled.append(rid)
+        return out
+    how, added = food_common.append_inbox(SHARED, new_entries, PRUNE_DAYS, now=now)
+    if how == 'unreadable':
         log('ERROR: shared-log unreadable at write time')
         write_state('shared-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='shared-log unreadable at write time', pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
-    now_done = answered_ids(shared['entries'])
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    new_ids, filled = [], []
-    for i, (rid, date, vals) in enumerate(updates):
-        if rid in now_done:
-            continue
-        ent = {'id': 'u-%s-auto-%d' % (stamp, i), 'type': 'food-update', 'date': date, 'target': rid}
-        ent.update(vals)
-        shared['entries'].append(ent)
-        new_ids.append(ent['id']); filled.append(rid)
-        log('filled %s %s -> "%s" %gkcal %gp %gc %gf' % (rid, json.dumps(by_desc.get(rid, ''), ensure_ascii=False),
-            vals.get('n', ''), vals['kcal'], vals['p'], vals['c'], vals['f']))
-    if not filled:
+    if how == 'nothing':
         write_state('already-filled', skipped=skipped, snapshot_at=snapshot_at, pending_ids=pending_ids, backoff=NO_BACKOFF); return 0
-
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=PRUNE_DAYS)).strftime('%Y-%m-%d')
-    shared['entries'] = [x for x in shared['entries']
-                         if not (isinstance(x, dict) and isinstance(x.get('date'), str) and x['date'] < cutoff)]
-
-    if not atomic_write(SHARED, shared):
+    if how == 'write-error':
         log('ERROR: failed to write shared-log')
         write_state('write-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='shared-log write failed', pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
-    # verify-after-write: the shared-log has a known concurrent-writer race
-    check = read_json(SHARED) or {}
-    have = {x.get('id') for x in check.get('entries', []) if isinstance(x, dict)}
-    lost = [i for i in new_ids if i not in have]
-    if lost:
-        log('ERROR: %d food-update(s) vanished after write: %s' % (len(lost), lost))
-        write_state('write-lost', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='%d updates lost after write' % len(lost), pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
+    if how == 'write-lost':   # verify-after-write: the shared-log has a known concurrent-writer race
+        log('ERROR: food-update(s) vanished after write: %s' % [x['id'] for x in added])
+        write_state('write-lost', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='%d updates lost after write' % len(added), pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
+    for x in added:
+        log('filled %s %s -> "%s" %gkcal %gp %gc %gf' % (x['target'], json.dumps(by_desc.get(x['target'], ''), ensure_ascii=False),
+            x.get('n', ''), x['kcal'], x['p'], x['c'], x['f']))
     write_state('filled', filled=filled, skipped=skipped, pending=len(pending) - len(filled), snapshot_at=snapshot_at, pending_ids=pending_ids, backoff=NO_BACKOFF)
     return 0
 

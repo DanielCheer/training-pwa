@@ -17,7 +17,7 @@ console.log('\n=== 35. Meal log — capture now, count once a day (v116) ===');
  ok(m.tot&&m.tot.final.kcal===500&&m.tot.prov.kcal===500&&m.tot.pend===2&&m.tot.waiting===2&&m.tot.n===3,'pending meals without a draft excluded from final AND provisional totals ('+JSON.stringify(m.tot&&{k:m.tot.final.kcal,p:m.tot.pend})+')');
  ok(/pending/.test(m.logList)&&/2 meals pending/.test(m.logTotals),'pending shown on rows + in the totals card');
  ok(!/2026-10-17/.test(m.mealHistory),'the open food day is not duplicated into Meal History');
- ok(/still pending/.test(m.verdict),'day verdict flags incomplete totals');
+ ok(/2 meals not counted yet/.test(m.verdict)&&!/short on protein|kcal under/.test(m.verdict),'day verdict flags incomplete totals and makes no under call (v145)');
  if(a.probe){ // a companion server is configured: the strip is live
   ok(/Count now · 2 pending/.test(m.syncStatus),'status strip offers Count now with the pending count');
   ok(/never synced/.test(m.syncStatus),'status strip warns when the phone has never synced');

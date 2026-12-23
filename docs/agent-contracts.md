@@ -61,11 +61,14 @@ Entry types:
 | `workout` | `{id, date, day, exercise, weight, sets, reps, sec?, note?, unit?, ld?, plates?, drops?}` | a logged set (one entry per set); a timed hold sends `sec` (seconds) with `reps: null`; `unit`, `ld` and `plates` are type-checked before they are kept; `drops` is `[{weight, reps}]` (weight in the set's unit, or null for bodyweight; reps a whole number ≥ 1) and is dropped with a console error if malformed or on a timed set |
 | `workout-update` | `{id, date, target, weight?, reps?, sec?, unit?, ld?, note?, plates?, exercise?}` | patches the set whose `id === target`; `reps: null` / `sec: null` clear the field |
 | `workout-drops` | `{id, date, target, drops}` | appends drop sets (`[{weight, reps}]`, as on `workout`) to the set whose `id === target`; ignored on a timed set (v136) |
-| `swap` | `{id, date, slot, from, to, sess?}` | swaps the exercise in `slot` (section key + index, e.g. `main1`) on that date, as the card's ⇄ does; `to` must be an exercise in the program; applies only while the slot still resolves to `from` (v137) |
+| `swap` | `{id, date, slot, from, to, sess?}` | swaps the exercise in `slot` (section key + index, e.g. `main1`) on that date, as the card's ⇄ does; `to` must be an exercise in the program or one of the owner's custom exercises (`dj-user-exercises`, v142); applies only while the slot still resolves to `from` (v137) |
+| `custom-session` | `{id, date, name?, mode?: 'replace'\|'add', exercises: [{n, ld?, region?, rx?}]}` | the date's custom workout (v146, `dj-custom-<date>`), as "＋ Custom workout" builds one: a name the app does not know needs `ld` + `region` and is added to `dj-user-exercises` (`validUserExercise`); `replace` (the default for a new one) picks `custom` for that date and keeps the replaced pick in `was`. An existing record for the date is merged: new names are appended, `name`/`mode` replace its own when given. Validated before anything is written; a malformed entry is skipped with a console error and marked imported |
+| `day-edit` | `{id, date, add?: [{n, sec, ld?, region?, rx?}], remove?: [{n, slot?}]}` | v147: adds exercises to / removes cards from that date's programmed day (`dj-dayedit-<date>`), as "＋ Add exercise" and the card's ✕ do. `sec` is one of the editable sections (`warm`, `power`, `main`, `core`, `prep`); an unknown name needs `ld` + `region` and is added to `dj-user-exercises`; a removal without `slot` is found by name in the day as it resolves now (a `slot` must hold that name). A name already in the day, or a card already removed, is skipped (idempotent); a name swapped out of the day is refused. Validated before anything is written; a malformed entry is skipped with a console error and marked imported. A phone older than v147 leaves the entry unimported until it updates; to add for such a phone, send a `custom-session` with `mode: 'add'` |
 | `cardio` | `{id, date, activity, min}` | a cardio entry |
 | `weigh` | `{id, date, w}` | a weigh-in (one per day; an existing one wins) |
 | `food-update` | `{id, date, target, kcal?, p?, c?, f?, n?, photo?, sugar?, fiber?, satf?}` | patches a meal in place; carrying **all four** of kcal/p/c/f also clears `pending` |
 | `food-move` | `{id, date, from, target}` | moves a meal whole from food day `from` to `date` |
+| `workout-summary` | `{id: 'ws-<date>-<n>', date, day, sess, sets, model, at, sections: {headline, progress[], improve[], add[], goal, next[], food: {verdict, changes[]}, flags[]}}` | the post-workout summary (v144, §9): stored in `dj-workout-summaries` (newest first, one per id, capped) and shown on Home; a malformed one is skipped with a console error and marked imported |
 
 Retry semantics: an update or move whose target is not on the phone yet is **not** marked imported, so it
 is retried on every sync. A move also waits while the meal's photo is still queued for upload. A move is
@@ -96,13 +99,24 @@ failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the paths fr
 1. Read `device-logs.json` (falling back to `.prev.json`) and collect every `pending` meal across all dates
    (`food_common.fill_work`). Skip meals whose photo is still queued and not yet on disk (`waiting-photo`) or
    missing on disk (`photo-missing`), and meals that already have a full `food-update` waiting in the inbox.
+   **Meal groups (v140).** Meals sharing a `g` (several photos staged with one description `gd`, across all
+   dates, so a re-dated member stays in its group) are counted together: while any pending member is
+   `waiting-photo`, its ready siblings are skipped `waiting-group` (`group-photo-missing` when a member's photo
+   is missing). Membership is what the snapshot holds: a deleted, counted or already-answered member never blocks.
 2. Send all of them in **one** headless call: `claude -p` with `Read,WebSearch,WebFetch` allowed and
    `Bash,Edit,Write,NotebookEdit` disallowed, plus the owner's food-defaults file (shorthand → numbers),
    which lives in `private/` and is required (missing → `config-error`). Nutrient keys come from
-   `NUTRIENTS` in `app/config.js`, never a hand-kept copy.
+   `NUTRIENTS` in `app/config.js`, never a hand-kept copy. A group is one block: the shared description once,
+   then each member's id, food day and photo. The rules: match each part of the description to the photo that
+   shows it, each member's numbers cover only its own photo, every described item is counted exactly once
+   across the group (one with no photo goes on the most related member, whose `n` says so), `n` is required for
+   group members, and a second photo of the same food is `{skip, duplicateOf: <sibling id>}`. Siblings counted in
+   an earlier run are listed under "already counted" tagged "same group".
 3. The model returns a JSON array, one object per id, or `{id, skip: true, reason}`. Python validates every
    number and does all file I/O: valid answers become `food-update` entries; anything else stays pending
-   with its reason.
+   with its reason. A `duplicateOf` is kept when it names a counted meal, or (v140) a sibling in the same
+   group that this same answer estimates. A group member answered without `n` keeps its numbers (WARN in the
+   log; the row reads "Photo i of N"); a member the answer omits stays pending for the next run.
 4. Write `autofill-state.json` (served network-only to the status strip):
    `{v: 3, lastRun, startedBy, lastResult, filled[], skipped[{id, reason, duplicateOf?}], pending, snapshotAt, durationS, error,
    failures, autoRetryAt, limit, limitReset}`. v3: skips carry forward while their meal is still pending (so a
@@ -145,13 +159,21 @@ count replaces it.
 - **State.** `{v: 1, lastRun, startedBy, lastResult, error, model, durationS, snapshotAt,
   drafts: {<id>: {date, of: {n, photo}, kcal, p, c, f, src, basis, at, model, ms, hold?}}, skipped: [{id, reason, of, transient, at}]}`.
   `of` records the inputs; if the meal's name or photo changes, the draft is stale.
+- **Meal groups (v140).** Still one photo per request. A nameless group member's prompt carries the shared
+  description as context ("one of N photos of one meal") with the rule "estimate ONLY what is visible in this photo".
 - **On the phone.** `applyDrafts()` copies a newer draft onto the meal as `entry.draft`. It never clears
-  `pending`. `dayFoodTotals()` returns `{n, pend, final, draft, prov, unsure, waiting}` and no flat macros:
-  `prov` (= `final` + drafts that pass `draftCountable()`: current, not held, not a reported duplicate) feeds
-  the Today card only; Meal History, the day verdict and review, Review meals, the CSV's macro columns, the
-  Sheet and the autofill read `final`. Photo drafts run high and are not scaled; the card says so. When the
-  final count lands (the `food-update` merge clears `pending`), the draft leaves `prov` by construction and
-  stays on the entry ("draft was ≈N"), so draft-vs-final accuracy can be measured.
+  `pending`. `dayFoodTotals()` returns `{n, pend, final, draft, prov, est, unknown, unsure, waiting}` and no flat
+  macros: `prov` (= `final` + drafts that pass `draftCountable()`: current, not held, not a reported duplicate)
+  feeds the Today card, Meal History (every day) and the day verdict and review, always marked ≈ while a draft
+  is in it; `est` names those meals and `unknown` the pending meals with nothing countable ("not counted yet",
+  never 0; the verdict makes no "under" call while any exist). The CSV's macro columns (blank while pending),
+  the Sheet and the autofill read `final`. When the final count lands (the `food-update` merge clears `pending`
+  and sets `countedBy: 'claude'`; typing all four numbers sets `'manual'`), the draft leaves `prov` by
+  construction and stays on the entry, shown as "local est. A kcal / B g → Claude C / D (local was N% low)".
+  `draftAccuracy()` gives the median signed error over every compared meal (held drafts excluded), shown once
+  `DRAFT_BIAS_MIN_N` meals have both numbers; display only, it never scales a draft (v145).
+  `draft-food.py` keeps a draft `PRUNE_DAYS` whether or not its meal is still pending (v145), so a count that
+  lands before the phone copies the draft no longer loses the comparison.
 - **Agent rules.** Never copy draft numbers into a `food-update`, never write drafts to the inbox, and never
   include `entry.draft` in the counting prompt, so the final estimate stays independent.
 
@@ -194,6 +216,57 @@ finds every block by its column-A label and every column by header text, so rows
 - The phone keeps the last good copy in `money-state` (not a `dj-` key, so it never rides the device push).
 - The script's `doPost` (dedup by an `Id` column, `manual-match` for a hand-typed twin) is in place for the
   receipt batch (v129); nothing calls it yet.
+
+## 9. Post-workout summary: `workout-summary.py` (v144, optional)
+
+After a workout, headless Claude writes a short summary of the session **and the food around it**, shown at the
+top of Home. Config: `private/server.json` `"summary": {"model": null, "enabled": true, "idleMin": 30,
+"minSets": 3, "foodDays": 7, "maxAgeH": 48, "maxPerDay": 2}` (exact keys, validated loudly; no block = off) plus
+the owner's rules in `private/summary-brief.md` (required; missing = `config-error`; template:
+`docs/workout-summary-brief-template.md`).
+
+- **The context comes from the phone.** The target engine is JS; Python never re-implements it nor parses
+  `data/*.js`. Every set logged or deleted and End Workout write `dj-workout-ctx` (one, overwritten, today only):
+  `{v:1, date, day, sess, focus, note, custom?, name, phase:{i,n,held}, week, goal, repCap, dayTargets, nutrients[], shakes[],
+  lifts:[{slot, sec, exercise, swapFor?, rx, ld, timed, hold, target:{kind, weight, unit, text}|null}], lastSetAt,
+  endedAt}`. `target` is `targetFor()`, the rule the card shows; `hold` is the `TARGETS` hold reason. v146: `custom`
+  (the custom workout's name, or `true`) is present only when a custom workout replaced the program that day (`sess`
+  is then `custom`): the context gets `workout.custom`, an empty `previousNext`, one "Off-program session" rule in the
+  prompt, and the run writes no `lastNext`. v147: `removed: [{slot, exercise}]` (after `lifts`) is present only when
+  something was taken off today's program, and a lift added for the day carries `added: true` (a removed one is not
+  in `lifts`): the context gets `workout.removed` and one "Day edits" rule (removed = on purpose, never a miss).
+- **When.** `summary_common.summary_due`: the context's date has `minSets` sets; End Workout was tapped
+  (`endedAt`) or `idleMin` passed since `lastSetAt`; at most `maxAgeH` old; not summarised yet (a second one only
+  when End Workout is tapped again with more sets, up to `maxPerDay`); neither this summary nor the meal count is
+  backed off. `serve.py` checks after every push and spawns `workout-summary.py` (`summary.lock`, never
+  `autofill.lock`); otherwise it arms ONE re-armable timer for the next moment that could change the answer
+  (`lastSetAt + idleMin`, or a backoff's `autoRetryAt`), also at server start from `device-logs.json`. No polling.
+- **The call.** One `claude -p` with no tools (`--tools ""`), the brief, generic rules (no diagnosis; rehab
+  stays within the program's own rx and says stop + see a professional if pain rises; no RIR/RPE terms; an
+  incomplete food day is never a shortfall) and the context: today's sets with drops, the last 4 sessions of each
+  lift trained, the targets and rx, today's notes (the archive rows for the date + live slot notes, named through
+  the context's slots), cardio, the last 8 weigh-ins, the dates trained in the last 14 days, the previous summary's
+  `next` list for the same session; and the last `foodDays` food days (today marked "in progress as of HH:MM"):
+  counted meals with their hour and every number, totals against the day targets. A pending meal whose full
+  `food-update` waits in the inbox counts with those numbers; one still pending is listed by name as uncounted,
+  left out of the totals, and its day is flagged incomplete. v145: a pending meal with a countable local draft
+  (`food_common.countable_draft`, the phone's `entry.draft` or `draft-state.json`) is listed under `estimated`
+  `[{name, by:'local model', kcal, p, c, f}]` instead, with `totalsWithEstimates`; `totals` stay finals only, and
+  `food.localEstimateBias` `{meals, kcalPct, proteinPct}` (or null below `DRAFT_BIAS_MIN_N`) says how far off
+  the local model usually is. A meal count in flight
+  (`autofill.lock`) is waited for up to 2 minutes.
+- **The answer.** One JSON object `{headline, progress[], improve[], add[], goal, next[], food:{verdict,
+  changes[]}, flags[]}`; lists and texts within `SUMMARY_LIMITS` (`app/config.js`, read by Python too). Wrong
+  types, too long, or any `RIR` / `RPE` / "reps in reserve" is rejected (`summary_common.validate_summary`), asked
+  once more, and then recorded (`rule-violation` / `invalid-output`), never written.
+- **Failure.** No local-model fallback. A failed or rejected call keeps the workout `queued` and backs off with the
+  meal count's rule (a usage limit's reset + 1 min, else 15 min doubling to 6 h).
+- **State.** `summary-state.json` (served network-only): `{v:1, lastRun, startedBy, lastResult, error,
+  queued:{date, sets}|null, done:{<date>:{count, sets, endedAt, at}}, lastNext:{<session>:[...]}, failures,
+  autoRetryAt, limit, limitReset, durationS}`. The Home card's status line reads it ("Writing…", "waiting for the
+  Claude limit until ~7:00 AM", "failed: …").
+
+`summary.off` in the app folder pauses it.
 
 ## 7. POST hardening (every endpoint)
 

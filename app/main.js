@@ -1,5 +1,5 @@
-/* app/main.js — startup: profile cards, Why/Fuel/Home renders, foreground sync, timeline, rest timer, foreground re-resolve, service-worker registration. Loads last. */
-/* Profile cards — the owner's personal Home/Fuel/Log content comes from PROFILE (data/profile.js),
+/* app/main.js — startup: profile cards, Home renders (incl. its Why/Fuel sections, v141), foreground sync, timeline, rest timer, foreground re-resolve, service-worker registration. Loads last. */
+/* Profile cards — the owner's personal Home/Fuel/Meals content comes from PROFILE (data/profile.js),
    so the engine and the markup carry no personal data. Runs before every other render: the goal
    card holds the .js-season span filled just below. */
 const FLAG_STY={lo:'background:#132B3C;color:#7BB8D4',ok:'background:#0A2A1A;color:var(--gr)',hi:'background:#2A1408;color:var(--or)'};
@@ -50,7 +50,7 @@ function renderGoalCard(){
  el.querySelectorAll('.js-season').forEach(s=>s.textContent=SEASON_STR)}
 renderProfileCards();
 
-/* WHY + FUEL render */
+/* Why + Fuel render (collapsed sections on Home since v141) */
 $("whycontent").innerHTML=whyList().map(w=>`<div class="card"><div class="stitle" style="color:${w.c}">${w.t}</div><div style="font-size:12px;line-height:1.65;color:#CFE2DC">${w.b}</div></div>`).join("");
 $("stack").innerHTML=STACK.map((s,i)=>`<div style="display:flex;gap:10px;padding:8px 0;${i<STACK.length-1?'border-bottom:1px solid var(--bd)':''}"><span>${s[0]}</span><div><div style="font-size:12px;font-weight:700">${s[1]}</div><div class="small" style="margin-top:1px">${s[2]}</div></div></div>`).join("");
 $("apt").innerHTML=APT.map(a=>`<div style="margin-bottom:10px"><div style="font-size:11px;font-weight:800;color:var(--gr)">${a[0]}</div><div style="font-size:11px;color:#D1FAE5;line-height:1.55;margin-top:2px">${a[1]}</div></div>`).join("");
@@ -62,8 +62,21 @@ document.querySelectorAll('.js-season').forEach(el=>el.textContent=SEASON_STR);
 function renderWk(){$("wk").innerHTML=DAYS.map(b=>{const d=dayObj(b.k);
  return `<div class="li" style="align-items:center"><b style="color:var(--or);font-size:11px;min-width:34px">${d.l}</b><div style="flex:1"><div style="font-size:12.5px;font-weight:700">${d.focus}${d._ov?' <span style="color:var(--ye)">· ✈ this wk</span>':''}</div><div class="small">${d.time}${d.secs.power.length?" · ⚡ power first":""}</div></div></div>`}).join("")}
 renderWk();
+/* v141: Home's collapsed sections (details.hsec: fuel, scan, why, sheet) — closed by default; what DJ opened
+   or closed is remembered in dj-home-open ({fuel,scan,why,sheet}: booleans). One ontoggle handler writes it,
+   startup applies it; a malformed value is ignored (console error), never a crash. */
+const HOME_SECS=['fuel','scan','why','sheet'];
+function loadHomeOpen(){const raw=localStorage.getItem('dj-home-open');if(raw==null)return {};
+ try{const o=JSON.parse(raw);if(o&&typeof o=='object'&&!Array.isArray(o))return o}catch(e){}
+ console.error('dj-home-open is malformed — ignored: '+String(raw).slice(0,80));return {}}
+function applyHomeOpen(){const o=loadHomeOpen();HOME_SECS.forEach(k=>{const el=$("hsec-"+k);if(el)el.open=o[k]===true})}
+function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS.includes(k))return;
+ const o=loadHomeOpen(),v=!!el.open;if(o[k]===v)return; // applyHomeOpen's own toggles write nothing new
+ o[k]=v;lsSet('dj-home-open',JSON.stringify(Object.fromEntries(HOME_SECS.filter(s=>typeof o[s]=='boolean').map(s=>[s,o[s]]))))}
+applyHomeOpen();
 renderBW();
 renderWorkoutStats();
+renderSummaryCard();
 renderSheetUrl();
 renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
@@ -73,6 +86,7 @@ if(HAS_SERVER){
  const fgSync=()=>{syncServerSyncedIds().then(()=>syncSharedLog()).then(()=>flushPhotoQueue()).then(()=>pushDeviceLogs());
   fetchAutofillState().then(()=>renderFoodLog());
   fetchMoney(); // v128: no-op unless SERVER.money
+  fetchSummaryState().then(()=>renderSummaryCard()); // v144: no-op unless SERVER.summary
   refreshDrafts()};
  /* v132: the drafts are what changes while DJ is away (the PC drafts the meal he just logged), so every
     return to the app refetches them — not only when the 60 s full-sync gate opens. */
@@ -170,15 +184,17 @@ let foodDaySig=todayKey();
    Updates land in ONE launch: sw.js skips waiting + claims, so a new VERSION takes over this page and
    fires `controllerchange`. Right after launch (nothing typed yet) the page just reloads onto the new
    shell; later, or with unsaved text in any field, it offers a reload instead of throwing that text
-   away. The very first install also fires controllerchange (no controller → one) — not an update. */
+   away. The very first install also fires controllerchange (no controller → one) — not an update.
+   The toast can be dismissed (✕): the new shell is already installed, so the next launch opens on it anyway (v148). */
 const BOOT_AT=Date.now(),SW_AUTO_RELOAD_MS=5000;
 function hasUnsavedText(){ // a field whose value differs from what it was rendered with = typed, not saved
  return [...document.querySelectorAll('textarea,input')].some(el=>!['file','hidden','checkbox','radio','button','submit'].includes(el.type)&&el.value!==el.defaultValue)}
 function showUpdateToast(){
  if($("swToast"))return;
  const t=document.createElement('div');t.id='swToast';t.className='toast';t.setAttribute('role','status');
- t.innerHTML='<span>New version ready</span><button type="button" onclick="location.reload()">Reload</button>';
+ t.innerHTML='<span>New version ready</span><span class="toastbtns"><button type="button" onclick="location.reload()">Reload</button><button type="button" class="toastx" aria-label="Dismiss — the update applies next time the app opens" onclick="dismissUpdateToast()">✕</button></span>';
  document.body.appendChild(t)}
+function dismissUpdateToast(){const t=$("swToast");if(t)t.remove()} // once per update: controllerchange won't fire again for it
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
  const hadController=!!navigator.serviceWorker.controller;let reloading=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{

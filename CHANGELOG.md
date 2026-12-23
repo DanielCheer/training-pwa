@@ -2,6 +2,189 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v148
+App:
+- The "New version ready" toast has a ✕ next to Reload. Dismissing it just hides it: the new version is already
+  installed, so the app opens on it the next time it's launched (nothing typed is lost either way).
+
+## v147
+App:
+- Add or remove an exercise on today's program. Every card of an exercise section (Warmup, Power, Main, Core/Hip,
+  Prep) on today's tab has a ✕ in its header: one tap removes it for today and leaves a slim row, "~~Name~~ removed
+  for today · N sets stay in history · ↩ undo" (no confirm dialog; the undo is one tap). "＋ Add exercise" under the
+  cards of those sections opens the v146 picker (search, All exercises, + New exercise, From your history) plus
+  "Added last time" (what was added to this section the last time this session was trained); the pick appears as a
+  normal card at the end of the section with its rx, target, "last" line, drop sets and notes.
+- Today only (a permanent change is a new program epoch). Sets already logged on a removed card stay in the log,
+  history, CSV, Sheet and targets. The session rotation is unchanged. A section tab counts live cards only and stays
+  while every card in it is removed (so the undo is reachable). Removing the last added card of a section while it is
+  still clean (no set, note or checkmark) simply un-adds it. An exercise swapped out today cannot be added (undo the
+  swap instead); added cards have no ⇄.
+- New key `dj-dayedit-<date>` `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}` (never pruned,
+  mirrored by the push), resolved at read time in `dayObj`: custom workout → adds → swaps → removals. A removed entry
+  stays in its list (`_rm`) so no card id shifts; `validDayEdit` is the one validator for the UI, the loader and the
+  inbox; a malformed record is ignored with a console error. New config `DAY_EDIT_MAX_ADD` (= `CUSTOM_MAX_EX`) and
+  `DAY_EDIT_MAX_RM` (60); the editable sections are derived (`EDIT_SECS`), and `SWAP_SLOT_RX` now reads them.
+- Reorder: a section that gained exercises keeps its order per date (`"<date>|<section>"` in `dj-order`); without
+  one, the session's order applies to the programmed cards and the added ones follow. Reset clears the per-date
+  order first, then the session's.
+- The CSV gains a DAY EDITS block (Date, Action, Section, Exercise, Session) when any exist. With no day edits the
+  Workout tab renders as in v146 plus the header ✕ on today's cards and the empty `#addBar`.
+- The cardio tab now clears the reorder bar (it used to keep the previous section's "⇅ Reorder").
+- New inbox type `day-edit` (`{id, date, add?:[{n, sec, ld?, region?, rx?}], remove?:[{n, slot?}]}`).
+Server:
+- The workout context carries `removed: [{slot, exercise}]` (only when something was removed) and `added: true` on an
+  added lift; the summary prompt gains one "Day edits" rule then (removed = on purpose, never a miss). Only
+  `workout-summary.py` reads it (a fresh process per run), so `serve.py` needs no restart.
+Tests: harness P47 (new), private §51 on the real 12/20 leg day (fixtures), private §01 drops the new ✕ before its
+byte-diff, private §38's skeleton list gains `#addBar`; pytest for the day-edit context and prompt rule. Demo and
+private snapshots rebaselined for the header ✕ only.
+
+## v146
+App:
+- Custom workout (DJ: "a custom button so I can input whatever workout, like yesterday where I followed a friend's
+  routine — that way I can do it in app instead of in notes"). "＋ Custom workout" on today's tab starts one: by
+  default it replaces today's program (every other exercise section is hidden, cardio stays) and opens the new
+  Custom tab, with an optional name, "Keep today's program too" (the program's sections come back beside it) and
+  Cancel while it is empty (the session pick it replaced comes back). "＋ Add exercise" reuses the swap picker's
+  search, "All exercises" and "+ New exercise" form; exercises are appended, ✕ removes one only while it has no set
+  and no note today, and the order can be dragged like any section. Tapping a session chip leaves replace mode
+  without deleting anything; on another tab the bar says "Resume custom workout (N)".
+- Sets are ordinary `dj-workout-log` rows (`day` = the weekday, no slot), so targets, the "last" line, drop sets,
+  notes and the summary work unchanged. A replaced day does not advance the session rotation. Workout history
+  labels the date with the custom workout's name; the CSV gains a CUSTOM WORKOUTS block (Date, Name, Mode,
+  Exercises) when one exists.
+- New key `dj-custom-<date>` `{v:1, ex, name?, mode, was?, at, src?}` (never pruned, mirrored by the push), the
+  `cust` section in `SECTIONS` (`custom: true`, before cardio), the reserved pick `CUSTOM_SESSION_ID` (`custom`,
+  checked by `sanityCheck`) and `CUSTOM_MAX_EX` (30). Resolved at read time in `dayObj`, after the picked session
+  and before swaps. `validCustomSession` is the one validator for the UI, the loader and the inbox; a malformed
+  record is ignored with a console error. With no record the Workout tab renders as in v145 (plus the empty
+  `#customBar`).
+- New inbox type `custom-session` (`{id, date, name?, mode?, exercises:[{n, ld?, region?, rx?}]}`): defines an
+  unknown exercise from `ld` + `region`, merges into an existing record, keeps the replaced pick in `was`; used to
+  backfill a past day.
+Server:
+- The workout context carries `custom` when a custom workout replaced the program: the summary treats it as an
+  off-program session (one prompt rule, no "previous next" carry-over) and does not write `lastNext`. Only
+  `workout-summary.py` (a fresh process per run) reads this, so `serve.py` needs no restart.
+Tests: harness P46 (new), private §50 on the real 12/19 friends routine (fixtures), private §38's skeleton list gains
+`#customBar`; pytest for the off-program summary. Demo and private snapshots unchanged (no rebaseline).
+
+## v145
+App:
+- Local estimates stay visible on every day. A meal the local model estimated while Claude couldn't count it now
+  shows as ≈ on Meal History and in the day verdict and review, not only on the Today card, and every ≈ names the
+  meal behind it. A pending meal with nothing to count says "not counted yet" instead of adding 0, and the
+  verdict makes no "under target" call while one exists.
+- When the final count lands, the meal keeps a line comparing the two numbers and saying which way the estimate
+  was off: "local est. 712 kcal / 39 g → Claude 1,074 / 65 (local was 34% low)". "you" instead of Claude when DJ
+  typed the numbers (`countedBy`). Once `DRAFT_BIAS_MIN_N` (5) meals have both numbers, the Today card adds the
+  local model's usual error (median, display only). Removed the hardcoded "photo drafts run high": they ran low.
+- CSV: a pending meal's macros are blank instead of 0; new "Draft protein (g)" column.
+Server:
+- `draft-food.py` keeps a draft for `PRUNE_DAYS` even after its meal is counted (it used to drop it at once, which
+  lost the comparison when Claude's count landed before the phone had copied the draft).
+- The post-workout summary lists estimated meals by name (`estimated`, `totalsWithEstimates`,
+  `localEstimateBias`) instead of calling them uncounted; the prompt says to treat them as "about".
+Tests: harness P45 (new), §35/§37 updated, private §49 on the real 12/14 dinner; pytest for `countable_draft`,
+`estimate_bias`, prune and the summary.
+
+## v144
+Server:
+- Post-workout summary. After a workout (End Workout, or `idleMin` since the last set) `serve.py` starts the new
+  `workout-summary.py`: one headless `claude -p` call with no tools, the owner's rules (`private/summary-brief.md`,
+  required) and generic ones (no diagnosis, rehab stays within the program's rx, no RIR/RPE terms, an incomplete
+  food day is never a shortfall). It sees today's sets with drops, the last 4 sessions of each lift, the targets
+  the cards showed, today's notes, cardio, weigh-ins, the sessions of the last 14 days, the previous summary's
+  "next" list, and the last `foodDays` food days (counted meals with hour and every number, totals vs targets;
+  still-pending meals listed as uncounted and the day flagged incomplete; drafts never). The answer
+  `{headline, progress, improve, add, goal, next, food:{verdict, changes}, flags}` is validated (shape, length from
+  `SUMMARY_LIMITS`, no RIR/RPE), asked once more if rejected, and written as ONE `workout-summary` inbox entry.
+- When: `summary_common.summary_due` (enough sets, ended or idle, not older than `maxAgeH`, not summarised yet - a
+  second only after another End Workout with more sets, up to `maxPerDay` - and neither it nor the meal count
+  backed off). One re-armable `threading.Timer` in `serve.py` for the next interesting moment, armed on every push
+  and at server start; no polling. No local fallback: a failure keeps the workout queued and backs off like the
+  meal count. State in `summary-state.json` (allowlisted, network-only); `summary.off` pauses it.
+- Config: `private/server.json` `"summary": {"model": null, "enabled": true, "idleMin": 30, "minSets": 3,
+  "foodDays": 7, "maxAgeH": 48, "maxPerDay": 2}`. Restart `serve.py` (new imports, the timer, the allowlist).
+- Shared code (no behaviour change for the meal count): `food_common.run_claude` (the CLI call, `--tools ""` for
+  none), `food_common.append_inbox` (re-read, append, prune, atomic write, verify) and `food_common.counted_meals`
+  (counted meals with every number; `autofill-food.py`'s `counted_context` reads it).
+App:
+- The phone writes the context: `dj-workout-ctx` on every set logged or deleted and on End Workout (today's lifts
+  with the targets from the new `targetFor()` - `targetLine()` wraps it, byte-identical HTML - the TARGETS hold
+  reason, phase, goal, rep cap, day and nutrient targets, shake presets, `lastSetAt`, `endedAt`).
+- The `workout-summary` inbox type lands in `dj-workout-summaries` (newest first, one per id, capped at 30; a
+  malformed one is skipped loudly) and renders at the top of Home: the latest with its Food section, older ones
+  collapsed, all model text escaped. A status line reads `summary-state.json` ("Writing…", "waiting for the Claude
+  limit until ~7:00 AM", "failed: …") and End Workout polls for the result (`SERVER.summary`). New file
+  `app/summary.js`; the demo seed has one generic summary.
+- Harness section P44, private checks (the Push-day context), pytest `tests/test_summary.py`.
+
+## v143
+App:
+- Reorder exercises. Long-press a card's header (~350 ms without moving) to lift it and drag it into place; the
+  page scrolls at the edges, and the tap that ends the drag does not open the card. Or tap "⇅ Reorder" above the
+  section for ▲/▼ on every card ("Move Bench up"); "Reset order" appears once a custom order exists.
+- The order is display-only: a card keeps its id (day + section + programmed index), so checkmarks, notes, plate
+  picks, swap slots and logged sets stay with their exercise, and a move re-places the card nodes instead of
+  re-rendering (unsaved note text survives). New key `dj-order`, per session (or weekday) + epoch + section, kept
+  until Reset; it applies only while it is a permutation and its signature (the programmed names; a swapped slot
+  counts as what it replaced) still matches, so a program change leaves it inert. A malformed one is ignored with
+  a console error.
+- Harness section P43 covers it; with no stored order the rendered cards are byte-identical to v142 (private
+  baseline unchanged).
+
+## v142
+App:
+- Create an exercise from the swap picker (DJ: "allow me to create a new exercise if not listed"). The ⇄ picker
+  has "+ New exercise": name (prefilled from the search), how it is loaded (the `LOAD_TYPES` list, each type now
+  has a `pick` label checked by `sanityCheck`), the muscle it works (`MUSCLE_GROUPS` regions, labelled by the new
+  `RG_LABELS`) and an optional sets × reps note. Saving swaps it in like any pick.
+- "From your history": exercises in the workout log that the program does not know (e.g. Cable Bicep Curl) are
+  listed under the search results; a tap opens the form with the name and its latest set's load type, so only the
+  muscle is left to pick.
+- New key `dj-user-exercises` `[{n, ld, region, rx?, at, hidden?}]`, mirrored by the push, never pruned,
+  hide-only. Custom exercises join `exLibrary()` (search, same-muscle lists, the inbox `swap`) and `ldOf()` (sets,
+  units, targets and the "last" line work as for any lift); a program name always wins. `validUserExercise` is the
+  one validator for the form and the loader; a malformed stored row is skipped with a console error.
+- Harness section P42 and a private check (Cable Bicep Curl from the history) cover it.
+
+## v141
+App:
+- Four tabs: Home · Workout · Meals · 💰 Money (DJ: merge Home+Why+Fuel, rename Plan → Workout and Log → Meals,
+  Money last with the 💰 icon, still hidden unless `SERVER.money`). The Workout tab has a dumbbell icon. Page ids
+  stay `pg-plan` / `pg-log`; the Why and Fuel pages are gone and `nav()` sends any unknown page id to Home.
+- Home, top to bottom: hero, a slot for the workout summary (v144), Goal, Weekly Weigh-In, The Week, Workout
+  History (stats, history, Export CSV), then collapsed sections: Fuel (its summary line shows the `DAY_TARGETS`
+  calorie and protein bands), Body scan, Why this plan, and Google Sheet sync (the URL field moved out of Workout
+  History). Every former Why/Fuel element id is kept, so their renders are unchanged. Open/closed is remembered in
+  the new key `dj-home-open` `{fuel, scan, why, sheet}`; a malformed value is ignored with a console error.
+- Harness section P41 covers it; the private v119 byte-comparison became a per-card one (every v119 card
+  byte-identical, plus an explicit list of the v141 wrappers). README screenshots need a retake.
+
+## v140
+App + server:
+- Multi-photo meal groups (fixes 12/09: four photos staged with a four-line description put the whole description on
+  photo 1, the first count fired with only that photo uploaded and counted all four dishes on it, 2310 kcal, and a
+  later run counted photos 2-4 again). Photos staged together now form ONE group: one pending meal per photo, all
+  sharing `g` (group id), `gi`, `gn` and the description as `gd`; `n` starts empty and Claude names each photo. One
+  photo is unchanged (no group, the text is its name). No migration.
+- The rows read "Photo 2 of 4" until Claude names the photo, with the shared description under a pending member;
+  the staging note says "One meal per photo — Claude matches your description to each photo."
+- `food_common.fill_work`: a group waits until every pending member's photo is on disk (siblings skipped
+  `waiting-group`, or `group-photo-missing`); a deleted, counted or answered member never blocks; a re-dated member
+  stays grouped. This one rule drives the per-meal trigger, the sweep and Count now.
+- `autofill-food.py`: a group is one prompt block (the description once, each member's photo), with rules to match
+  each part to its photo, count every item once across the group, name every member, and skip a second photo of the
+  same food as `duplicateOf` a sibling (accepted only when that sibling is estimated in the same answer). A member
+  answered without a name keeps its numbers (WARN); omitted members stay pending, and the next run sees the counted
+  siblings tagged "same group".
+- `draft-food.py`: a group member's draft request carries the description as context ("one of N photos; estimate
+  only what is visible in this photo"), still one image per request.
+- Harness section P40, the updated P36 check, a private check for the 12/09 four-photo dinner, and pytest
+  (`test_meal_fill.py`, `test_draft_requests.py`) cover it. Restart `serve.py` (it imports `food_common`).
+
 ## v139
 App:
 - One-tap shake presets on the Log card (DJ: "shake 1: banana 2+2 / shake 2: same+oats / shake 3: 3+3"): a row

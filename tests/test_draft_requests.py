@@ -212,3 +212,35 @@ def test_a_held_draft_is_stored_with_its_reason(draft, ollama, tmp_path):
     assert draft.main() == 0
     d = state(tmp_path)['drafts']['f-1']
     assert d['kcal'] == 1000 and d['hold'] == 'placeholder', 'kept (calibration) but marked not-countable'
+
+
+def test_a_group_member_request_carries_the_shared_description_and_the_only_this_photo_rule(draft, ollama, tmp_path):
+    """v140: one photo of a multi-photo meal is still one request with one image; the shared description
+    rides along as context and the model is told to estimate only what this photo shows."""
+    from PIL import Image
+    (tmp_path / 'food-photos').mkdir()
+    Image.new('RGB', (40, 30), (200, 120, 40)).save(tmp_path / 'food-photos' / '2026-10-26-f-g1.jpg', 'JPEG')
+    push(tmp_path, [{'id': 'f-g1', 'n': '', 'pending': True, 'photo': 'food-photos/2026-10-26-f-g1.jpg',
+                     'g': 'g-1-abc', 'gi': 1, 'gn': 3, 'gd': 'burger, fries and a shake'}])
+    assert draft.main() == 0
+    msg = ollama.bodies('/api/chat')[-1]['messages'][0]
+    assert len(msg.get('images') or []) == 1
+    assert 'one of 3 photos of one meal' in msg['content'] and '"burger, fries and a shake"' in msg['content']
+    assert 'Estimate ONLY what is visible in this photo.' in msg['content']
+    assert 'DJ typed' not in msg['content']
+    # an ungrouped meal keeps the old wording
+    p = draft.build_prompt('d', [], '2026-10-26', {'id': 'f-x', 'n': 'pasta'}, False)
+    assert 'DJ typed: "pasta"' in p and 'only what is visible' not in p.lower()
+
+
+def test_prune_keeps_a_draft_after_its_meal_is_counted_until_prune_days(draft):
+    """v145: Claude's count can land before the phone copies the draft onto the meal (12/14). The draft must survive
+    the meal leaving `pending`, or the estimate-vs-final comparison is lost for good."""
+    from datetime import datetime, timezone, timedelta
+    fresh = (datetime.now(timezone.utc) - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    old = (datetime.now(timezone.utc) - timedelta(days=draft.PRUNE_DAYS + 1)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    st = {'drafts': {'f-counted': {'kcal': 712, 'at': fresh}, 'f-old': {'kcal': 1, 'at': old}, 'f-pend': {'kcal': 2, 'at': fresh}},
+          'skipped': [{'id': 'f-counted', 'at': fresh}, {'id': 'f-pend', 'at': fresh}]}
+    draft.prune(st, {'f-pend'})
+    assert set(st['drafts']) == {'f-counted', 'f-pend'}, 'counted meal keeps its draft; only age prunes'
+    assert [s['id'] for s in st['skipped']] == ['f-pend'], 'skips are still dropped once the meal is not pending'

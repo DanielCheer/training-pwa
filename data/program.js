@@ -1,4 +1,4 @@
-/* data/program.js — the training program: block dates, phases, targets, days, Why tab.
+/* data/program.js — the training program: block dates, phases, targets, days, Why section.
    DEMO PERSONA ("Alex") — a fictional 4-day upper/lower block. Dates are relative to the day the
    app is opened, so the demo always sits mid-block with history behind it. */
 
@@ -156,14 +156,14 @@ const GYM_SESSIONS=[
  asSession("upB","Upper B",dayOf("thu")),
  asSession("lowB","Lower B",dayOf("sat"))];
 
-/* Why tab */
+/* Why section (Home) */
 const WHY=[
 {t:"How the program thinks",c:"var(--cy)",b:"Two upper and two lower days a week, each lift trained twice. Over "+TOTAL_WEEKS+" weeks the block moves from technique (P1) → volume (P2) → intensity (P3) → a deload, finishing on "+SEASON_STR+" ready to test new 5-rep maxes."},
 {t:"Upper A / Upper B",c:"var(--or)",b:"Pressing is the weak point, so both upper days lead with a press — flat bench on Monday, incline on Thursday — and pull-ups get two exposures a week."},
 {t:"Lower A / Lower B",c:"var(--gr)",b:"Tuesday is squat-led, Saturday is hinge-led with jumps first. Between them every big lower-body pattern is trained twice."},
 {t:"The rules that protect the whole thing",c:"var(--ye)",b:"1) Add weight only when every set hits the top of the rep range with clean form. 2) Weaker side first on single-leg work. 3) Sharp pain means stop that exercise, not push through. 4) Sleep 7–8 h — you grow between sessions, not during them."}];
 
-/* Base epochs — which weekly base + Why tab is in effect from which local date (ascending; the first
+/* Base epochs — which weekly base + Why section is in effect from which local date (ascending; the first
    has from:''). The demo has one era; a program restructure adds an epoch instead of rewriting DAYS,
    so logged history keeps resolving against the week it was logged in. */
 const BASE_EPOCHS=[{from:'',days:DAYS,why:WHY,sessionPicker:true}];

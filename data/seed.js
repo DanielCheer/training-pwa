@@ -44,5 +44,17 @@ const SEED=(()=>{
 
  /* Cardio */
  out['dj-cardio-log']=[{id:'cd-demo-1',date:key(add(monday,-2)),activity:'Bike',min:15},{id:'cd-demo-2',date:key(add(monday,-6)),activity:'Run',min:20}];
+
+ /* One post-workout summary (v144) so the Home card shows what the PC writes after a session. */
+ out['dj-workout-summaries']=[{id:'ws-demo-1',date:key(add(monday,-2)),day:'sat',sess:null,sets:9,model:'demo',at:'',
+  sections:{headline:'Solid lower day: the trap bar deadlift moved up and every set went to the target range.',
+   progress:['Trap Bar Deadlift: 220 lb for 6, 5 lb more than last week.','Barbell Hip Thrust: all three sets at 150 lb for 10.'],
+   improve:['Bulgarian Split Squat stalled at 30 lb for 10/10/9: keep the weight and beat 9 on the last set.'],
+   add:['Finish with 10 minutes of easy bike to cool down.'],
+   goal:'Bodyweight is trending up about half a pound a week, right where a slow gain should be.',
+   next:['Trap Bar Deadlift: 220 lb, beat 6 reps.','Bulgarian Split Squat: 30 lb, beat 9 on the last set.'],
+   food:{verdict:'Protein landed in range on two of the last three days; calories ran about 200 under on the day before training.',
+    changes:['Add the post-workout shake on training days to close the protein gap.']},
+   flags:[]}}];
  return out;
 })();

@@ -107,6 +107,18 @@ resolved through whatever override was active that day. Deleting an expired bloc
 those notes as whatever the base week had in that slot. The data is small; correctness of history is not
 negotiable.
 
+## Day edits are today-only; removal is one tap with an undo
+
+**Decision.** v147: adding an exercise to a programmed day and removing one from it are stored per date
+(`dj-dayedit-<date>`) and resolved at read time, like swaps. There is no "make it permanent" on the phone: a
+lasting change is a new program epoch, written in `data/program.js`; "Added last time" makes a recurring add one tap.
+Removal is a ✕ in every card's header with no confirm dialog (the owner's call, 2026-12-22); the safety is the slim
+"removed for today · ↩ undo" row it leaves. A removed entry stays in its list, so no card id, note or checkmark moves.
+
+**Why.** Program history is reconstructed by date (epochs, overrides, picks, swaps). A phone-side edit that rewrote
+the program would re-label every past date. A confirm dialog costs a tap on every intended removal to guard the rare
+mis-tap that a one-tap undo already covers.
+
 ## Errors never become data
 
 **Decision.** Meal estimates fail closed. A model error, a timeout, an "unsure" answer or numbers that don't

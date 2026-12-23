@@ -18,6 +18,7 @@
 # instead of the committed demo copies - all-or-nothing, a file missing there is a 404 (never the demo).
 
 import filecmp, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+from datetime import datetime, timezone
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
@@ -26,6 +27,7 @@ def set_app_dir(app_dir):
     global APP_DIR, PRIVATE_DIR, DEVICE, PREV, UPLOAD_DIR, FOOD_DIR, AUTOFILL, FILL_LOCK
     global DRAFTER, DRAFT_STATE, DRAFT_LOCK, DRAFT_POKE, DRAFT_OFF, DRAFT_LOG, ALLOWED_ORIGINS, UPLOAD_BUDGET_FILE
     global SHARED, FILL_STATE, FILL_POKE, FILL_OFF, FILL_LOG
+    global SUMMARIZER, SUMMARY_STATE, SUMMARY_LOCK, SUMMARY_OFF, SUMMARY_LOG
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
     DEVICE      = os.path.join(APP_DIR, 'device-logs.json')
@@ -45,6 +47,11 @@ def set_app_dir(app_dir):
     DRAFT_POKE  = os.path.join(APP_DIR, 'draft.poke')
     DRAFT_OFF   = os.path.join(APP_DIR, 'draft.off')
     DRAFT_LOG   = os.path.join(APP_DIR, 'draft.log')
+    SUMMARIZER    = os.path.join(APP_DIR, 'workout-summary.py')   # v144: the post-workout summary
+    SUMMARY_STATE = os.path.join(APP_DIR, 'summary-state.json')
+    SUMMARY_LOCK  = os.path.join(APP_DIR, 'summary.lock')
+    SUMMARY_OFF   = os.path.join(APP_DIR, 'summary.off')
+    SUMMARY_LOG   = os.path.join(APP_DIR, 'summary.log')
     ALLOWED_ORIGINS = load_allowed_origins(os.path.join(PRIVATE_DIR, 'server.json'))
     UPLOAD_BUDGET_FILE = os.path.join(PRIVATE_DIR, 'upload-budget.json')   # {date, bytes}: today's upload total
 
@@ -72,6 +79,7 @@ DISK_FLOOR = 10 * 1024 ** 3            # never accept an upload that would leave
 LOCK       = threading.Lock()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common   # the same "does this meal need a draft" rule draft-food.py uses
+import summary_common  # v144: when a workout is due its summary (the same rule workout-summary.py checks)
 import budget_common  # v128: the budget sheet web app client (Money tab)
 MONEY_CACHE_S  = 60    # s a month summary is reused: the Money tab re-fetches on every open
 _money_cache   = {}    # month -> (fetched epoch s, reply)
@@ -192,7 +200,7 @@ function fail(job,why){
 # harness/, .claude/ - is a 404, and no directory is ever listed. Checked on the decoded, normalized
 # path, so /./x, /a/../x and %2D spellings can't route around it (they did around the old prefix blocklist).
 PUBLIC_FILES = {'', 'index.html', 'sw.js', 'manifest.json', 'shared-log.json', 'server-synced.json',
-                'autofill-state.json', 'draft-state.json', 'upload', 'styles.css', 'money.json'}
+                'autofill-state.json', 'draft-state.json', 'summary-state.json', 'upload', 'styles.css', 'money.json'}
 PUBLIC_DIRS  = ('icons/', 'food-photos/', 'videos/', 'app/', 'data/')   # one file deep, never the folder itself
 # Served from PRIVATE_DIR instead of the committed demo copies whenever PRIVATE_DIR/data/ exists. All or
 # nothing: an overlayable file missing from the overlay is a 404, never a fallback to the demo file -
@@ -620,6 +628,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(resp)
         self._count_or_draft(data.get('ls') or {})
+        maybe_spawn_summary(data.get('ls') or {})   # v144: never raises (logs to summary.log)
 
 def fill_log(msg):
     try:
@@ -659,6 +668,61 @@ def maybe_spawn_fill(ls):
     except Exception as ex:
         fill_log('ERROR: meal count spawn failed: %r - the local draft covers it' % ex); return False
 
+def summary_log(msg):
+    try:
+        with open(SUMMARY_LOG, 'a', encoding='utf-8') as f:
+            f.write('%s [serve] %s\n' % (food_common.now_iso(), msg))
+    except OSError:
+        pass
+
+# v144: ONE re-armable timer for the next moment a workout could become due its summary (lastSetAt + idleMin, or
+# a backoff's autoRetryAt). Armed on every push and at server start; a fire re-reads device-logs.json and checks
+# again. No polling loop: with nothing coming up, no timer is armed.
+_summary_timer = None
+_summary_timer_lock = threading.Lock()
+
+def arm_summary_timer(at, now=None, timer=threading.Timer):
+    """(Re)arm the timer to fire at `at` (an aware datetime), or cancel it when at is None."""
+    global _summary_timer
+    with _summary_timer_lock:
+        if _summary_timer is not None:
+            _summary_timer.cancel(); _summary_timer = None
+        if at is None:
+            return None
+        delay = max(1.0, (at - (now or datetime.now(timezone.utc))).total_seconds() + 1)
+        _summary_timer = timer(delay, _summary_timer_fired)
+        _summary_timer.daemon = True
+        _summary_timer.start()
+        return delay
+
+def _summary_timer_fired(trigger='timer'):
+    snap = food_common.read_json(DEVICE, retries=1)
+    maybe_spawn_summary(snap.get('ls') or {} if isinstance(snap, dict) else {}, trigger=trigger)
+
+def maybe_spawn_summary(ls, now=None, trigger='push', timer=threading.Timer):
+    """v144: start workout-summary.py when a workout is due its summary (summary_common.summary_due), else arm the
+    timer for the next moment it could be. Off without the "summary" block, with it disabled, with summary.off or
+    without the script. -> 'off' | 'spawned' | 'running' | 'not-due:<why>' | 'error'. Never raises: a push never
+    fails because of it."""
+    try:
+        cfg = summary_common.load_summary_cfg(APP_DIR)
+        if not cfg or not cfg['enabled'] or os.path.exists(SUMMARY_OFF) or not os.path.exists(SUMMARIZER):
+            arm_summary_timer(None); return 'off'
+        due, why, next_at = summary_common.summary_due(ls, food_common.read_json(SUMMARY_STATE, retries=0),
+                                                       food_common.read_json(FILL_STATE, retries=0), cfg, now)
+        if not due:
+            arm_summary_timer(next_at, now, timer); return 'not-due:' + why
+        arm_summary_timer(None)
+        if food_common.lock_live(SUMMARY_LOCK):
+            return 'running'
+        food_common.spawn_detached(APP_DIR, 'workout-summary.py', trigger)
+        summary_log('spawned workout-summary.py (%s)' % trigger)
+        return 'spawned'
+    except summary_common.SummaryConfigError as ex:
+        summary_log('ERROR: %s' % ex); return 'error'
+    except Exception as ex:
+        summary_log('ERROR: summary spawn failed: %r' % ex); return 'error'
+
 def make_server(app_dir=None, port=8000):
     """The app server for app_dir on 127.0.0.1:port. Loopback only, always: Tailscale Serve proxies
     to it, so binding every interface would only expose the unauthenticated app to the LAN."""
@@ -673,6 +737,7 @@ if __name__ == '__main__':
     ap.add_argument('--dir', default=None, help="app dir to serve (default: this file's folder)")
     a = ap.parse_args()
     srv = make_server(a.dir, a.port)
+    _summary_timer_fired('start')   # v144: a workout left idle while the server was down is summarised now (or the timer armed)
     print(f"serving {APP_DIR} on 127.0.0.1:{a.port} (static allowlist + POST /push-logs + /upload)"
           f"{' · private overlay ON' if overlay_active() else ' · demo data'}")
     srv.serve_forever()

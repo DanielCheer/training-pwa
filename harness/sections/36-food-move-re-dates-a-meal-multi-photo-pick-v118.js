@@ -21,7 +21,7 @@ console.log('\n=== 36. food-move + multi-photo pick (v118) ===');
  const ad=m.added||[];
  ok(m.stagedNone&&/three dishes/.test(m.stageHtml),'3 photos picked are staged first: no meal yet, the typed text prefills the description (v138)');
 ok(ad.length===3&&ad.every(e=>e.pending===true&&typeof e.at==='string'&&e.photoQueued===true),'"Add meals" -> 3 pending meals, each photoQueued from creation ('+ad.length+')');
- ok(ad.length===3&&ad[0].n==='three dishes'&&ad[1].n===''&&ad[2].n==='','typed text rides on the first photo only');
+ ok(ad.length===3&&ad.every(e=>e.n===''&&e.gd==='three dishes'&&e.g===ad[0].g),'v140: the typed text is the group description (gd) on every photo; n starts empty');
  ok(new Set(ad.map(e=>e.id)).size===3,'each photo meal gets its own id');
 }
 }};
