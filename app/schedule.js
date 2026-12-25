@@ -137,7 +137,7 @@ function dayObj(k,dk){dk=dk||tabDate(k);
    exLibrary(): every programmed exercise (one with an rx) by name, over every epoch, the Monday variants,
    the sessions and the overrides; the newest definition of a name wins. Memoised: program data is static.
    v142: exLibrary() = the program's exercises plus DJ's custom ones (dj-user-exercises, below) as
-   {n, rx:[rx||''], t:[], region, _user:true}; a program name always wins. Re-memoised when that key changes. */
+   {n, rx:[rx||''], t:[], region, regions?, _user:true}; a program name always wins. Re-memoised when that key changes. */
 let _progLib=null,_exLib=null,_exLibRaw=null;
 function programLibrary(){if(_progLib)return _progLib;const m=new Map();
  const add=l=>(l||[]).forEach(e=>{if(e&&typeof e.n=='string'&&Array.isArray(e.rx)&&!m.has(e.n))m.set(e.n,e)});
@@ -149,13 +149,16 @@ function programLibrary(){if(_progLib)return _progLib;const m=new Map();
  return _progLib=m}
 function exLibrary(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(_exLib&&_exLibRaw===raw)return _exLib;
  const m=new Map(programLibrary());
- loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,_user:true,...(u.hidden?{hidden:true}:{})})});
+ loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,...(u.regions&&u.regions.length?{regions:u.regions}:{}),_user:true,...(u.hidden?{hidden:true}:{})})});
  _exLibRaw=raw;return _exLib=m}
 /* ── Custom exercises (v142) ───────────────────────────────────────────────
    DJ: "when adding the quick swap, allow me to create a new exercise if not listed". dj-user-exercises =
-   [{n, ld, region, rx?, at, hidden?}]: mirrored by the device push, never pruned (a set logged under one keeps
-   resolving), hide-only (hidden = left out of the picker, still resolves for old dates). validUserExercise is
-   the ONE validator for the form and the loader. */
+   [{n, ld, region, regions?, rx?, at, edited?, hidden?}]: mirrored by the device push, never pruned (a set logged
+   under one keeps resolving), hide-only (hidden = left out of the picker, still resolves for old dates).
+   validUserExercise is the ONE validator for the form, the edit, the inbox and the loader; userExRow the one row
+   builder. v153: `regions` = the other muscles it works (MUSCLE_GROUPS keys, never the primary `region`), and the
+   picker's Edit changes ld / region / regions / rx in place (updateUserExercise). The name never changes: sets,
+   targets, swaps and custom workouts all key by it. */
 const USER_EX_KEY=LS_NS+'user-exercises';
 const USER_EX_NAME_RX=/^[A-Za-z0-9][A-Za-z0-9 ()+.,:\/-]*$/; // no < > & " ' : exRow prints the name as HTML
 const USER_EX_RX_RX=/^[^<>&"'`\\\x00-\x1f]*$/;    // the rx note is printed as HTML too
@@ -167,23 +170,47 @@ function validUserExercise(x,taken){
  const lc=n.toLowerCase();if([...(taken||programLibrary().keys())].some(k=>k.toLowerCase()===lc))return '"'+n+'" is already an exercise';
  if(!Object.prototype.hasOwnProperty.call(LOAD_TYPES,x.ld))return 'pick how it is loaded';
  if(!Object.prototype.hasOwnProperty.call(MUSCLE_GROUPS,x.region))return 'pick the muscle it works';
+ if(x.regions!=null){if(!Array.isArray(x.regions))return 'the other muscles it works must be a list';
+  for(let i=0;i<x.regions.length;i++){const r=x.regions[i];
+   if(!Object.prototype.hasOwnProperty.call(MUSCLE_GROUPS,r))return '"'+r+'" is not a muscle on the body map';
+   if(r===x.region)return 'the main muscle is not also one of the others';
+   if(x.regions.indexOf(r)!==i)return 'each other muscle once'}}
  if(x.rx!=null&&!(typeof x.rx=='string'&&x.rx.length<=60&&USER_EX_RX_RX.test(x.rx)))return 'the sets × reps note can be up to 60 characters, without quotes, backslashes or < > &';
  if(x.hidden!=null&&typeof x.hidden!='boolean')return 'hidden must be true or false';
+ if(x.edited!=null&&typeof x.edited!='string')return 'edited must be a time (text)';
  return null}
-let _userExRaw=null,_userEx=[];
+/* One stored row from its fields: an empty rx note or an empty list of other muscles is left out (anything else is kept
+   as given, so the validator sees it). */
+function userExRow(x){return {n:x.n,ld:x.ld,region:x.region,...(x.regions!=null&&!(Array.isArray(x.regions)&&!x.regions.length)?{regions:x.regions}:{}),
+ ...(x.rx!=null&&x.rx!==''?{rx:x.rx}:{}),at:x.at,...(x.edited!=null?{edited:x.edited}:{}),...(x.hidden!=null?{hidden:x.hidden}:{})}}
+let _userExRaw=null,_userEx=[],_userExAt=new Map(); // _userExAt: name -> index of the row the loader took in the stored list
 function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(raw===_userExRaw)return _userEx;
- _userExRaw=raw;_userEx=[];if(!raw)return _userEx;
+ _userExRaw=raw;_userEx=[];_userExAt=new Map();if(!raw)return _userEx;
  let a;try{a=JSON.parse(raw)}catch(e){a=null}
  if(!Array.isArray(a)){console.error(USER_EX_KEY+' is not a list — custom exercises ignored');return _userEx}
  const taken=new Set(programLibrary().keys());
  a.forEach((x,i)=>{const why=validUserExercise(x,taken);
   if(why){console.error(USER_EX_KEY+'['+i+'] ignored: '+why);return}
-  taken.add(x.n);_userEx.push(x)});
+  taken.add(x.n);_userEx.push(x);_userExAt.set(x.n,i)});
  return _userEx}
 function userEx(name){return loadUserExercises().find(u=>u.n===name)||null}
+/* Append new rows (each already validated) to dj-user-exercises: the form and the inbox. */
+function saveUserExercises(rows){if(!rows.length)return true;
+ const raw=lsJSON(USER_EX_KEY),list=Array.isArray(raw)?raw:[];return lsSet(USER_EX_KEY,JSON.stringify([...list,...rows]))}
+/* v153: change custom exercise NAME in place — F = {ld, region, regions?, rx?}. The name, `at` and `hidden` stay;
+   `edited` is stamped. Validated against every other exercise; the stored row the loader took is the one rewritten.
+   -> null, or why it was refused (nothing written). Sets already logged keep the load type they were logged with. */
+function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(name),raw=lsJSON(USER_EX_KEY);
+ if(i==null||!Array.isArray(raw)||!raw[i]||raw[i].n!==name)return '"'+name+'" is not one of your exercises';
+ const old=raw[i],row=userExRow({n:name,ld:f.ld,region:f.region,regions:f.regions,rx:f.rx,at:old.at,edited:new Date().toISOString(),hidden:old.hidden});
+ const why=validUserExercise(row,[...exLibrary().keys()].filter(k=>k!==name));if(why)return why;
+ raw[i]=row;return lsSet(USER_EX_KEY,JSON.stringify(raw))?null:'it could not be saved (storage full)'}
 /* Body-map regions (MUSCLE_GROUPS, data/program.js) an exercise's `t` tags fall in; its primary region is
-   the region of its first tag that maps to one. */
-function regionsOf(name){const e=exLibrary().get(name)||{};if(e.region)return [e.region]; // v142: a custom exercise names its region
+   the region of its first tag that maps to one. A custom exercise names them: its `region` (primary, v142) then the
+   other muscles it works (`regions`, v153). Secondaries weigh as a program exercise's later tags do: they put it in
+   those regions' same-muscle swap lists (after the exercises whose primary region it is) and count toward the shared-
+   region ranking; the body map of a custom workout lights primary regions only (applyCustom), for both kinds. */
+function regionsOf(name){const e=exLibrary().get(name)||{};if(e.region)return [e.region,...(e.regions||[])];
  const tags=e.t||[];return Object.keys(MUSCLE_GROUPS).filter(r=>MUSCLE_GROUPS[r].some(t=>tags.includes(t)))}
 function primaryRegion(name){const e=exLibrary().get(name)||{};if(e.region)return e.region;
  for(const t of e.t||[]){const r=Object.keys(MUSCLE_GROUPS).find(r=>MUSCLE_GROUPS[r].includes(t));if(r)return r}return null}
@@ -432,8 +459,9 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  // v137: MUSCLE_GROUPS maps body-map regions (RG, app/diagrams.js) to exercise `t` tags — the swap picker's same-muscle list
  Object.keys(RG).forEach(r=>{if(!(typeof RG_LABELS[r]=='string'&&RG_LABELS[r]))cfgFail('RG_LABELS has no label for body-map region "'+r+'".')});
  if(!MUSCLE_GROUPS||typeof MUSCLE_GROUPS!='object'||Array.isArray(MUSCLE_GROUPS))cfgFail('MUSCLE_GROUPS must be an object {region:[tags]}.');
- else Object.entries(MUSCLE_GROUPS).forEach(([r,tags])=>{if(!RG[r])cfgFail('MUSCLE_GROUPS region "'+r+'" is not a body-map region ('+Object.keys(RG).join('/')+').');
-  if(!Array.isArray(tags)||!tags.length||tags.some(t=>typeof t!='string'||!t))cfgFail('MUSCLE_GROUPS.'+r+' must be a non-empty list of tag strings.')});
+ else{Object.keys(RG).forEach(r=>{if(!Object.prototype.hasOwnProperty.call(MUSCLE_GROUPS,r))cfgFail('body-map region "'+r+'" has no MUSCLE_GROUPS entry — the new-exercise form could not tag it (v153).')});
+ Object.entries(MUSCLE_GROUPS).forEach(([r,tags])=>{if(!RG[r])cfgFail('MUSCLE_GROUPS region "'+r+'" is not a body-map region ('+Object.keys(RG).join('/')+').');
+  if(!Array.isArray(tags)||!tags.length||tags.some(t=>typeof t!='string'||!t))cfgFail('MUSCLE_GROUPS.'+r+' must be a non-empty list of tag strings.')})}
  // every TARGETS key must resolve a load type, or fmtTarget can't derive its unit (rename footgun)
  Object.keys(TARGETS).forEach(n=>{if(!ldOf(n))cfgFail('TARGETS "'+n+'" has no load type in LD_BY_NAME — target unit can\'t be derived (renamed?).');});
  WEEK_OVERRIDES.forEach((o,i)=>{

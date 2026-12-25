@@ -244,8 +244,10 @@ function lastSwapFor(id){const D=dayObj(day),sess=D._sess||D.sess||null,slot=swa
  for(const dk of keys){const mine=loadSwaps(dk).filter(x=>x.slot===slot&&(x.sess||null)===sess);
   if(mine.length&&mine[0].from===orig){const to=mine[mine.length-1].to;return to!==exName(id)&&exLibrary().has(to)?to:null}}
  return null}
+/* v153: one of DJ's own exercises also gets an Edit beside it (enabled even when the pick is not). */
 function swapOptBtn(id,list,i,taken){const n=_swapOpts[id][list][i],t=lastTopSetByName(n),dis=taken.has(n);
- return `<button type="button" class="swopt" ${dis?'disabled aria-disabled="true"':''} onclick="pickSwap('${id}','${list}',${i})"><span>${escHtml(n)}${dis?' <span class="swlast">· in today\'s workout</span>':''}</span><span class="swlast">${t?'last '+fmtSetShort({...t,drops:undefined}):''}</span></button>`}
+ const b=`<button type="button" class="swopt" ${dis?'disabled aria-disabled="true"':''} onclick="pickSwap('${id}','${list}',${i})"><span>${escHtml(n)}${dis?' <span class="swlast">· in today\'s workout</span>':''}</span><span class="swlast">${t?'last '+fmtSetShort({...t,drops:undefined}):''}</span></button>`;
+ return (exLibrary().get(n)||{})._user?`<div class="swrow">${b}<button type="button" class="efno swedit" aria-label="Edit ${escAttr(n)}" onclick="openUserExEdit('${id}','${list}',${i})">Edit</button></div>`:b}
 /* v142: exercises in the log that are in neither the program nor the custom list (logged before the app knew
    them, e.g. from chat) — offered under "From your history"; a tap opens the new-exercise form with the name
    and the load type of its latest set, so DJ only picks the muscle. */
@@ -259,30 +261,43 @@ function swapListHtml(id,q){const taken=todaysNames(),lib=exLibrary(),all=[...li
  return (_swapOpts[id].list.length?_swapOpts[id].list.map((n,i)=>swapOptBtn(id,'list',i,taken)).join(''):`<div class="small">No exercise in the program matches "${escHtml(q)}".</div>`)
   +(H.length?`<div class="small" style="margin:8px 0 4px">From your history (not in the program yet):</div>`+H.map((h,i)=>`<button type="button" class="swopt" onclick="openUserExForm('${id}',${i})"><span>${escHtml(h.n)}</span><span class="swlast">+ add</span></button>`).join(''):'')}
 /* The new-exercise form (v142): name, load type (LOAD_TYPES pick labels), the muscle (MUSCLE_GROUPS regions,
-   RG_LABELS), an optional sets × reps note. Saving validates (validUserExercise), stores it in
-   dj-user-exercises and swaps it in through the same path as any pick. */
-const _userExForm={}; // card id -> {n, ld} the form was opened with
-function userExFormHtml(id){const f=_userExForm[id]||{};
+   RG_LABELS), v153 the other muscles it works (optional checkboxes), an optional sets × reps note. Saving validates
+   (validUserExercise), stores it in dj-user-exercises and swaps it in through the same path as any pick.
+   v153 Edit (openUserExEdit, one of DJ's own exercises): the same form, prefilled, without the name — sets key by
+   name, so it never changes; saving rewrites the row in place (updateUserExercise) and re-renders the day. Ticking
+   the main muscle among the others changes nothing (it is already the main one). */
+const _userExForm={}; // card id -> {n, ld} the form was opened with; v153 edit: {edit:true, n, ld, region, regions, rx}
+function userExFormHtml(id){const f=_userExForm[id]||{},ed=!!f.edit,also=f.regions||[];
  const opt=(v,l,sel)=>`<option value="${escAttr(v)}"${sel?' selected':''}>${escHtml(l)}</option>`;
  return `<form class="ef ef-inline" onsubmit="event.preventDefault();saveUserExercise('${id}')" style="margin-top:8px">
-  <div class="exlogt">New exercise</div>
-  <label class="efl" for="uxn-${id}">Name</label><input id="uxn-${id}" type="text" maxlength="60" value="${escAttr(f.n||'')}" autocomplete="off">
-  <label class="efl" for="uxl-${id}">How it's loaded</label><select id="uxl-${id}">${opt('','Pick one',!f.ld)}${Object.entries(LOAD_TYPES).map(([k,c])=>opt(k,c.pick,k===f.ld)).join('')}</select>
-  <label class="efl" for="uxr-${id}">Muscle it works</label><select id="uxr-${id}">${opt('','Pick one',true)}${Object.keys(MUSCLE_GROUPS).map(r=>opt(r,RG_LABELS[r]||r,false)).join('')}</select>
-  <label class="efl" for="uxx-${id}">Sets × reps (optional)</label><input id="uxx-${id}" type="text" maxlength="60" placeholder="e.g. 3 × 5–6" autocomplete="off">
+  <div class="exlogt">${ed?'Edit '+escHtml(f.n):'New exercise'}</div>
+  ${ed?`<div class="small">The name stays: your sets are saved under it.</div>`:`<label class="efl" for="uxn-${id}">Name</label><input id="uxn-${id}" type="text" maxlength="60" value="${escAttr(f.n||'')}" autocomplete="off">`}
+  <label class="efl" for="uxl-${id}">How it's loaded</label><select id="uxl-${id}">${opt('','Pick one',!f.ld)}${Object.entries(LOAD_TYPES).map(([k,c])=>opt(k,c.pick,k===f.ld)).join('')}</select>${ed?`<div class="small">Sets you already logged keep how they were loaded.</div>`:''}
+  <label class="efl" for="uxr-${id}">Muscle it works</label><select id="uxr-${id}">${opt('','Pick one',!f.region)}${Object.keys(MUSCLE_GROUPS).map(r=>opt(r,RG_LABELS[r]||r,r===f.region)).join('')}</select>
+  <div class="efl" id="uxsl-${id}">Also works (optional)</div><div class="uxs" role="group" aria-labelledby="uxsl-${id}">${Object.keys(MUSCLE_GROUPS).map(r=>`<label class="uxchk"><input type="checkbox" id="uxs-${id}-${r}"${also.includes(r)?' checked':''}>${escHtml(RG_LABELS[r]||r)}</label>`).join('')}</div>
+  <label class="efl" for="uxx-${id}">Sets × reps (optional)</label><input id="uxx-${id}" type="text" maxlength="60" placeholder="e.g. 3 × 5–6" value="${escAttr(f.rx||'')}" autocomplete="off">
   <div class="eferr" id="uxe-${id}" role="alert"></div>
-  <div class="efbtns"><button type="submit" class="efok">${addPickSec(id)?'Save + add':'Save + swap in'}</button><button type="button" class="efno" onclick="closeUserExForm('${id}')">Cancel</button></div></form>`}
+  <div class="efbtns"><button type="submit" class="efok">${ed?'Save changes':addPickSec(id)?'Save + add':'Save + swap in'}</button><button type="button" class="efno" onclick="closeUserExForm('${id}')">Cancel</button></div></form>`}
 function openUserExForm(id,histIdx){const q=$("swq-"+id),h=histIdx==null?null:((_swapOpts[id]||{}).hist||[])[histIdx];
  _userExForm[id]=h?{n:h.n,ld:h.ld}:{n:(q&&q.value||'').trim(),ld:null};
  const el=$("uxf-"+id);if(el)el.innerHTML=userExFormHtml(id);const r=$((h?"uxr-":"uxn-")+id);if(r&&r.focus)r.focus()}
+/* v153: Edit one of DJ's own exercises — the one at LIST[I] of picker ID, or (LIST null) the card's own exercise. */
+function openUserExEdit(id,list,i){const n=list==null?exName(id):((_swapOpts[id]||{})[list]||[])[i],u=n&&(exLibrary().get(n)||{})._user?userEx(n):null;
+ if(!u)return;
+ _userExForm[id]={edit:true,n:u.n,ld:u.ld,region:u.region,regions:(u.regions||[]).slice(),rx:u.rx||''};
+ const el=$("uxf-"+id);if(el)el.innerHTML=userExFormHtml(id);const r=$("uxl-"+id);if(r&&r.focus)r.focus()}
 function closeUserExForm(id){delete _userExForm[id];const el=$("uxf-"+id);if(el)el.innerHTML=''}
 function saveUserExercise(id){
- const v=k=>{const el=$(k+id);return el?String(el.value||''):''},er=$("uxe-"+id),rx=v('uxx-').trim();
- const row={n:v('uxn-').trim().replace(/\s+/g,' '),ld:v('uxl-'),region:v('uxr-'),...(rx?{rx}:{}),at:new Date().toISOString()};
+ const f=_userExForm[id]||{},v=k=>{const el=$(k+id);return el?String(el.value||''):''},er=$("uxe-"+id),say=why=>{if(er)er.textContent=why[0].toUpperCase()+why.slice(1)+'.'};
+ const region=v('uxr-'),regions=Object.keys(MUSCLE_GROUPS).filter(r=>r!==region&&!!($("uxs-"+id+"-"+r)||{}).checked),rx=v('uxx-').trim();
+ if(f.edit){const why=updateUserExercise(f.n,{ld:v('uxl-'),region,regions,rx});if(why)return say(why);
+  delete _userExForm[id];const notes=unsavedNotes();renderDay();restoreNotes(notes);writeWorkoutCtx();schedulePush();
+  const el=$("uxf-"+id);if(el)el.innerHTML=`<div class="small" role="status" style="color:var(--gr);margin-top:6px">Saved ${escHtml(f.n)}: ${escHtml([region,...regions].map(r=>RG_LABELS[r]||r).join(' + '))}.</div>`;
+  return}
+ const row=userExRow({n:v('uxn-').trim().replace(/\s+/g,' '),ld:v('uxl-'),region,regions,rx,at:new Date().toISOString()});
  const why=validUserExercise(row,exLibrary().keys());
- if(why){if(er)er.textContent=why[0].toUpperCase()+why.slice(1)+'.';return}
- const raw=lsJSON(USER_EX_KEY),list=Array.isArray(raw)?raw:[];list.push(row);
- if(!lsSet(USER_EX_KEY,JSON.stringify(list)))return;
+ if(why)return say(why);
+ if(!saveUserExercises([row]))return;
  delete _userExForm[id];_swapOpts[id]=Object.assign(_swapOpts[id]||{},{made:[row.n]});
  pickSwap(id,'made',0)}
 function swapPickerHtml(id){const name=exName(id);if(!name)return '';
@@ -293,7 +308,7 @@ function swapPickerHtml(id){const name=exName(id);if(!name)return '';
   ${prev?`<div class="small" style="margin:2px 0 4px">Same as last time:</div>${swapOptBtn(id,'prev',0,taken)}`:''}
   ${_swapOpts[id].same.length?`<div class="small" style="margin:6px 0 4px">Same muscles:</div>${_swapOpts[id].same.map((n,i)=>swapOptBtn(id,'same',i,taken)).join('')}`:''}
   <label class="vh" for="swq-${id}">Search all exercises</label><input id="swq-${id}" type="search" placeholder="Search all exercises" autocomplete="off" oninput="swapSearch('${id}')" style="${INP_STY};width:100%;margin-top:8px">
-  <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="efno" onclick="swapSearch('${id}',true)">All exercises</button><button type="button" class="efno" onclick="openUserExForm('${id}',null)">+ New exercise</button><button type="button" class="efno" onclick="toggleSwap('${id}')">Cancel</button></div>
+  <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="efno" onclick="swapSearch('${id}',true)">All exercises</button><button type="button" class="efno" onclick="openUserExForm('${id}',null)">+ New exercise</button>${(exLibrary().get(name)||{})._user?`<button type="button" class="efno" onclick="openUserExEdit('${id}',null)">Edit ${escHtml(name)}</button>`:''}<button type="button" class="efno" onclick="toggleSwap('${id}')">Cancel</button></div>
   <div id="uxf-${id}">${_userExForm[id]?userExFormHtml(id):''}</div>
   <div id="swl-${id}"></div></div>`}
 function swapSearch(id,all){const q=$("swq-"+id),el=$("swl-"+id);if(!el||!_swapOpts[id])return;

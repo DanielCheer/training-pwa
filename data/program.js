@@ -45,10 +45,12 @@ const LD_BY_NAME={
 };
 
 /* Body-map regions (RG in app/diagrams.js) → the exercise `t` tags that work them. The exercise-swap
-   picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. */
+   picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. Every
+   RG region has an entry (v153), so the new-exercise form can tag any of them, even with no demo exercise there yet. */
 const MUSCLE_GROUPS={
  chest:["Chest","Upper chest","Upper-body power"],
  deltF:["Front delts","Delts"],
+ deltR:["Rear delts"],
  tri:["Triceps"],
  bic:["Biceps"],
  lats:["Lats"],
@@ -56,9 +58,11 @@ const MUSCLE_GROUPS={
  abs:["Abs","Core","Obliques"],
  hipfx:["Hip flexors"],
  quad:["Quads"],
+ add:["Adductors"],
  glute:["Glutes"],
  ham:["Hamstrings","Posterior chain"],
- lowback:["Posterior chain"]
+ lowback:["Posterior chain"],
+ calf:["Calves"]
 };
 
 /* Build-phase 🎯 seeds — t0 = week-1 load in the exercise's own log unit, inc = per-week bump,

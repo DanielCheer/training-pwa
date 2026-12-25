@@ -2,6 +2,34 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v153
+App:
+- Tag a new exercise with the muscles it actually works. The body map has a rear-delt region (`deltR`, "Rear delts",
+  on the back view where the front delts sit on the front), and the program's "Rear delts" tag moved out of Upper back
+  into it, so Face Pull's primary region is now the rear delts (its "Rotator cuff" keeps it in Upper back too). The
+  demo data also gained Adductors and Calves: every body-map region now has a `MUSCLE_GROUPS` entry, and sanityCheck
+  fail-louds on one without (the new-exercise form could not tag it).
+- The new-exercise form has "Also works (optional)" checkboxes: the other muscles, stored as `regions` on the
+  `dj-user-exercises` row (never the main muscle; ticking it again changes nothing; none ticked stores nothing).
+  `regionsOf` returns the main muscle then these. They weigh as a program exercise's later tags already do: the
+  exercise joins those muscles' same-muscle swap lists, after the exercises whose main muscle it is, while a custom
+  workout's body map still lights main muscles only.
+- Edit one of your own exercises: an "Edit" beside it in any picker list (search, "All exercises", same muscles, added
+  last time) and "Edit <name>" in the ⇄ picker of a card holding one. It changes how it's loaded, the main muscle,
+  the others and the sets × reps note, in place (`updateUserExercise`, validated by `validUserExercise` against every
+  other exercise). The name is locked (sets, targets, swaps and custom workouts key by it), `at` and `hidden` stay,
+  `edited` is stamped; sets already logged keep the load type they were logged with. The day re-renders, unsaved notes
+  kept, and the form says what was saved.
+- One row builder, `userExRow`, for the form, the edit and the inbox; `saveUserExercises` moved next to the loader.
+- Inbox: `custom-session` and `day-edit` take `regions` on an exercise they define (bad `regions` refuse the entry). A
+  definition for a name the app already has is still ignored: the inbox never re-tags an exercise.
+Docs: `data-contract.md` (`MUSCLE_GROUPS`, `regions`, Edit), `agent-contracts.md` (`custom-session` / `day-edit`
+`regions`), `architecture.md`.
+Tests: harness P53 (new), private §56 (DJ's 12/24 Rear Delt Fly, stored as Front delts with four sets: the Edit re-tags
+it Rear delts + Upper back, the sets and the 70 lb × 6 top set still resolve, and Face Pull and the fly offer each
+other first). Demo and private snapshots unchanged (no rebaseline): the body map is not in the snapshot, and the form
+and the Edit only render on demand.
+
 ## v152
 App:
 - Log a warm-up or hold set without it counting. Every exercise card has a "Warm-up" toggle under the set input (it

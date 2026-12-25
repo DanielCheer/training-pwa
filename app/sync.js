@@ -153,7 +153,7 @@ function applySharedEntries(entries){
   lsSet(IMPORTED_KEY,JSON.stringify([...imported]));
   return {touchedToday,touchedWorkout,touchedCardio,touchedBW,touchedSwap,touchedSummary}}
 
-/* v146: one custom-session entry {id, date, name?, mode?, exercises:[{n, ld?, region?, rx?}]} → dj-custom-<date>, plus
+/* v146: one custom-session entry {id, date, name?, mode?, exercises:[{n, ld?, region?, regions?, rx?}]} → dj-custom-<date>, plus
    dj-user-exercises for an exercise it defines (a name the library lacks, with ld + region: validUserExercise), plus
    the session pick in replace mode (setCustomMode keeps `was`). Everything is validated before anything is written;
    false = malformed (console error, nothing written). An existing record for the date is merged: its exercises stay
@@ -175,22 +175,22 @@ function importCustomSession(e){
  if(!saveCustom(e.date,rec))return false;
  return setCustomMode(e.date,mode)}
 
-/* The exercises an inbox entry names, [{n, ld?, region?, rx?}]: every one needs a name; one the library lacks must define
-   itself with ld + region (validUserExercise). -> {newEx: rows for dj-user-exercises} or {why}. Writes nothing. */
+/* The exercises an inbox entry names, [{n, ld?, region?, regions?, rx?}]: every one needs a name; one the library lacks
+   must define itself with ld + region, optionally the other muscles it works (regions, v153; validUserExercise). A
+   definition given for a name the library already has is ignored: it never re-tags an exercise (the picker's Edit
+   does). -> {newEx: rows for dj-user-exercises} or {why}. Writes nothing. */
 function inboxExercises(list){
  const lib=exLibrary(),taken=new Set(lib.keys()),newEx=[];
  for(const x of list){
   if(!x||typeof x!='object'||typeof x.n!='string')return {why:'every exercise needs a name (n)'};
   if(!lib.has(x.n)&&!newEx.some(u=>u.n===x.n)){
    if(x.ld===undefined||x.region===undefined)return {why:'"'+x.n+'" is not an exercise yet: define it with ld and region'};
-   const row={n:x.n,ld:x.ld,region:x.region,...(x.rx!=null?{rx:x.rx}:{}),at:new Date().toISOString()},why=validUserExercise(row,taken);
+   const row=userExRow({n:x.n,ld:x.ld,region:x.region,regions:x.regions,rx:x.rx,at:new Date().toISOString()}),why=validUserExercise(row,taken);
    if(why)return {why:'"'+x.n+'": '+why};
    taken.add(x.n);newEx.push(row)}}
  return {newEx}}
-function saveUserExercises(rows){if(!rows.length)return true;
- const raw=lsJSON(USER_EX_KEY),list=Array.isArray(raw)?raw:[];return lsSet(USER_EX_KEY,JSON.stringify([...list,...rows]))}
 
-/* v147: one day-edit entry {id, date, add?:[{n, sec, ld?, region?, rx?}], remove?:[{n, slot?}]} → dj-dayedit-<date>
+/* v147: one day-edit entry {id, date, add?:[{n, sec, ld?, region?, regions?, rx?}], remove?:[{n, slot?}]} → dj-dayedit-<date>
    (plus dj-user-exercises for an exercise it defines). A removal without a slot is found by name in that date's day as
    it resolves now. An exercise already in the day, or a card already removed, is skipped (idempotent). Everything is
    validated before anything is written; false = malformed (console error, nothing written) or nothing new. */
