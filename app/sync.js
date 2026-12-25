@@ -36,29 +36,35 @@ function applySharedEntries(entries){
    if(e.type=='workout'){ // Claude-reported sets (e.g. told in chat) merge into the real workout log
     if(typeof e.exercise!='string')continue;
     imported.add(e.id);
+    if(e.wu!==undefined&&typeof e.wu!='boolean'){console.error('shared-log: workout '+e.id+' wu must be true or false — not logged (a set is never guessed to be a warm-up or a working set)');continue}
+    const wu=e.wu===true; // v152: a warm-up / hold set — logged, never a working set (isWorkSet)
     const extra={};
     if(e.unit=='lb'||e.unit=='in')extra.unit=e.unit;
     if(typeof e.ld=='string'&&LOAD_TYPES[e.ld])extra.ld=e.ld;
     if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))extra.plates={base:e.plates.base,side:e.plates.side};
     const timedIn=typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0;
-    if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one
-     if(d&&!timedIn)extra.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(timedIn?'on a timed set':'malformed')+' — the set is logged without them')}
+    if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one, nor a warm-up (v152)
+     if(d&&!timedIn&&!wu)extra.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(!d?'malformed':timedIn?'on a timed set':'on a warm-up set')+' — the set is logged without them')}
     const wlog=loadWorkoutLog();
     wlog.push({id:e.id,date:e.date,day:e.day||'',exercise:e.exercise,
      weight:typeof e.weight=='number'?e.weight:null,
      sets:typeof e.sets=='number'?e.sets:1,
      reps:typeof e.reps=='number'?e.reps:null,
      ...(timedIn?{sec:e.sec}:{}), // a timed hold (v127)
-     ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...extra,src:'c'});
+     ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...(wu?{wu:true}:{}),...extra,src:'c'});
     lsSet('dj-workout-log',JSON.stringify(wlog));
     touchedWorkout=true;continue}
-   if(e.type=='workout-update'){ // correct an existing logged set in place, by entry id (weight/reps/unit/ld/note/plates)
+   if(e.type=='workout-update'){ // correct an existing logged set in place, by entry id (weight/reps/unit/ld/note/plates; v152 wu)
     if(typeof e.target!='string'){imported.add(e.id);continue}
     const wlog=loadWorkoutLog();
     const idx=wlog.findIndex(x=>x&&x.id===e.target);
     if(idx<0){console.error('workout-update target not found yet — will retry next sync: '+e.target);continue} // don't mark imported: the set may arrive in a later sync
     imported.add(e.id);
     const tgt=wlog[idx];
+    // v152: wu true = make it a warm-up, false / null = a working set again; checked before anything is changed
+    if(e.wu!==undefined&&e.wu!==null&&typeof e.wu!='boolean'){console.error('workout-update '+e.id+': wu must be true, false or null — nothing changed');continue}
+    if(e.wu===true&&Array.isArray(tgt.drops)&&tgt.drops.length){console.error('workout-update '+e.id+': '+e.target+' has drop sets, and a warm-up never has drops — nothing changed (delete its drops on the phone first)');continue}
+    if(e.wu===true)tgt.wu=true; else if(e.wu===false||e.wu===null)delete tgt.wu;
     if(typeof e.exercise=='string')tgt.exercise=e.exercise;
     if(typeof e.weight=='number'&&isFinite(e.weight))tgt.weight=e.weight; else if(e.weight===null)tgt.weight=null;
     if(typeof e.reps=='number'&&isFinite(e.reps))tgt.reps=e.reps; else if(e.reps===null)tgt.reps=null;
@@ -75,7 +81,7 @@ function applySharedEntries(entries){
     const wlog=loadWorkoutLog(),tgt=wlog.find(x=>x&&x.id===e.target);
     if(!tgt){console.error('workout-drops target not found yet — will retry next sync: '+e.target);continue} // don't mark imported: the set may arrive in a later sync
     imported.add(e.id);
-    if(!canDrop(tgt)){console.error('workout-drops '+e.id+': '+e.target+' is a timed set — drops ignored');continue}
+    if(!canDrop(tgt)){console.error('workout-drops '+e.id+': '+e.target+' is a '+(isWorkSet(tgt)?'timed':'warm-up')+' set — drops ignored');continue}
     tgt.drops=[...(tgt.drops||[]),...d];
     lsSet('dj-workout-log',JSON.stringify(wlog));
     touchedWorkout=true;continue}

@@ -6,6 +6,8 @@
    Version: New version — that KEEPS the existing /exec URL. A brand-new deployment would
    mint a different URL than the one pasted into the phone.
 
+   v6: warm-up sets — a "Kind" column after Drops ("work" / "warm-up", the phone's setKind; a row without
+   `wu` is a working set). Existing tabs get the header added in place.
    v5: drop sets — a "Drops" column after Seconds ("42.5×6 + 35×4", in the set's unit; blank when none).
    v4: timed holds — a "Seconds" column at the END of the Workouts tab (existing tabs keep their columns;
    the header is added in place), and the Id column is found by its header text.
@@ -26,8 +28,8 @@ function doPost(e) {
   const workoutRows = data.workoutRows || data.rows || [];
   if (workoutRows.length) {
     const r = appendUnique(ss, "Workouts",
-      ["Date", "Day", "Exercise", "Weight (lb)", "Sets", "Reps", "Synced At", "Id", "Seconds", "Drops"],
-      workoutRows, r => [r.date, r.day, r.exercise, r.weight, r.sets, r.reps, now, r.id || "", r.sec == null ? "" : r.sec, dropsCell(r)]);
+      ["Date", "Day", "Exercise", "Weight (lb)", "Sets", "Reps", "Synced At", "Id", "Seconds", "Drops", "Kind"],
+      workoutRows, r => [r.date, r.day, r.exercise, r.weight, r.sets, r.reps, now, r.id || "", r.sec == null ? "" : r.sec, dropsCell(r), setKind(r)]);
     added += r.added; skipped += r.skipped;
   }
 
@@ -46,6 +48,11 @@ function doPost(e) {
 /* v5: the same text as the phone's CSV Drops cell (dropsCell, app/plan.js). */
 function dropsCell(r) {
   return (Array.isArray(r.drops) ? r.drops : []).map(d => (d.weight == null ? "" : d.weight + "×") + d.reps).join(" + ");
+}
+
+/* v6: the same words as the phone's CSV Kind cell (setKind, app/plan.js): only wu === true is a warm-up. */
+function setKind(r) {
+  return r.wu === true ? "warm-up" : "work";
 }
 
 function appendUnique(ss, name, headers, rows, toRow) {
@@ -69,7 +76,7 @@ function appendUnique(ss, name, headers, rows, toRow) {
   return { added: added, skipped: skipped };
 }
 
-/* Fills any blank header cell an older tab is missing (pre-v3 had no Id, pre-v4 no Seconds, pre-v5 no Drops) and
+/* Fills any blank header cell an older tab is missing (pre-v3 had no Id, pre-v4 no Seconds, pre-v5 no Drops, pre-v6 no Kind) and
    returns the Id column, found by its header text. Columns are positional, so a header is only ever
    added in its own position, never moved. */
 function ensureHeaders(sheet, headers) {

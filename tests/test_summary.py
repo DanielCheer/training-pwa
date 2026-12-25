@@ -457,3 +457,61 @@ def test_day_edits_reach_the_context_and_add_one_prompt_rule():
     assert sc.build_prompt('B', a, LIMITS).count('Day edits') == 1, 'an added lift alone brings the rule'
     for bad in (None, [], 'x', [{'slot': 'main0'}], [{'exercise': ''}], {'exercise': 'x'}):
         assert sc.day_removed(ctx(removed=bad)) is None
+
+
+# ---------- v152: warm-up / hold sets ----------
+
+def warm(n, date=D, ex='Barbell Row', **extra):
+    return [dict({'id': 'w-wu-%s-%d' % (date, i), 'date': date, 'day': 'wed', 'exercise': ex, 'weight': 25, 'sets': 1,
+                  'reps': None, 'sec': 35, 'ld': 'bar', 'unit': 'lb', 'wu': True}, **extra) for i in range(n)]
+
+
+@pytest.mark.parametrize('e,want', [
+    ({'reps': 6}, True), ({'reps': 6, 'wu': False}, True), ({'reps': 6, 'wu': None}, True),
+    ({'sec': 35, 'wu': True}, False), ({'reps': 6, 'wu': 'yes'}, True)])
+def test_is_work_set_mirrors_the_phone(e, want):
+    # the phone's isWorkSet: only wu === true is a warm-up (a malformed wu never reaches the log: the inbox refuses it)
+    assert sc.is_work_set(e) is want
+
+
+def test_warm_ups_never_count_toward_min_sets_or_the_summary_count():
+    two_plus_warm = LS(extra={'dj-workout-log': json.dumps(sets(2) + warm(3))})
+    assert sc.summary_due(two_plus_warm, {}, {}, CFG, NOW)[:2] == (False, 'few-sets'), '2 working sets + 3 warm-ups < minSets 3'
+    assert len(sc.work_sets_on(two_plus_warm, D)) == 2
+    four_plus_warm = LS(extra={'dj-workout-log': json.dumps(warm(2) + sets(4))})
+    assert sc.summary_due(four_plus_warm, {}, {}, CFG, NOW)[:2] == (True, 'due')
+    # a second End Workout with only a new warm-up is not "more sets"
+    ended = LS(ctx(last=NOW - timedelta(minutes=2), ended=NOW), extra={'dj-workout-log': json.dumps(sets(4) + warm(1))})
+    assert sc.summary_due(ended, {'done': {D: {'count': 1, 'sets': 4, 'endedAt': None}}}, {}, CFG, NOW)[:2] == (False, 'already')
+
+
+def test_a_warm_up_row_is_marked_never_has_drops_and_a_warm_up_only_day_is_no_session():
+    log = warm(1, '2026-12-05') + sets(2, '2026-12-02') + warm(1, '2026-12-02') + warm(1, drops=[{'weight': 20, 'reps': 5}]) + sets(3)
+    c = sc.build_context(LS(extra={'dj-workout-log': json.dumps(log)}), [], {}, CFG, NOW, 4)
+    w = c['workout']
+    rows = w['sets']
+    assert rows[0] == {'exercise': 'Barbell Row', 'weight': 25, 'sec': 35, 'unit': 'lb', 'ld': 'bar', 'warmUp': True}
+    assert 'drops' not in rows[0], 'a warm-up never carries drops into the context'
+    assert all('warmUp' not in r for r in rows[1:]) and len(rows) == 4
+    hist = {h['date']: h['sets'] for h in w['history']['Barbell Row']}
+    assert list(hist) == ['2026-12-02'], 'a date with only a warm-up of the lift is not one of its past sessions'
+    assert [r.get('warmUp') for r in hist['2026-12-02']] == [None, None, True], 'its warm-ups ride along, marked'
+    assert c['body']['sessionsLast14Days'] == ['2026-12-02', D], 'Dec 5 had only a warm-up: not a session trained'
+    p = sc.build_prompt('B', c, LIMITS)
+    assert p.count('- Warm-ups:') == 1 and p.index('- Warm-ups:') < p.index('## Context (JSON)')
+
+
+def test_the_warm_up_rule_only_comes_with_a_warm_up():
+    assert '- Warm-ups:' not in sc.build_prompt('B', sc.build_context(LS(), [], {}, CFG, NOW, 4), LIMITS)
+    only_history = LS(extra={'dj-workout-log': json.dumps(sets(2, '2026-12-02') + warm(1, '2026-12-02') + sets(4))})
+    assert sc.build_prompt('B', sc.build_context(only_history, [], {}, CFG, NOW, 4), LIMITS).count('- Warm-ups:') == 1
+
+
+def test_the_summary_entry_counts_working_sets_only(tmp_path, monkeypatch):
+    ws = make_app(tmp_path, ls=LS(extra={'dj-workout-log': json.dumps(warm(2) + sets(4))}))
+    seen = []
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: seen.append(p) or (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0
+    (e,) = entries(tmp_path)
+    assert e['sets'] == 4 and state(tmp_path)['done'][D]['sets'] == 4
+    assert '"warmUp": true' in seen[0] and '- Warm-ups:' in seen[0]

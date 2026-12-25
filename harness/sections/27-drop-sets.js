@@ -66,7 +66,8 @@ ok(R.badImported&&J(R.d3)===J([{weight:42.5,reps:4}]),'a malformed workout-drops
 ok(R.tgt1===R.tgt0&&R.top1===R.top0&&R.last1===R.last0,'the target, top set and last line are identical with and without drops ('+R.top1+')');
 ok(R.short===(R.perHand?'60/hand×3 ↘42.5×6':'60lb×3 ↘42.5×6')&&R.shortBw==='8r ↘5r','history short form shows the drops ("'+R.short+'", "'+R.shortBw+'")');
 ok(R.hist.indexOf('↘42.5×6')>=0,'the workout history lists the drop');
-ok(R.head[R.head.length-1]==='Drops'&&R.row2&&R.row2[R.head.length-1]==='42.5×6','the workout CSV ends with a Drops column ("'+(R.row2&&R.row2[R.head.length-1])+'")');
+const di=R.head.indexOf('Drops'); // v152: a Kind column follows it
+ok(di===R.head.indexOf('Flag')+1&&R.row2&&R.row2[di]==='42.5×6','the workout CSV has a Drops column after Flag ("'+(R.row2&&R.row2[di])+'")');
 ok(R.timed===false&&R.timedDrops===undefined,'a timed set takes no drops (card or inbox)');
 ok(R.setLogged&&R.btn&&R.form,'each set today has a ↘ button that opens the drop form');
 ok(/isn't a whole number of reps/.test(R.badErr)&&R.badKept,'bad reps are refused with a reason, nothing saved ("'+R.badErr+'")');

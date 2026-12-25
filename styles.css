@@ -214,3 +214,11 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .daynote{display:block;color:var(--mu)}
 .mealdaymsg{margin-top:8px;color:var(--ye)}
 .redate{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+/* v152 warm-up set: the toggle under a card's set input (yellow while on), the reps/seconds select, a warm-up row in the set list */
+.wurow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-2px 0 7px;font-size:12px;color:var(--mu)}
+.wul{display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer}
+.wul input{width:18px;height:18px;margin:0;accent-color:var(--ye)}
+.wuhint{color:var(--dim)}
+.wurow.on .wul{color:var(--ye);font-weight:700}
+.wuk{background:var(--card2);border:1px solid var(--ye);border-radius:8px;padding:5px 8px;color:var(--ye);font-family:inherit;min-height:32px}
+.logentry.wuset{border:1px dashed var(--ye)}

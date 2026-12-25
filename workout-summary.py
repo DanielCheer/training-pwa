@@ -113,7 +113,7 @@ def main(now=None):
     if not due:
         log('not due: %s' % why); return 0
     ctx = sc.workout_ctx(ls)
-    date, n_sets = ctx['date'], len(sc.sets_on(ls, ctx['date']))
+    date, n_sets = ctx['date'], len(sc.work_sets_on(ls, ctx['date']))   # v152: working sets, as End Workout counts them
     queued = {'date': date, 'sets': n_sets}
     write_state('running', queued=queued)
     wait_for_meal_count()

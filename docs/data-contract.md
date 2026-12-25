@@ -168,6 +168,18 @@ form's Day select, Meal History's "↔ day", Undo) clears both.
 lists today's food day and the `FOOD_BACKDATE_DAYS` before it, and the PC's stated-day move may go no further back
 (`food_common.load_food_backdate_days` reads the same line; it must stay below `autofill-food.py`'s `PRUNE_DAYS`, 14).
 
+## Workout log: warm-up sets (v152)
+
+A `dj-workout-log` set (`docs/architecture.md`, Storage) may carry `wu: true`: a warm-up or hold done before the working
+sets (the card's "Warm-up" toggle; e.g. a 35 s hold with a 25 lb plate before back extensions). It counts reps, or
+`sec` with `reps: null` (on a reps exercise the toggle's select picks seconds; a timed hold's warm-up is always
+seconds), with the set's usual `weight`, `unit`, `ld`. It is stored and shown ("Warm-up" in the set list, "warm-up …"
+in the history, Kind `warm-up` in the CSV and the Sheet) but is never a working set: `isWorkSet(e)` (`app/plan.js`,
+`e.wu !== true`; the PC's copy is `summary_common.is_work_set`) keeps it out of the top set and the target
+(`lastTopSetByName`), the "last" line, drops (`canDrop`, card and inbox) and every set count (the stats line, the
+history, End Workout, the day review, the summary's `minSets` and `sets`). The only stored value is `true`; a set
+without `wu` is a working set, so older logs need no migration.
+
 ## Car log (v150)
 
 `dj-car-log` = `[{id:'c-<ms>-<rand>', v:1, at, kind:'fill'|'odometer', date, dateSrc:'exif'|'today'|'typed', shotAt,

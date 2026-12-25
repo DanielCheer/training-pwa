@@ -14,10 +14,15 @@
    for lifts with no history. Works on the signed bw axis too: assisted −25 × 12 → −20 (less
    assist), which is exactly the right direction. */
 function incFor(name){const t=TARGETS[name];return (t&&t.inc)||5}
+/* v152: a warm-up / hold set (`wu: true`, e.g. a 35 s hold with a 25 lb plate before the working sets) is logged and
+   shown, but it is never a working set: never the top set, the target or the "last" line, never takes drops and never
+   counts toward a set total. An entry without `wu` is a working set (no migration). This is the one predicate every
+   such read uses; summary_common.is_work_set is the PC's copy of it. */
+function isWorkSet(e){return !!e&&e.wu!==true}
 function lastTopSetByName(name){
  const today=localDayKey(),timed=isTimed(name);
- // a hold's history is its TIMED rows (old reps-logged holds stay history, not a target); a lift's is its weighted rows
- const prior=loadWorkoutLog().filter(e=>e&&e.exercise===name&&e.date<today&&(timed?e.sec!=null:e.weight!=null));
+ // a hold's history is its TIMED rows (old reps-logged holds stay history, not a target); a lift's is its weighted rows; never a warm-up (v152)
+ const prior=loadWorkoutLog().filter(e=>isWorkSet(e)&&e.exercise===name&&e.date<today&&(timed?e.sec!=null:e.weight!=null));
  if(!prior.length)return null;
  const d=prior.reduce((m,e)=>e.date>m?e.date:m,prior[0].date); // latest prior session
  return prior.filter(e=>e.date===d)
@@ -479,9 +484,9 @@ function addSet(id){
     under the wrong weekday. Training another day's session today is what the session chips are for. */
  const wd=wdKeyOf(localDayKey());
  if(day!==wd){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Log sets on today's tab (${(DAYS.find(d=>d.k===wd)||{}).l||wd}) — pick this session there if you're training it today.</div>`;return}
- const n=parseInt(rEl.value);if(!n){rEl.focus();return} // reps, or seconds for a timed hold
+ const n=parseInt(rEl.value);if(!n){rEl.focus();return} // reps, or seconds for a timed hold (or a warm-up hold, v152)
  const name=exName(id);if(!name)return;
- const t=ldOf(name),c=t?LOAD_TYPES[t]:null,timed=!!(c&&c.effort==='sec');
+ const t=ldOf(name),c=t?LOAD_TYPES[t]:null,wu=wuOn(id),bySec=wuEffort(id,name)==='sec'; // seconds: a timed hold, or a warm-up hold (v152)
  const wEl=$("setw-"+id);
  let weight=null,plates=null;
  if(!wEl&&c&&c.plates){ // plate picker is active (no typed input present)
@@ -491,9 +496,10 @@ function addSet(id){
  else if(wEl){
   weight=wEl.value.trim()!==''?parseFloat(wEl.value):null;
  }
- const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps:timed?null:n};
+ const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps:bySec?null:n};
  const ex=exAt(id);if(ex&&ex._swapFor){entry.slot=id.slice(day.length);entry.swapFor=ex._swapFor} // v137: a set logged in a swapped slot says what it replaced
- if(timed)entry.sec=n;
+ if(bySec)entry.sec=n;
+ if(wu)entry.wu=true; // v152: logged and shown, never a working set (isWorkSet)
  if(t)entry.ld=t;
  if(weight!=null)entry.unit=(c&&c.unit)||'lb';
  if(plates)entry.plates=plates;
@@ -501,6 +507,7 @@ function addSet(id){
  lsSet('dj-workout-log',JSON.stringify(log));
  writeWorkoutCtx({setAt:new Date().toISOString()}); // v144: what the PC's workout summary reads
  rEl.value=""; // reps/seconds clear; weight/plate stack stay — next set is usually the same or nearby
+ if(wu)resetWarmup(id); // v152: the toggle goes back to a working set after each warm-up (the next set is usually work)
  renderSetList(id);schedulePush()}
 function todaySets(id){
  const name=exName(id);if(!name)return[];
@@ -508,10 +515,10 @@ function todaySets(id){
 /* Most-recent PRIOR session for an exercise (strictly before today), so the card can show
    "last: W×R" next to the 🎯 target — tells you whether to push or hold. Date strings are
    zero-padded YYYY-MM-DD, so string compare == chronological (same assumption as the history sort). */
-function lastSessionSets(id){
+function lastSessionSets(id){ // the working sets only (v152): a session with nothing but a warm-up is not the last session
  const name=exName(id);if(!name)return[];
  const today=localDayKey();
- const prior=loadWorkoutLog().filter(e=>e&&e.exercise===name&&e.date<today);
+ const prior=loadWorkoutLog().filter(e=>isWorkSet(e)&&e.exercise===name&&e.date<today);
  if(!prior.length)return[];
  const d=prior.reduce((m,e)=>e.date>m?e.date:m,prior[0].date); // latest prior date
  return prior.filter(e=>e.date===d);
@@ -523,14 +530,15 @@ function lastLine(id){
  const top=(withW.length?withW:sets).reduce((b,s)=>((s.weight||0)>(b.weight||0)||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b);
  return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort({...top,drops:undefined})}</div>`; // the working set only: its drops are in the history
 }
-function setListHtml(id){
- return alsoInSlotHtml(id)+todaySets(id).map((x,n)=>{const e=x.e,eid=e.id||'';
-  return `<div class="logentry" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">Set ${n+1}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
+function setListHtml(id){let k=0; // v152: only working sets are numbered; a warm-up reads "Warm-up"
+ return alsoInSlotHtml(id)+todaySets(id).map(x=>{const e=x.e,eid=e.id||'',lbl=isWorkSet(e)?'Set '+(++k):'Warm-up';
+  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
 /* ── Drop sets (v136) ──────────────────────────────────────────────────────
    A drop is a lighter run straight after a working set, stored on that set as drops:[{weight,reps}]. Its
    unit and load type are the parent's. Only the parent is ever read for the top set, the "last" line and
-   the target, so a 42.5 × 6 drop never looks like a failed working set. A timed set has no drops. */
-function canDrop(e){return !!(e&&e.id&&e.sec==null)}
+   the target, so a 42.5 × 6 drop never looks like a failed working set. A timed set has no drops, nor
+   does a warm-up (v152). */
+function canDrop(e){return !!(e&&e.id&&e.sec==null&&isWorkSet(e))}
 /* The one validator for a drop list, shared by the card and the inbox: a non-empty array of {weight, reps}
    with a finite (or null) weight and a whole number of reps ≥ 1. Returns the clean list, or null. */
 function validDrops(d){
@@ -558,7 +566,7 @@ function addDrop(id,eid){
  const log=loadWorkoutLog(),e=log.find(x=>x&&x.id===eid),wEl=$("dw-"+eid),rEl=$("dr-"+eid),er=$("dw-err-"+eid);
  if(!e||!wEl||!rEl)return closeDrop(id,eid);
  const say=m=>{if(er)er.textContent=m};
- if(!canDrop(e))return say('A timed set has no drop sets.');
+ if(!canDrop(e))return say(isWorkSet(e)?'A timed set has no drop sets.':'A warm-up set has no drop sets.');
  const neg=!!(LOAD_TYPES[e.ld]||{}).optionalLoad,raw=wEl.value.trim();
  const w=raw===''&&e.weight==null?null:parseNumIn(raw,neg?-BASE_MAX:0,BASE_MAX);
  if(w==null&&!(raw===''&&e.weight==null))return say(`"${raw}" isn't a weight`+(neg?'':` from 0 to ${BASE_MAX} lb`)+'.');
@@ -584,13 +592,17 @@ function renderWorkoutStats(){
  const log=loadWorkoutLog();
  const notes=correctionNotes();
  const warn=notes.length?`<div style="background:#2A1E05;border:1px solid #6B4A12;border-radius:10px;padding:9px 11px;margin-bottom:9px"><div style="font-size:10.5px;font-weight:800;letter-spacing:.8px;color:var(--or);margin-bottom:5px">⚠ CHECK UNITS ON THESE</div>${notes.map(n=>`<div style="font-size:12px;color:#F5D9A6;margin-bottom:3px;line-height:1.4"><b style="color:#FFE9C2">${escHtml(n.exercise)}</b> <span style="color:var(--mu)">${n.date}</span> — ${escHtml(n.note)}</div>`).join("")}</div>`:"";
- el.innerHTML=warn+`<span>${log.length?`${log.length} set${log.length==1?'':'s'} logged`:"No sets logged yet — open an exercise and log your sets."}</span>`;renderWorkoutHistory()}
+ el.innerHTML=warn+`<span>${log.length?setCountText(log):"No sets logged yet — open an exercise and log your sets."}</span>`;renderWorkoutHistory()}
+/* v152: "12 sets logged", with warm-ups named apart ("12 sets + 2 warm-ups logged") — never counted as sets. */
+function setCountText(list,tail){const n=list.filter(isWorkSet).length,u=list.length-n;
+ return n+' set'+(n==1?'':'s')+(u?' + '+u+' warm-up'+(u==1?'':'s'):'')+(tail==null?' logged':tail)}
 /* Workout history — every logged day, newest first, collapsible; sets grouped by exercise.
    Rendered from the same dj-workout-log the plan cards and CSV export read. */
-/* A set's effort: seconds for a timed hold (`sec`), reps otherwise. */
+/* A set's effort: seconds for a timed hold (`sec`), reps otherwise. A warm-up's short form starts "warm-up" (v152). */
 function effVal(s){return s.sec!=null?s.sec:(s.reps||0)}
 function fmtEffort(s){return s.sec!=null?s.sec+' s':(s.reps??'?')+' reps'}
-function fmtSetShort(s){
+function fmtSetShort(s){return (isWorkSet(s)?'':'warm-up ')+fmtSetShortW(s)}
+function fmtSetShortW(s){
  const eff=s.sec!=null?s.sec+'s':null;
  if(s.weight==null)return (eff||(s.reps??'?')+'r')+fmtDropsShort(s);
  const u=s.unit||'lb',c=LOAD_TYPES[s.ld]||{};
@@ -604,6 +616,8 @@ function fmtSetShort(s){
 /* v136: a set's drops after it, " ↘42.5×6 ↘35×4" (unit from the parent; a bodyweight drop is its reps). */
 function fmtDropsShort(s){return (s.drops||[]).map(d=>' ↘'+(d.weight==null?d.reps+'r':d.weight+'×'+d.reps)).join('')}
 function dropsCell(s){return (s.drops||[]).map(d=>(d.weight==null?'':d.weight+'×')+d.reps).join(' + ')}
+/* v152: the CSV / Sheet "Kind" cell — apps-script.gs writes the same words. */
+function setKind(s){return isWorkSet(s)?'work':'warm-up'}
 function renderWorkoutHistory(){
  const el=$("workoutHistory");if(!el)return;
  const log=loadWorkoutLog();
@@ -617,7 +631,7 @@ function renderWorkoutHistory(){
   const dayLabel=sets[0].day?sets[0].day.toUpperCase():'';
   const cu=loadCustom(d),cuLabel=cu?' · '+escHtml(cu.name||'Custom workout'):''; // v146: that date's custom workout, by name
   const body=order.map(ex=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--bd)"><b style="color:var(--tx)">${escHtml(ex)}</b> <span style="color:var(--mu)">${byEx[ex].map(fmtSetShort).join(', ')}</span></div>`).join('');
-  return `<details style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--cy);font-weight:800;font-size:12px;white-space:nowrap">${sets.length} set${sets.length==1?'':'s'}</span></summary><div style="margin-top:6px">${body}</div></details>`;
+  return `<details style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--cy);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
  }).join('');
 }
 /* ── Load-type aware set-logging form ──────────────────────────────────────
@@ -640,7 +654,8 @@ function numRow(id,ph,step){return `<div style="display:flex;gap:6px;margin-bott
    are positive or null. Assist is entered by typing a negative, or via the "− assist" shortcut. */
 function bwRow(id){return `<div style="display:flex;gap:6px;margin-bottom:5px"><label class="vh" for="setw-${id}">Added load (lb), negative = assist</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="added load (lb) · negative = assist" style="${INP_STY};display:none">${repsAndSet(id)}</div><div id="addload-${id}" style="margin-bottom:7px"><span onclick="showLoad('${id}')" style="font-size:11.5px;color:var(--cy);cursor:pointer">+ add load</span> <span onclick="showLoad('${id}',1)" style="font-size:11.5px;color:var(--cy);cursor:pointer;margin-left:10px">− assist</span></div>`}
 function showLoad(id,assist){const w=$("setw-"+id);if(w){w.style.display='';if(assist&&!w.value)w.value='-';w.focus()}const a=$("addload-"+id);if(a)a.style.display='none'}
-function logInputHtml(id,name){
+function logInputHtml(id,name){return loadInputHtml(id,name)+warmupRowHtml(id,name)}
+function loadInputHtml(id,name){
  const t=ldOf(name),c=t?LOAD_TYPES[t]:null;
  if(c&&c.plates)return `<div id="loginp-${id}">${loadModeFor(name)==='total'?totalBlock(id,name):plateBlock(id,name)}</div>`;
  if(c&&c.unit=='in')return `<div id="loginp-${id}">${numRow(id,c.ph,'1')}</div>`;
@@ -648,6 +663,20 @@ function logInputHtml(id,name){
  if(c&&c.optionalLoad)return `<div id="loginp-${id}">${bwRow(id)}</div>`;
  return `<div id="loginp-${id}">${numRow(id,'weight (lb)')}</div>`;
 }
+/* v152: the "Warm-up" toggle under the load input (outside #loginp, so ⌨/⊞ switching keeps it). On, the next set is
+   logged with wu:true; on a reps exercise a select picks reps or seconds (a static hold before the working sets).
+   A timed hold's warm-up is always seconds. The toggle goes back off after each warm-up is logged. */
+function warmupRowHtml(id,name){const timed=isTimed(name);
+ return `<div class="wurow" id="wurow-${id}"><label class="wul" for="setwu-${id}"><input type="checkbox" id="setwu-${id}" onchange="wuMode('${id}')"> Warm-up <span class="wuhint">· not a working set</span></label>`
+  +(timed?'':`<label class="vh" for="setwuk-${id}">Warm-up counted in</label><select id="setwuk-${id}" class="wuk" onchange="wuMode('${id}')" style="display:none"><option value="reps">reps</option><option value="sec">seconds</option></select>`)+`</div>`}
+function wuOn(id){const el=$("setwu-"+id);return !!(el&&el.checked)}
+/* What the reps box counts for the next set: 'sec' for a timed hold, or a warm-up set to seconds; else 'reps'. */
+function wuEffort(id,name){if(isTimed(name))return 'sec';const k=$("setwuk-"+id);return wuOn(id)&&k&&k.value==='sec'?'sec':'reps'}
+function wuMode(id){const name=exName(id);if(!name)return;const on=wuOn(id),k=$("setwuk-"+id),r=$("setr-"+id),row=$("wurow-"+id);
+ if(k)k.style.display=on?'':'none';
+ if(row)row.classList.toggle('on',on);
+ if(r)r.placeholder=wuEffort(id,name)==='sec'?'seconds':'reps'}
+function resetWarmup(id){const el=$("setwu-"+id),k=$("setwuk-"+id);if(el)el.checked=false;if(k)k.value='reps';wuMode(id)}
 const plateState={}; // id -> {side:[...]}; persisted per-day so a reload mid-exercise (e.g. after a reel) keeps the loaded plates
 function plateKey(){return 'dj-plates-'+localDayKey()}
 function savePlates(){try{lsSet(plateKey(),JSON.stringify(plateState))}catch(e){}}
@@ -700,7 +729,7 @@ function resetBase(id){const name=exName(id);if(name)saveBaseOverride(name,null)
 /* v135: the typed-total box for a plate type. It starts from today's last logged weight for the lift, and
    the line under it splits the total back into the bar and the plates (totalHintText). */
 function totalBlock(id,name){
- const last=todaySets(id).map(x=>x.e.weight).filter(w=>w!=null).pop(),v=last==null?'':String(last);
+ const last=todaySets(id).filter(x=>isWorkSet(x.e)).map(x=>x.e.weight).filter(w=>w!=null).pop(),v=last==null?'':String(last); // the last working set's weight (v152: never a warm-up's)
  return `<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" value="${v}" oninput="totalHint('${id}')" style="${INP_STY}">${repsAndSet(id)}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:11.5px"><span id="tothint-${id}" style="color:var(--mu)">${totalHintText(name,last)}</span><span onclick="plateMode('${id}')" style="color:var(--cy);cursor:pointer;white-space:nowrap">⊞ use plates</span></div>`}
 function totalHintText(name,total){
  const c=ldCfg(name),base=baseFor(name);
@@ -810,13 +839,13 @@ function rollNotes(){const today=localDayKey();if(_notesRolledDay===today)return
 /* The workout CSV's rows (sets, then the archived notes) — split from the download so it can be read. */
 function workoutCSVRows(){
  const log=loadWorkoutLog(),flags=correctionFlagSet();
- const rows=[["Date","Day","Exercise","Weight","Unit","Sets","Reps","Seconds","Plates","Flag","Drops"]];
+ const rows=[["Date","Day","Exercise","Weight","Unit","Sets","Reps","Seconds","Plates","Flag","Drops","Kind"]];
  for(const r of log){
   const plates=r.plates?r.plates.base+"+"+(r.plates.side||[]).join("+"):"";
   const unit=r.unit||(r.weight!=null?"lb":"");
   const unitOut=(LOAD_TYPES[r.ld]||{}).perHand&&unit=="lb"?"lb/hand":unit;
   const flag=flags.has(r.date+"|"+r.exercise)?"CHECK UNITS":"";
-  rows.push([r.date,r.day,r.exercise,r.weight??"",unitOut,r.sets??"",r.reps??"",r.sec??"",plates,flag,dropsCell(r)]); // v136: drops "42.5×6 + 35×4", in the parent's unit
+  rows.push([r.date,r.day,r.exercise,r.weight??"",unitOut,r.sets??"",r.reps??"",r.sec??"",plates,flag,dropsCell(r),setKind(r)]); // v136: drops "42.5×6 + 35×4", in the parent's unit; v152: Kind "work" / "warm-up"
  }
  const notes=allWorkoutNotes(); // v87: archive the free-text notes into the CSV so they're never lost when they get cleared on End Workout
  if(notes.length){
@@ -974,12 +1003,12 @@ function renderDayReview(){
  const el=$("dayReview");if(!el)return;
  const date=todayKey();
  if(!localStorage.getItem('dj-day-confirmed-'+date)){el.innerHTML='';return;}
- const t=dayFoodTotals(date),sets=loadWorkoutLog().filter(e=>e.date===localDayKey()).length;
+ const t=dayFoodTotals(date),sets=loadWorkoutLog().filter(e=>e&&e.date===localDayKey()); // v152: counted by setCountText (working sets, warm-ups named apart)
  const ap=t.draft.n?'≈':'',unk=t.unknown.length; // v145: prov, marked ≈; no "under" while a meal is uncounted
  const line=(lbl,val,r,u,col,a)=>{let tag=rngTag(val,r,u);if(tag.cls=='under'&&unk)tag={cls:'unk',s:'not final yet'};const c=tag.cls=='in'?'var(--gr)':tag.cls=='over'?'var(--or)':tag.cls=='unk'?'var(--mu)':'var(--ye)';return `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0"><span style="color:var(--mu)">${lbl}</span><span><b style="color:${col}">${a||''}${Math.round(val)}</b><span style="color:var(--dim)"> / ${r[0]}–${r[1]}${u}</span> · <span style="color:${c};font-weight:700">${tag.s}</span></span></div>`;};
  el.innerHTML=`<div class="card" style="border:1px solid var(--gr);background:#07160F;margin:0">
   <div style="font-weight:800;color:var(--gr);font-size:13px;margin-bottom:5px">✓ Day saved &amp; reviewed</div>
-  <div class="small" style="margin-bottom:8px">${sets} set${sets==1?'':'s'} logged · ${t.n} meal${t.n==1?'':'s'} · CSV backups downloaded</div>
+  <div class="small" style="margin-bottom:8px">${setCountText(sets)} · ${t.n} meal${t.n==1?'':'s'} · CSV backups downloaded</div>
   ${line('Calories',t.prov.kcal,DAY_TARGETS.kcal,'','var(--or)',ap)}
   ${line('Protein',t.prov.p,DAY_TARGETS.p,'g','var(--cy)',ap)}
   ${line('Carbs',t.prov.c,DAY_TARGETS.c,'g','var(--gr)',ap)}
@@ -995,14 +1024,14 @@ function endDay(){
  const orig=btn.textContent;
  if(!wLog.length){btn.textContent="No sets logged yet";setTimeout(()=>{btn.textContent=orig},2500);return}
  const todaysLog=wLog.filter(e=>e.date===localDayKey());
- const todaySets=todaysLog.length;
+ const todaySets=todaysLog.filter(isWorkSet).length; // v152: warm-ups are logged, never counted (nor do they make a summary due)
  const trainedDays=[...new Set(todaysLog.map(e=>e.day))]; // v89: the day tab(s) sets were logged under TODAY — clear THOSE notes, not whatever tab happens to be open
  if(todaySets)writeWorkoutCtx({ended:true}); // v144: End Workout = the summary is due (endedAt rides the push below)
  exportWorkoutCSV();
  clearWorkoutNotes(trainedDays); // v87/v89: archive (CSV + dj-exlog-archive) then wipe the TRAINED day's note slots for a clean next session; runs before the async pushDeviceLogs so the cleared state snapshots
  btn.textContent="Exporting + syncing…";
  syncToSheet().then(res=>{
-  let msg="✓ Workout saved — "+todaySets+" set"+(todaySets==1?"":"s")+" today";
+  let msg="✓ Workout saved — "+setCountText(todaysLog,' today');
   if(res.ok&&res.sentWorkout>0)msg+=" · "+res.sentWorkout+" synced to Sheet";
   else if(res.ok&&loadSheetUrl())msg+=" · Sheet up to date";
   else if(!res.ok&&res.reason=='no-url')msg+=" · CSV backup saved";

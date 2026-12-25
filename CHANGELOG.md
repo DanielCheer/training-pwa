@@ -2,6 +2,35 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v152
+App:
+- Log a warm-up or hold set without it counting. Every exercise card has a "Warm-up" toggle under the set input (it
+  turns yellow while on). On a reps exercise a select picks reps or seconds, so a static hold with a plate before the
+  working sets logs as e.g. +25 lb × 35 s; a timed hold's warm-up is always seconds. The set is stored with `wu: true`
+  and the toggle goes back off after it, so the next set is a working set.
+- One rule, `isWorkSet(e)` (`app/plan.js`): a warm-up is never the top set or the target (`lastTopSetByName`, so a
+  heavier or longer warm-up can no longer become "beat 35 reps"), never the "last" line (a session with only a
+  warm-up is not the last session), never takes drops (no ↘, the form and the inbox refuse), never prefills the typed
+  total, and is never counted: the set list numbers only working sets ("Warm-up", "Set 1", "Set 2"), and the stats
+  line, the history, End Workout and the day review read "5 sets + 1 warm-up". The history lists it as
+  "warm-up +25lb×35s". An entry without `wu` is a working set, so no migration.
+- The workout CSV gains a "Kind" column at the end ("work" / "warm-up"); `apps-script.gs` v6 writes the same words in
+  a "Kind" column after Drops (needs a redeploy: Manage deployments → edit → New version, which keeps the URL).
+- Inbox: `workout` takes `wu: true` (its drops are dropped with a console error; a `wu` that is not a boolean is not
+  logged); `workout-update` takes `wu: true` / `false` / `null`, checked before anything changes (a malformed `wu`, or
+  making a set with drops a warm-up, changes nothing); `workout-drops` ignores a warm-up.
+PC:
+- `summary_common.is_work_set` (the PC's copy of the rule) and `work_sets_on`: `minSets`, the summary entry's `sets`,
+  the past sessions of a lift and the dates trained count working sets only. A warm-up row in the context is marked
+  `warmUp: true` (never with drops) and brings one "Warm-ups" rule into the prompt; no warm-up, no rule.
+Docs: `data-contract.md` (warm-up sets), `agent-contracts.md` (`workout.wu`, `workout-update.wu`, `workout-drops`, the
+summary's counts), `architecture.md`.
+Tests: harness P52 (new; P27 now finds the Drops column by its header), private §1 maps the new toggle row out of the
+v119 byte-diff, private §55 (the 12/24 back-extension hold replayed as an inbox warm-up: the top set stays
++25 lb × 12); pytest for `is_work_set`, `minSets`, the context rows and the prompt rule, the summary entry's count.
+Snapshot rebaselined (demo and private): the only difference is the toggle row on each card — the new snapshot with
+every `wurow` removed is byte-identical to the old one.
+
 ## v151
 App:
 - Log a meal for an earlier day. The Log a Meal card has a day picker under the meal box: "Today · Fri, Dec 25",

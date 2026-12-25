@@ -116,8 +116,16 @@ def workout_log(ls):
     return [e for e in (_json_key(ls, 'dj-workout-log', list) or []) if isinstance(e, dict) and isinstance(e.get('date'), str)]
 
 
-def sets_on(ls, date):
-    return [e for e in workout_log(ls) if e['date'] == date]
+def is_work_set(e):
+    """v152: the phone's isWorkSet (app/plan.js). A set with wu: true is a warm-up / hold set: logged and shown to the
+    model, but never a working set - it is never counted (minSets, the summary's set count, sessions trained). A set
+    without wu is a working set."""
+    return e.get('wu') is not True
+
+
+def work_sets_on(ls, date):
+    """The date's working sets (warm-ups left out): what summary_due counts against minSets, and the summary's `sets`."""
+    return [e for e in workout_log(ls) if e['date'] == date and is_work_set(e)]
 
 
 def state_done(state, date):
@@ -127,15 +135,15 @@ def state_done(state, date):
 
 
 def summary_due(ls, state, af_state, cfg, now=None):
-    """-> (due, why, next_at). Due when the context's date has >= minSets sets, the workout ended (End Workout) or
-    has been idle idleMin since the last set, it is not older than maxAgeH, it was not summarised yet (a second
+    """-> (due, why, next_at). Due when the context's date has >= minSets working sets (v152: warm-ups are not
+    counted), the workout ended (End Workout) or has been idle idleMin since the last set, it is not older than maxAgeH, it was not summarised yet (a second
     only when End Workout was tapped again with more sets, up to maxPerDay), and neither this summary nor the meal
     count is backed off. next_at = the next moment worth checking again (idle reached, or a backoff ending)."""
     now = now or datetime.now(timezone.utc)
     ctx = workout_ctx(ls)
     if not ctx:
         return False, 'no-context', None
-    n = len(sets_on(ls, ctx['date']))
+    n = len(work_sets_on(ls, ctx['date']))
     if n < cfg['minSets']:
         return False, 'few-sets', None
     last, ended = parse_iso(ctx.get('lastSetAt')), parse_iso(ctx.get('endedAt'))
@@ -167,7 +175,9 @@ def _local(iso):
 
 def _set_row(e):
     out = {k: e[k] for k in ('exercise', 'weight', 'reps', 'sec', 'unit', 'ld', 'slot', 'swapFor') if e.get(k) is not None}
-    if isinstance(e.get('drops'), list) and e['drops']:
+    if not is_work_set(e):
+        out['warmUp'] = True   # v152: a warm-up never has drops (the phone refuses them), and WARMUP_RULE tells the model
+    elif isinstance(e.get('drops'), list) and e['drops']:
         out['drops'] = e['drops']
     if isinstance(e.get('note'), str) and e['note']:
         out['note'] = e['note']
@@ -241,10 +251,11 @@ def build_context(ls, shared_entries, state, cfg, now, roll_hour, drafts=None, d
     trained = sorted({e.get('exercise') for e in today if isinstance(e.get('exercise'), str)})
     history = {}
     for ex in trained:
-        prior = sorted({e['date'] for e in log if e.get('exercise') == ex and e['date'] < date})[-HISTORY_SESSIONS:]
+        # v152: a past session is a date with a working set of the lift (its warm-ups ride along, marked)
+        prior = sorted({e['date'] for e in log if e.get('exercise') == ex and e['date'] < date and is_work_set(e)})[-HISTORY_SESSIONS:]
         history[ex] = [{'date': d, 'sets': [_set_row(e) for e in log if e.get('exercise') == ex and e['date'] == d]} for d in prior]
     since = (datetime.strptime(date, '%Y-%m-%d') - timedelta(days=TRAINED_WINDOW_D)).strftime('%Y-%m-%d')
-    sessions = sorted({e['date'] for e in log if since < e['date'] <= date})
+    sessions = sorted({e['date'] for e in log if since < e['date'] <= date and is_work_set(e)})
     bw = sorted([b for b in _json_key(ls, 'dj-bw-log', list) or [] if isinstance(b, dict) and isinstance(b.get('d'), str)
                  and valid_num(b.get('w'))], key=lambda b: b['d'])[-WEIGH_INS:]
     cardio = [{'activity': c.get('activity'), 'min': c.get('min')} for c in _json_key(ls, 'dj-cardio-log', list) or []
@@ -321,6 +332,12 @@ OFF_PROGRAM_RULE = (
 )
 
 
+WARMUP_RULE = (
+    "- Warm-ups: a set with \"warmUp\": true is a warm-up or hold done before the working sets. It is not a working "
+    "set: never judge it as a top set, a missed target or a drop in strength, and never count it in a set total.\n"
+)
+
+
 DAY_EDIT_RULE = (
     "- Day edits: workout.removed lists exercises taken off today's program on purpose - not a missed lift, never call "
     "it skipped or a shortfall. A lift with \"added\": true was added to the program for today only - judge it against "
@@ -333,9 +350,11 @@ def build_prompt(brief, context, limits):
     w = (context or {}).get('workout') or {}
     custom = w.get('custom')
     edited = bool(w.get('removed')) or any(isinstance(l, dict) and l.get('added') is True for l in w.get('lifts') or [])
+    rows = list(w.get('sets') or []) + [r for h in (w.get('history') or {}).values() for d in h for r in d.get('sets') or []]
+    warm = any(isinstance(r, dict) and r.get('warmUp') is True for r in rows)
     return (
         "## The owner's rules (authoritative)\n" + brief + "\n\n" + GENERIC_RULES + (OFF_PROGRAM_RULE if custom else '')
-        + (DAY_EDIT_RULE if edited else '') + "\n"
+        + (DAY_EDIT_RULE if edited else '') + (WARMUP_RULE if warm else '') + "\n"
         "## Context (JSON)\n" + json.dumps(context, ensure_ascii=False, indent=1) + "\n\n"
         "## Output\n"
         "Reply with ONLY one JSON object, no markdown fences, no prose:\n"

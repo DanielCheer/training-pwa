@@ -58,9 +58,9 @@ Entry types:
 | `type` | Shape | Effect |
 |---|---|---|
 | *(none)* | `{id, date, n, kcal, p, c, f, sugar?, fiber?, satf?, photo?}` | a new counted meal on that food day |
-| `workout` | `{id, date, day, exercise, weight, sets, reps, sec?, note?, unit?, ld?, plates?, drops?}` | a logged set (one entry per set); a timed hold sends `sec` (seconds) with `reps: null`; `unit`, `ld` and `plates` are type-checked before they are kept; `drops` is `[{weight, reps}]` (weight in the set's unit, or null for bodyweight; reps a whole number ≥ 1) and is dropped with a console error if malformed or on a timed set |
-| `workout-update` | `{id, date, target, weight?, reps?, sec?, unit?, ld?, note?, plates?, exercise?}` | patches the set whose `id === target`; `reps: null` / `sec: null` clear the field |
-| `workout-drops` | `{id, date, target, drops}` | appends drop sets (`[{weight, reps}]`, as on `workout`) to the set whose `id === target`; ignored on a timed set (v136) |
+| `workout` | `{id, date, day, exercise, weight, sets, reps, sec?, note?, unit?, ld?, plates?, drops?, wu?}` | a logged set (one entry per set); a timed hold sends `sec` (seconds) with `reps: null`; `unit`, `ld` and `plates` are type-checked before they are kept; `drops` is `[{weight, reps}]` (weight in the set's unit, or null for bodyweight; reps a whole number ≥ 1) and is dropped with a console error if malformed, on a timed set or on a warm-up; v152 `wu: true` = a warm-up / hold set (`docs/data-contract.md`, never a working set: no target, no drops, not counted), with reps or `sec` + `reps: null`; `wu: false` or absent = a working set; any other `wu` is not logged (console error, marked imported: a set is never guessed to be one or the other) |
+| `workout-update` | `{id, date, target, weight?, reps?, sec?, unit?, ld?, note?, plates?, exercise?, wu?}` | patches the set whose `id === target`; `reps: null` / `sec: null` clear the field; v152 `wu: true` makes it a warm-up, `wu: false` / `null` a working set again. Checked before anything changes: a malformed `wu`, or `wu: true` on a set with drops (a warm-up never has drops), changes nothing (console error, marked imported) |
+| `workout-drops` | `{id, date, target, drops}` | appends drop sets (`[{weight, reps}]`, as on `workout`) to the set whose `id === target`; ignored on a timed set (v136) or a warm-up (v152) |
 | `swap` | `{id, date, slot, from, to, sess?}` | swaps the exercise in `slot` (section key + index, e.g. `main1`) on that date, as the card's ⇄ does; `to` must be an exercise in the program or one of the owner's custom exercises (`dj-user-exercises`, v142); applies only while the slot still resolves to `from` (v137) |
 | `custom-session` | `{id, date, name?, mode?: 'replace'\|'add', exercises: [{n, ld?, region?, rx?}]}` | the date's custom workout (v146, `dj-custom-<date>`), as "＋ Custom workout" builds one: a name the app does not know needs `ld` + `region` and is added to `dj-user-exercises` (`validUserExercise`); `replace` (the default for a new one) picks `custom` for that date and keeps the replaced pick in `was`. An existing record for the date is merged: new names are appended, `name`/`mode` replace its own when given. Validated before anything is written; a malformed entry is skipped with a console error and marked imported |
 | `day-edit` | `{id, date, add?: [{n, sec, ld?, region?, rx?}], remove?: [{n, slot?}]}` | v147: adds exercises to / removes cards from that date's programmed day (`dj-dayedit-<date>`), as "＋ Add exercise" and the card's ✕ do. `sec` is one of the editable sections (`warm`, `power`, `main`, `core`, `prep`); an unknown name needs `ld` + `region` and is added to `dj-user-exercises`; a removal without `slot` is found by name in the day as it resolves now (a `slot` must hold that name). A name already in the day, or a card already removed, is skipped (idempotent); a name swapped out of the day is refused. Validated before anything is written; a malformed entry is skipped with a console error and marked imported. A phone older than v147 leaves the entry unimported until it updates; to add for such a phone, send a `custom-session` with `mode: 'add'` |
@@ -279,7 +279,8 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
   prompt, and the run writes no `lastNext`. v147: `removed: [{slot, exercise}]` (after `lifts`) is present only when
   something was taken off today's program, and a lift added for the day carries `added: true` (a removed one is not
   in `lifts`): the context gets `workout.removed` and one "Day edits" rule (removed = on purpose, never a miss).
-- **When.** `summary_common.summary_due`: the context's date has `minSets` sets; End Workout was tapped
+- **When.** `summary_common.summary_due`: the context's date has `minSets` working sets (v152: `is_work_set`, warm-ups
+  are not counted, and the entry's `sets` is the same count); End Workout was tapped
   (`endedAt`) or `idleMin` passed since `lastSetAt`; at most `maxAgeH` old; not summarised yet (a second one only
   when End Workout is tapped again with more sets, up to `maxPerDay`); neither this summary nor the meal count is
   backed off. `serve.py` checks after every push and spawns `workout-summary.py` (`summary.lock`, never
@@ -287,10 +288,12 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
   (`lastSetAt + idleMin`, or a backoff's `autoRetryAt`), also at server start from `device-logs.json`. No polling.
 - **The call.** One `claude -p` with no tools (`--tools ""`), the brief, generic rules (no diagnosis; rehab
   stays within the program's own rx and says stop + see a professional if pain rises; no RIR/RPE terms; an
-  incomplete food day is never a shortfall) and the context: today's sets with drops, the last 4 sessions of each
-  lift trained, the targets and rx, today's notes (the archive rows for the date + live slot notes, named through
-  the context's slots), cardio, the last 8 weigh-ins, the dates trained in the last 14 days, the previous summary's
-  `next` list for the same session; and the last `foodDays` food days (today marked "in progress as of HH:MM"):
+  incomplete food day is never a shortfall) and the context: today's sets with drops (v152: a warm-up row is marked
+  `warmUp: true`, never has drops, and brings one "Warm-ups" rule — not a working set, not a top set or a missed
+  target, not in a set total — into the prompt), the last 4 sessions of each lift trained (dates with a working set
+  of it), the targets and rx, today's notes (the archive rows for the date + live slot notes, named through the
+  context's slots), cardio, the last 8 weigh-ins, the dates trained in the last 14 days (dates with a working set),
+  the previous summary's `next` list for the same session; and the last `foodDays` food days (today marked "in progress as of HH:MM"):
   counted meals with their hour and every number, totals against the day targets. A pending meal whose full
   `food-update` waits in the inbox counts with those numbers; one still pending is listed by name as uncounted,
   left out of the totals, and its day is flagged incomplete. v145: a pending meal with a countable local draft
