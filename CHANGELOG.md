@@ -2,6 +2,11 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v154
+App:
+- Cache bump only, so the phone picks up a private data fix: the "3+3" shake chip is now "3+2" (3 scoops of whey
+  + 2 of creatine; same macros, since creatine has none). Its preset id is now `shake-3-2`.
+
 ## v153
 App:
 - Tag a new exercise with the muscles it actually works. The body map has a rear-delt region (`deltR`, "Rear delts",
