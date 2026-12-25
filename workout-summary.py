@@ -147,7 +147,7 @@ def main(now=None):
     count = (prev_done.get('count') or 0) + 1
     entry = {'id': 'ws-%s-%d' % (date, count), 'type': 'workout-summary', 'date': date, 'day': ctx.get('day'),
              'sess': ctx.get('sess'), 'sets': n_sets, 'model': cfg['model'] or 'default', 'at': now_iso(), 'sections': sections}
-    how, _ = food_common.append_inbox(SHARED, [entry], PRUNE_DAYS)
+    how, _ = food_common.append_inbox(SHARED, [entry], PRUNE_DAYS, now=now)
     if how != 'ok':
         log('ERROR: shared-log %s' % how)
         write_state('write-error', error='shared-log ' + how, queued=queued, backoff=NO_BACKOFF); return 1
