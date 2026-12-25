@@ -66,14 +66,16 @@ Entry types:
 | `day-edit` | `{id, date, add?: [{n, sec, ld?, region?, rx?}], remove?: [{n, slot?}]}` | v147: adds exercises to / removes cards from that date's programmed day (`dj-dayedit-<date>`), as "＋ Add exercise" and the card's ✕ do. `sec` is one of the editable sections (`warm`, `power`, `main`, `core`, `prep`); an unknown name needs `ld` + `region` and is added to `dj-user-exercises`; a removal without `slot` is found by name in the day as it resolves now (a `slot` must hold that name). A name already in the day, or a card already removed, is skipped (idempotent); a name swapped out of the day is refused. Validated before anything is written; a malformed entry is skipped with a console error and marked imported. A phone older than v147 leaves the entry unimported until it updates; to add for such a phone, send a `custom-session` with `mode: 'add'` |
 | `cardio` | `{id, date, activity, min}` | a cardio entry |
 | `weigh` | `{id, date, w}` | a weigh-in (one per day; an existing one wins) |
-| `food-update` | `{id, date, target, kcal?, p?, c?, f?, n?, photo?, sugar?, fiber?, satf?}` | patches a meal in place; carrying **all four** of kcal/p/c/f also clears `pending` |
-| `food-move` | `{id, date, from, target}` | moves a meal whole from food day `from` to `date` |
+| `food-update` | `{id, date, target, kcal?, p?, c?, f?, n?, photo?, sugar?, fiber?, satf?, dateNote?}` | patches a meal in place; carrying **all four** of kcal/p/c/f also clears `pending`. v151: `dateNote` (text, ≤ 200 chars) = why a day the description stated was **not** applied; the meal keeps it and its row reads "day not changed: … · Change day" |
+| `food-move` | `{id, date, from, target, why?}` | moves a meal whole from food day `from` to `date`. v151: the meal keeps `moved: {from, why?}` and its row reads "moved from <day>: “<why>” · Undo"; `why` (≤ 200 chars) is the owner's words that said which day. A move whose meal is no longer on `from` but is on the phone under another day was re-dated by the owner: it is **superseded** (marked imported, the phone's day wins) |
 | `workout-summary` | `{id: 'ws-<date>-<n>', date, day, sess, sets, model, at, sections: {headline, progress[], improve[], add[], goal, next[], food: {verdict, changes[]}, flags[]}}` | the post-workout summary (v144, §9): stored in `dj-workout-summaries` (newest first, one per id, capped) and shown on Home; a malformed one is skipped with a console error and marked imported |
 
 Retry semantics: an update or move whose target is not on the phone yet is **not** marked imported, so it
 is retried on every sync. A move also waits while the meal's photo is still queued for upload. A move is
 idempotent once the meal is at its destination; any later `food-update` for that meal must use the
 destination date and come after the move in the file. `photo` must match `food-photos/<safe name>`.
+The phone applies every move through one function, `moveFoodEntry` (`app/food.js`), the same one its own re-date
+controls use (v151).
 
 ## 3. Meal counting: `autofill-food.py`
 
@@ -114,7 +116,20 @@ failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the paths fr
    an earlier run are listed under "already counted" tagged "same group".
 3. The model returns a JSON array, one object per id, or `{id, skip: true, reason}`. Python validates every
    number and does all file I/O: valid answers become `food-update` entries; anything else stays pending
-   with its reason. A `duplicateOf` is kept when it names a counted meal, or (v140) a sibling in the same
+   with its reason. **Stated day (v151).** Each meal line names its food day and its logged time with the weekday
+   (`food day: Thu 2026-12-24 | logged: Thu 2026-12-24 13:05 local`), and the model may add `"day": "YYYY-MM-DD"` and
+   `"dayQuote": "<the exact words>"` when the description says the food was eaten on an earlier day (a group: the
+   same on every member). `food_common.resolve_stated_day` decides, and every check fails closed: (1) the meal must
+   still sit on the food day of its `at` (otherwise the owner picked or moved its day, which wins); (2) `day` is a
+   real date, before that day, at most `FOOD_BACKDATE_DAYS` before it and before today; (3) `dayQuote` is in the
+   description (`n` or `gd`, any case); (4) the quote names exactly one day and it is `day` (a weekday = the latest
+   one before the food day, a full weekday name with one typo counts; yesterday / last night = the day before; a
+   month and day); (5) a relative word logged between midnight and `FOOD_DAY_ROLL_HOUR` is ambiguous; (6) a group's
+   members agree and are all in this run (`resolve_stated_days`). A passing day writes a `food-move` (`mv-<stamp>-auto-<i>`,
+   `why` = the quote) and then the `food-update` dated to the destination; a refused one still writes the count, at
+   the meal's own day, with `dateNote` = the reason. Both go to `autofill.log`. `FOOD_BACKDATE_DAYS` must be below
+   `PRUNE_DAYS` (14), or the run is a `config-error` (the inbox prunes by entry date). Known gap: the "already
+   counted" list covers the meal's current day only, so a moved meal is not checked against its destination day. A `duplicateOf` is kept when it names a counted meal, or (v140) a sibling in the same
    group that this same answer estimates. A group member answered without `n` keeps its numbers (WARN in the
    log; the row reads "Photo i of N"); a member the answer omits stays pending for the next run.
 4. Write `autofill-state.json` (served network-only to the status strip):

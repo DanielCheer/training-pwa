@@ -80,12 +80,14 @@ const MEAL_FIELDS=[['kcal','Calories'],['p','Protein g'],['c','Carbs g'],['f','F
 function editFoodLogEntry(i){const e=loadFoodLog()[i];if(!e)return;_foodEdit=e.id;renderFoodLog();const el=$("fe-n");if(el&&el.focus)el.focus()}
 function cancelFoodEdit(){_foodEdit=null;renderFoodLog()}
 function saveFoodEdit(){
- const log=loadFoodLog(),e=log.find(x=>x&&x.id===_foodEdit),er=$("fe-err"),nEl=$("fe-n");
+ const log=loadFoodLog(),e=log.find(x=>x&&x.id===_foodEdit),er=$("fe-err"),nEl=$("fe-n"),dEl=$("fe-day");
  if(!e||!nEl)return cancelFoodEdit();
  const raw={},vals={},bad=[];
  for(const [k,lbl] of MEAL_FIELDS){const el=$("fe-"+k);raw[k]=el?el.value.trim():'';
   if(raw[k]===''){if(!e.pending)bad.push(lbl+' is empty');continue}
   const v=parseNumIn(raw[k],0,MEAL_MAX);if(v==null)bad.push(lbl+' "'+raw[k]+'" isn\'t a number');else vals[k]=v}
+ const toDay=dEl&&!dEl.disabled&&dEl.value?dEl.value:todayKey(); // v151: the Day select (disabled while the photo is queued)
+ if(!foodDayOptions().includes(toDay))bad.push('pick a day from the list');
  const typed=MEAL_FIELDS.filter(([k])=>raw[k]!=='').length;
  if(e.pending&&typed&&typed<MEAL_FIELDS.length&&!bad.length)bad.push('fill all four numbers to count it now, or leave them empty to keep it pending');
  if(bad.length){if(er)er.textContent=bad.join(' · ')+' — nothing changed.';return}
@@ -93,17 +95,19 @@ function saveFoodEdit(){
  if(Object.keys(vals).length===MEAL_FIELDS.length){Object.assign(e,vals);delete e.pending;e.countedBy='manual'} // all four typed by hand → counted now; the autofill skips it
  _foodEdit=null;
  lsSet('dj-foodlog-'+todayKey(),JSON.stringify(log));
+ if(toDay!==todayKey()&&moveFoodEntry(e.id,todayKey(),toDay,null)==='moved'){_histOpen=toDay;setMealDayMsg('Moved',toDay,[e.id]);renderMealHistory()}
  renderFoodLog();schedulePush()}
 function foodEditForm(e){
  return `<form class="ef" onsubmit="event.preventDefault();saveFoodEdit()" style="flex:1">
   <label class="efl" for="fe-n">Meal</label><input id="fe-n" type="text" value="${escAttr(e.n||'')}" autocomplete="off">
+  <label class="efl" for="fe-day">Day</label>${foodDaySelectHtml('fe-day',todayKey(),!!e.photoQueued)}
   <div class="efrow">${MEAL_FIELDS.map(([k,lbl])=>`<div><label class="efl" for="fe-${k}">${lbl}</label><input id="fe-${k}" type="text" inputmode="decimal" value="${e.pending?'':escAttr(e[k])}" autocomplete="off"></div>`).join('')}</div>
   ${e.pending?'<div class="small" style="margin-top:4px">Leave the numbers empty to keep it pending for the auto-fill, or fill all four to count it now.</div>':''}
   <div class="eferr" id="fe-err" role="alert"></div>
   <div class="efbtns"><button type="submit" class="efok">Save</button><button type="button" class="efno" onclick="cancelFoodEdit()">Cancel</button></div></form>`}
 /* An open edit form survives the re-renders a sync or a draft poll triggers: what was typed (and the
    error shown) is carried over by element id. */
-const FOOD_FORM_IDS=['fe-n',...MEAL_FIELDS.map(([k])=>'fe-'+k)];
+const FOOD_FORM_IDS=['fe-n','fe-day',...MEAL_FIELDS.map(([k])=>'fe-'+k)];
 function keepFormState(ids){const s={};ids.forEach(id=>{const el=$(id);if(el)s[id]={v:el.value,d:el.defaultValue,c:el.checked}});return s} // v150: + checkboxes
 function restoreFormState(s){Object.keys(s).forEach(id=>{const el=$(id);if(el){el.defaultValue=s[id].d;el.value=s[id].v;if(typeof s[id].c==='boolean')el.checked=s[id].c}})}
 function renderFoodLog(){
@@ -153,13 +157,14 @@ function renderFoodLog(){
    :afFailed&&afBackoff(af)?'Claude count failed: '+afShortReason(af)+' · retrying ~'+fmtClock(afBackoff(af))+' · Count now'
    :'counted by Claude as it lands, or “Count now”';
   const sub=e.pending
-   ?`${mealGroupNote(e)}<div class="small" style="color:var(--ye)">⏳ pending${draftTxt} — ${counter}${e.photoQueued?' · photo waiting to upload':''}${skipped[e.id]?`<br><span style="color:var(--or)">last run skipped it: ${escHtml(skipped[e.id])}</span>`:''}</div>`
-   :`<div class="small">${e.kcal} kcal · ${e.p}g P · ${e.c}g C · ${e.f}g F</div>${draftCompareHtml(e)}`;
+   ?`${mealGroupNote(e)}${mealDayNoteHtml(e)}<div class="small" style="color:var(--ye)">⏳ pending${draftTxt} — ${counter}${e.photoQueued?' · photo waiting to upload':''}${skipped[e.id]?`<br><span style="color:var(--or)">last run skipped it: ${escHtml(skipped[e.id])}</span>`:''}</div>`
+   :`<div class="small">${e.kcal} kcal · ${e.p}g P · ${e.c}g C · ${e.f}g F</div>${draftCompareHtml(e)}${mealDayNoteHtml(e)}`;
   if(e.id===_foodEdit)return `<div class="logentry" style="align-items:flex-start">${thumb}${foodEditForm(e)}<button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${i})">×</button></div>`;
   return `<div class="logentry" style="align-items:center">${thumb}<div style="flex:1;cursor:pointer" onclick="editFoodLogEntry(${i})"><div class="logtxt" style="font-weight:700;text-decoration:underline dotted;text-underline-offset:3px">${escHtml(mealLabel(e))}${e.src=='c'?' <span class="flag" style="background:#07201D;color:var(--cy)">C</span>':''}</div>${sub}</div><button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${i})">×</button></div>`;
  }).join(""):`<div class="small">Nothing logged yet today.</div>`;
  if(_foodEdit){restoreFormState(kept);const er=$("fe-err");if(er&&keptErr)er.textContent=keptErr}
  hydrateQueuedThumbs(listEl);
+ renderMealDayMsg(); // its "Move to today" waits on a queued photo, which an upload re-render clears
  renderSyncStatus()}
 
 /* Meal history — every day you've logged, newest first, each day collapsible with its
@@ -179,6 +184,7 @@ function renderMealHistory(){
  const today=todayKey(),byDate={};
  for(const e of loadAllFoodLog()){if(e.date===today)continue;(byDate[e.date]=byDate[e.date]||[]).push(e)}
  const dates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a));
+ if(_redateId){const l=findFoodEntry(_redateId);if(!l||l.date===today)_redateId=null} // v151: the meal moved to today or is gone
  if(!dates.length){el.innerHTML='<div class="small">No earlier days logged yet — today\'s meals are in the card above.</div>';return}
  el.innerHTML=dates.map(d=>{
   const items=byDate[d];
@@ -188,9 +194,9 @@ function renderMealHistory(){
   const rowR=e=>e.pending
    ?(draftCountable(e)?`<span style="color:var(--ye)">≈${Math.round(e.draft.kcal)} · ${Math.round(e.draft.p)}P <span style="color:var(--mu)">local est.</span></span>`:'<span style="color:var(--ye)">⏳ not counted yet</span>')
    :`${Math.round(e.kcal)} · ${Math.round(e.p)}P ${Math.round(e.c)}C ${Math.round(e.f)}F`;
-  const rows=items.map(e=>`<div class="small" style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--bd)"><span style="flex:1;display:flex;align-items:center;gap:8px">${e.photo?`<img src="${e.photo}" alt="" onerror="this.style.display='none'" onclick="playImg('${e.photo}')" style="${HIST_THUMB}">`:e.photoQueued?`<img data-qid="${e.id}" alt="" style="${HIST_THUMB};border:1px dashed var(--ye)">`:''}<span>${escHtml(mealLabel(e))}${mealGroupNote(e)}${draftCompareHtml(e)}</span></span><span style="color:var(--mu);white-space:nowrap">${rowR(e)}</span></div>`).join('');
+  const rows=items.map(e=>`<div class="small" style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--bd)"><span style="flex:1;display:flex;align-items:center;gap:8px">${e.photo?`<img src="${e.photo}" alt="" onerror="this.style.display='none'" onclick="playImg('${e.photo}')" style="${HIST_THUMB}">`:e.photoQueued?`<img data-qid="${e.id}" alt="" style="${HIST_THUMB};border:1px dashed var(--ye)">`:''}<span>${escHtml(mealLabel(e))}${mealGroupNote(e)}${draftCompareHtml(e)}${mealDayNoteHtml(e)}${redateHtml(e,d)}</span></span><span style="color:var(--mu);white-space:nowrap">${rowR(e)}</span></div>`).join('');
   const notes=[t.draft.n?`≈ includes ${t.draft.n} estimate${t.draft.n==1?'':'s'}: ${escHtml(t.est.map(x=>x.label).join(', '))}`:'',unk?`${unk} not counted: ${escHtml(t.unknown.map(x=>x.label).join(', '))}`:''].filter(Boolean);
-  return `<details style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${ap}${Math.round(P.kcal)} kcal · ${ap}${Math.round(P.p)}g P</span></summary>${notes.length?`<div class="small" style="margin-top:4px;color:var(--ye)">${notes.join(' · ')}</div>`:''}<div style="margin-top:6px">${rows}</div></details>`;
+  return `<details${d===_histOpen?' open':''} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${ap}${Math.round(P.kcal)} kcal · ${ap}${Math.round(P.p)}g P</span></summary>${notes.length?`<div class="small" style="margin-top:4px;color:var(--ye)">${notes.join(' · ')}</div>`:''}<div style="margin-top:6px">${rows}</div></details>`;
  }).join('');
  hydrateQueuedThumbs(el);
 }
@@ -223,8 +229,9 @@ function patchFoodEntry(date,id,fn){const log=foodLogFor(date),e=log.find(x=>x&&
    get a photo (it was estimated without it). queueFoodPhoto clears the flag if the photo can't be kept. */
 /* v140: grp = the meal-group fields ({g, gi, gn, gd}) when several photos were staged together (one meal per
    photo, one shared description gd; n stays '' until Claude names each photo). */
-function addPendingMeal(text,photo,grp){
- const date=todayKey(),log=foodLogFor(date),e={id:newFoodId(),at:new Date().toISOString(),n:text,pending:true,kcal:0,p:0,c:0,f:0,...(photo?{photoQueued:true}:{}),...(grp||{})};
+/* v151: date = the food day it is logged under (captureDay(): the Log a Meal day picker). */
+function addPendingMeal(date,text,photo,grp){
+ const log=foodLogFor(date),e={id:newFoodId(),at:new Date().toISOString(),n:text,pending:true,kcal:0,p:0,c:0,f:0,...(photo?{photoQueued:true}:{}),...(grp||{})};
  log.push(e);lsSet('dj-foodlog-'+date,JSON.stringify(log));
  return {date,id:e.id}}
 /* v132: a new meal goes to the PC NOW (not after the 4 s debounce), so the draft starts while DJ is still
@@ -245,13 +252,46 @@ function renderShakeChips(){const el=$("shakeChips");if(!el)return;
  el.innerHTML=SHAKE_PRESETS.map((sp,i)=>{if(!shakeUsable(sp))return '';const m=shakeMacros(sp),full=escAttr(shakeName(sp)+' — '+m.kcal+' kcal, '+m.p+' g protein');
   return `<button type="button" class="shakechip" onclick="addShake(${i})" aria-label="Log ${full}" title="${full}">${escHtml(sp.chip)}</button>`}).join('')}
 function addShake(i){const sp=SHAKE_PRESETS[i];if(!shakeUsable(sp))return;
- const date=todayKey(),log=foodLogFor(date);
- log.push({id:newFoodId(),at:new Date().toISOString(),n:shakeName(sp),...shakeMacros(sp),preset:sp.id});
+ const date=captureDay(),log=foodLogFor(date),id=newFoodId();
+ log.push({id,at:new Date().toISOString(),n:shakeName(sp),...shakeMacros(sp),preset:sp.id});
  if(!lsSet('dj-foodlog-'+date,JSON.stringify(log)))return;
- renderFoodLog();pushNowWithRetry()}
+ mealAdded(date,[id]);renderFoodLog();pushNowWithRetry()}
 function logTextMeal(){
  const ta=$("mealText");if(!ta||!ta.value.trim()){if(ta)ta.focus();return}
- addPendingMeal(takeMealText());renderFoodLog();pushNowWithRetry();awaitDrafts();awaitFill()}
+ const r=addPendingMeal(captureDay(),takeMealText());mealAdded(r.date,[r.id]);renderFoodLog();pushNowWithRetry();awaitDrafts();awaitFill()}
+/* v151: the day picker on the Log a Meal card. foodDayOptions() = today's food day (todayKey(), so the roll rule is
+   never re-derived) and the FOOD_BACKDATE_DAYS before it, newest first: no future day. captureDay() = the pick, else
+   today; the picker goes back to today after every add and on the food-day roll (app/main.js). A past day turns the
+   picker yellow and names the day on the add buttons; the meal lands in Meal History, so #mealDayMsg says where it
+   went, with "Move to today". */
+function foodDayOptions(){const t=new Date(todayKey()+'T12:00:00'),out=[];
+ for(let i=0;i<=FOOD_BACKDATE_DAYS;i++){const d=new Date(t);d.setDate(t.getDate()-i);out.push(fmtDayKey(d))}
+ return out}
+function foodDayLabel(dk,i){return (i===0?'Today · ':i===1?'Yesterday · ':'')+fmtHistDate(dk)}
+/* a day <select>: the picker's days, plus the meal's own day when it is older (so the select shows where it is) */
+function foodDaySelectHtml(id,cur,disabled){const o=foodDayOptions(),days=o.includes(cur)?o:[cur,...o];
+ return `<select id="${id}" class="mealday"${disabled?' disabled':''}>${days.map(d=>`<option value="${d}"${d===cur?' selected':''}>${escHtml(foodDayLabel(d,o.indexOf(d)))}</option>`).join('')}</select>${disabled?'<span class="small" style="display:block;color:var(--mu)">Change the day after the photo uploads</span>':''}`}
+function captureDay(){const el=$("mealDay"),v=el?el.value:'';return foodDayOptions().includes(v)?v:todayKey()}
+function renderMealDayPicker(){const el=$("mealDay");if(!el)return;const t=todayKey();
+ el.innerHTML=foodDayOptions().map((d,i)=>`<option value="${d}"${i===0?' selected':''}>${escHtml(foodDayLabel(d,i))}</option>`).join('');
+ el.value=t;onMealDayChange()}
+function onMealDayChange(){const d=captureDay(),past=d!==todayKey(),el=$("mealDay"),b=$("logBtn");
+ if(el&&el.classList)el.classList.toggle('past',past);
+ if(b)b.textContent=past?'✓ Log for '+fmtHistDate(d):'✓ Log it';
+ if(_staged.length)renderStage(null)} // the staged Add button names the day too
+let _mealDayMsg=null; // {verb, date, ids}: the last meal(s) put on a past day, for the "Move to today" line
+function setMealDayMsg(verb,date,ids){_mealDayMsg=date===todayKey()?null:{verb,date,ids};renderMealDayMsg()}
+function mealAdded(date,ids){setMealDayMsg('Added',date,ids);if(date!==todayKey())renderMealHistory();renderMealDayPicker()}
+function resetMealDay(){_mealDayMsg=null;renderMealDayPicker();renderMealDayMsg()} // the food day rolled: back on the new today
+function renderMealDayMsg(){const el=$("mealDayMsg");if(!el)return;const m=_mealDayMsg;
+ if(!m){el.innerHTML='';return}
+ const here=m.ids.map(findFoodEntry).filter(l=>l&&l.date===m.date);
+ if(!here.length){_mealDayMsg=null;el.innerHTML='';return} // moved again or deleted since
+ const queued=here.some(l=>l.log[l.idx].photoQueued);
+ el.innerHTML=`<div class="small mealdaymsg">${m.verb} to <b>${escHtml(fmtHistDate(m.date))}</b> (Meal History) · ${queued?'<span style="color:var(--mu)">move it after the photo uploads</span>':'<button type="button" class="linkbtn" onclick="moveMealDayMsgToday()">Move to today</button>'}</div>`}
+function moveMealDayMsgToday(){const m=_mealDayMsg;if(!m)return;const t=todayKey();
+ m.ids.forEach(id=>{const l=findFoodEntry(id);if(l&&l.date===m.date)moveFoodEntry(id,m.date,t,null)});
+ _mealDayMsg=null;renderFoodLog();renderMealHistory();schedulePush()}
 /* v118: the picker allows several photos at once — one pending meal per photo (a meal holds ONE photo; DJ
    shoots each dish separately, and the count sees them together, so a photo that repeats another meal is
    skipped by the estimator rather than double-counted). v140: the text is shared by the whole group (gd).
@@ -264,7 +304,9 @@ let _staged=[]; // [{file,url}] photos waiting for "Add meal"
 const STAGE_PH="Describe it (optional): brand, portion, what's in it";
 function onFoodPhotoPicked(inp){
  const files=Array.from(inp.files||[]);if(!files.length)return; // cancelled picker → nothing is created
- if(_photoTarget!=null){const id=_photoTarget;_photoTarget=null;rememberThumb(id,files[0]);renderFoodLog();return queueFoodPhoto(id,todayKey(),files[0])}
+ if(_photoTarget!=null){const id=_photoTarget,loc=findFoodEntry(id);_photoTarget=null; // v151: the row's own day (it may not be today's)
+  if(!loc){console.error('add photo: meal '+id+' is gone');return}
+  rememberThumb(id,files[0]);renderFoodLog();return queueFoodPhoto(id,loc.date,files[0])}
  const first=!_staged.length;
  files.forEach(f=>{let url='';try{url=URL.createObjectURL(f)}catch(e){}_staged.push({file:f,url})});
  renderStage(first?(($("mealText")||{}).value||'').trim():null)}
@@ -273,7 +315,7 @@ function stageHtml(text){const n=_staged.length;
   <div class="stage-thumbs">${_staged.map((x,i)=>`<img src="${x.url}" alt="Photo ${i+1} of ${n}" class="stage-img">`).join('')}</div>
   <label class="vh" for="stageText">Describe ${n==1?'this meal':'these meals'} (optional)</label>
   <textarea id="stageText" rows="2" placeholder="${escAttr(STAGE_PH)}">${escHtml(text||'')}</textarea>
-  <div class="stage-btns"><button type="button" class="stage-add" onclick="addStagedMeal()">✓ Add ${n==1?'meal':n+' meals'}</button><button type="button" class="stage-x" aria-label="Cancel — drop ${n==1?'this photo':'these '+n+' photos'}" title="Cancel" onclick="cancelStage()">✕</button></div>
+  <div class="stage-btns"><button type="button" class="stage-add" onclick="addStagedMeal()">✓ Add ${n==1?'meal':n+' meals'}${captureDay()!==todayKey()?' to '+escHtml(fmtHistDate(captureDay())):''}</button><button type="button" class="stage-x" aria-label="Cancel — drop ${n==1?'this photo':'these '+n+' photos'}" title="Cancel" onclick="cancelStage()">✕</button></div>
   ${n>1?`<div class="small" style="margin-top:4px">One meal per photo — Claude matches your description to each photo.</div>`:''}</div>`}
 /* prefill: the description to start with (first stage), or null to keep what is typed across the re-render */
 function renderStage(prefill){const el=$("mealStage");if(!el)return;
@@ -287,12 +329,12 @@ function cancelStage(){_staged.forEach(x=>{try{if(x.url)URL.revokeObjectURL(x.ur
 function newMealGroup(n,text){const g='g-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);return i=>({g,gi:i,gn:n,gd:text})}
 async function addStagedMeal(){
  if(!_staged.length)return;
- const ta=$("stageText"),text=(ta&&ta.value||'').trim(),files=_staged.map(x=>x.file);
+ const ta=$("stageText"),text=(ta&&ta.value||'').trim(),files=_staged.map(x=>x.file),date=captureDay();
  cancelStage();takeMealText(); // its text was prefilled into the description
  const grp=files.length>1?newMealGroup(files.length,text):null;
- const refs=files.map((f,i)=>grp?addPendingMeal('',true,grp(i)):addPendingMeal(text,true));
+ const refs=files.map((f,i)=>grp?addPendingMeal(date,'',true,grp(i)):addPendingMeal(date,text,true));
  refs.forEach((r,i)=>rememberThumb(r.id,files[i]));
- renderFoodLog();pushNowWithRetry();
+ mealAdded(date,refs.map(r=>r.id));renderFoodLog();pushNowWithRetry();
  awaitDrafts();awaitFill();
  for(let i=0;i<files.length;i++)await queueFoodPhoto(refs[i].id,refs[i].date,files[i])}
 function downscaleToJpeg(file,max=1600){
@@ -418,6 +460,48 @@ function findFoodEntry(id){ // across every day — a meal may have been re-date
   const idx=Array.isArray(log)?log.findIndex(x=>x&&x.id===id):-1;
   if(idx>=0)return {key:k,date:k.slice('dj-foodlog-'.length),log,idx}}
  return null}
+/* v151: the ONE mover — the inbox's food-move (app/sync.js) and the app's re-date controls call it. Moves the meal
+   whole (id, photo, macros, pending, draft) from food day `from` to `to`. meta = {why?} from the inbox: the meal keeps
+   moved = {from, why?} so its row says where it came from, with Undo; null (a move DJ made in the app) clears
+   moved and dateNote. The destination is written first, so a full store can duplicate a meal but never lose one.
+   -> 'moved' | 'there' (already at `to`) | 'missing' (not under `from`) | 'queued' (its photo has not uploaded: the
+   queued upload is filed under `from`) | 'full' (nothing changed) | 'same'. */
+function moveFoodEntry(id,from,to,meta){
+ if(from===to)return 'same';
+ const toLog=foodLogFor(to);if(toLog.some(x=>x&&x.id===id))return 'there';
+ const fromLog=foodLogFor(from),idx=fromLog.findIndex(x=>x&&x.id===id);
+ if(idx<0)return 'missing';
+ if(fromLog[idx].photoQueued)return 'queued';
+ const {moved:_m,dateNote:_n,...e}=fromLog[idx];
+ if(meta)e.moved={from,...(typeof meta.why=='string'&&meta.why?{why:meta.why.slice(0,200)}:{})};
+ if(!lsSet('dj-foodlog-'+to,JSON.stringify([...toLog,e])))return 'full';
+ lsSet('dj-foodlog-'+from,JSON.stringify(fromLog.filter((x,i)=>i!==idx)));
+ return 'moved'}
+/* v151: re-date from a row — Meal History rows get "↔ day" (an inline day select), a counted meal's day note gets
+   Undo (moved by the PC) or Change day (a stated day the PC refused). Today's rows re-date through the edit form's
+   Day select. A meal whose photo is still queued can't move yet (the same rule as the inbox). */
+let _redateId=null,_histOpen=null; // the Meal History row with its day select open; the day kept expanded across re-renders
+function mealDayNoteHtml(e){const a=escAttr(JSON.stringify(e.id)),lk=(fn,t)=>`<button type="button" class="linkbtn" onclick="event.stopPropagation();${fn}(${a})"${e.photoQueued?' disabled':''}>${t}</button>`;
+ if(e.moved&&typeof e.moved.from=='string')return `<span class="small daynote">moved from ${escHtml(fmtHistDate(e.moved.from))}${typeof e.moved.why=='string'&&e.moved.why?`: “${escHtml(e.moved.why)}”`:''} · ${lk('undoFoodMove','Undo')}</span>`;
+ if(typeof e.dateNote=='string'&&e.dateNote)return `<span class="small daynote">day not changed: ${escHtml(e.dateNote)} · ${lk('changeFoodDay','Change day')}</span>`;
+ return ''}
+function redateHtml(e,d){
+ if(e.id!==_redateId)return e.photoQueued?'<span class="small" style="display:block;color:var(--dim)">↔ day after the photo uploads</span>'
+  :`<button type="button" class="linkbtn" onclick="startRedate(${escAttr(JSON.stringify(e.id))})">↔ day</button>`;
+ return `<span class="redate"><label class="vh" for="rd-day">Move ${escHtml(mealLabel(e))} to</label>${foodDaySelectHtml('rd-day',d,false)}<button type="button" class="linkbtn" onclick="saveRedate()">Move</button><button type="button" class="linkbtn" onclick="cancelRedate()">Cancel</button></span>`}
+function startRedate(id){const l=findFoodEntry(id);if(!l)return;_redateId=id;_histOpen=l.date;renderMealHistory()}
+function cancelRedate(){_redateId=null;renderMealHistory()}
+function saveRedate(){const id=_redateId,l=id&&findFoodEntry(id),el=$("rd-day");_redateId=null;
+ if(!l||!el){renderMealHistory();return}
+ const to=el.value;
+ if(to!==l.date&&(foodDayOptions().includes(to))&&moveFoodEntry(id,l.date,to,null)==='moved'){_histOpen=to;schedulePush()}
+ renderFoodLog();renderMealHistory()}
+function undoFoodMove(id){const l=findFoodEntry(id),e=l&&l.log[l.idx];if(!e||!e.moved)return;
+ if(moveFoodEntry(id,l.date,e.moved.from,null)==='moved'){_histOpen=e.moved.from;schedulePush()}
+ renderFoodLog();renderMealHistory()}
+function changeFoodDay(id){const l=findFoodEntry(id);if(!l)return;
+ if(l.date===todayKey())return editFoodLogEntry(l.idx); // today's rows re-date in the edit form
+ startRedate(id)}
 function applyDrafts(st){
  let touched=false,touchedToday=false;
  const drafts=st&&st.drafts&&typeof st.drafts=='object'?st.drafts:{};

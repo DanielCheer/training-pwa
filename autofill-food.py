@@ -62,6 +62,14 @@ PRUNE_DAYS = 14
 def now_utc():
     """The run's clock (UTC). One seam so tests can pin "now" instead of depending on the real date."""
     return datetime.now(timezone.utc)
+
+
+def local_tz():
+    """v151: the zone the phone logs meals in - None = the PC's own local zone (the phone and the PC are the owner's,
+    in one zone). One seam so tests can pin it; the prompt's logged times and the stated-day checks read it."""
+    return None
+
+
 CLAUDE_TIMEOUT = 600
 LOCK_STALE_S   = CLAUDE_TIMEOUT + 120   # serve.py reads this file's mtime with the same rule
 STALE_SNAPSHOT_H = 24
@@ -177,10 +185,30 @@ def group_description(members):
     return next((e['gd'] for (_, e, _) in members if isinstance(e.get('gd'), str) and e['gd'].strip()), '')
 
 
-def build_prompt(defaults, nutrients, items, counted=(), groups_of=None):
+def day_label(date):
+    """'Thu 2026-12-24' for a food day key (the key itself when it is not a date)."""
+    try:
+        d = datetime.strptime(date, '%Y-%m-%d')
+    except (TypeError, ValueError):
+        return str(date)
+    return '%s %s' % (food_common.WEEKDAYS[d.weekday()], date)
+
+
+def logged_label(entry):
+    """v151: when DJ logged the meal, in local time: 'Thu 2026-12-24 13:05 local' ('unknown' without `at`)."""
+    at = food_common.parse_iso(entry.get('at'))
+    if at is None or at.tzinfo is None:
+        return 'unknown'
+    t = at.astimezone(local_tz())
+    return '%s %s local' % (day_label(t.strftime('%Y-%m-%d')), t.strftime('%H:%M'))
+
+
+def build_prompt(defaults, nutrients, items, counted=(), groups_of=None, bound=None):
     """items = [(date, entry, photo path or None)]. v140: members of a meal group (several photos staged with
     one description) are one block: the shared description once, then each member's id, food day and photo.
-    groups_of = {meal id: group id} for the counted rows (a sibling counted in an earlier run is tagged)."""
+    groups_of = {meal id: group id} for the counted rows (a sibling counted in an earlier run is tagged).
+    v151: each meal line names its food day and logged time with the weekday, and the stated-day rule asks for
+    {day, dayQuote} when the description says which day the food was eaten (bound = FOOD_BACKDATE_DAYS)."""
     lines, groups, order = [], {}, []
     for it in items:
         g = food_common.meal_group(it[1])
@@ -196,16 +224,16 @@ def build_prompt(defaults, nutrients, items, counted=(), groups_of=None):
         i += 1
         if kind == 'meal':
             date, e, full = x
-            lines.append('%d. id: %s | food day: %s | logged at: %s\n   description: %s\n   photo: %s'
-                         % (i, e['id'], date, e.get('at') or 'unknown',
+            lines.append('%d. id: %s | food day: %s | logged: %s\n   description: %s\n   photo: %s'
+                         % (i, e['id'], day_label(date), logged_label(e),
                             json.dumps(e.get('n', ''), ensure_ascii=False), full or 'none'))
             continue
         members = sorted(groups[x], key=lambda it: it[1].get('gi') if isinstance(it[1].get('gi'), int) else 0)
         label[x] = 'meal group %d' % i
         lines.append('%d. MEAL GROUP (%d photos of one meal, one shared description)\n   description: %s\n   members:\n%s'
                      % (i, len(members), json.dumps(group_description(members), ensure_ascii=False),
-                        '\n'.join('   - id: %s | food day: %s | logged at: %s | photo: %s'
-                                   % (e['id'], date, e.get('at') or 'unknown', full or 'none') for (date, e, full) in members)))
+                        '\n'.join('   - id: %s | food day: %s | logged: %s | photo: %s'
+                                   % (e['id'], day_label(date), logged_label(e), full or 'none') for (date, e, full) in members)))
     groups_of = groups_of or {}
     done = ['- %s | id: %s | %s | %g kcal%s' % (d, i, json.dumps(n, ensure_ascii=False), k,
                                                  ' | same group as %s' % label[groups_of[i]] if groups_of.get(i) in label else '')
@@ -228,7 +256,7 @@ def build_prompt(defaults, nutrients, items, counted=(), groups_of=None):
         "nutrition before estimating. If you estimate instead, put the basis in the name as \"[est.: ...]\".\n"
         "- Estimate: " + ', '.join(keys) + " (kcal, then grams).\n"
         "- \"n\" is optional: return it only to replace DJ's shorthand with a clear name (e.g. expanding \"gom\").\n"
-        + (GROUP_RULES if groups else "") +
+        + (GROUP_RULES if groups else "") + day_rule(bound, bool(groups)) +
         "- If an item cannot be estimated at all, return {\"id\":\"...\",\"skip\":true,\"reason\":\"short reason\"} - never guess zeros.\n"
         "- Output ONLY a raw JSON array, one object per id listed, no markdown fences, no prose:\n"
         "  [" + example + "]\n"
@@ -244,6 +272,17 @@ GROUP_RULES = (
     "- Two photos of the same food: count it on one member and return the other as "
     "{\"id\":\"...\",\"skip\":true,\"duplicateOf\":\"<that sibling's id>\",\"reason\":\"duplicate\"}.\n"
     "- A row \"same group as meal group N\" under Already counted is a photo of that group counted earlier: count only the rest.\n")
+
+
+def day_rule(bound, grouped):
+    """v151: the stated-day rule. Python checks every answer (food_common.resolve_stated_day): the words must be in
+    the description and name that day, so a guessed day never moves a meal."""
+    return ("- If the description says the food was eaten on an EARLIER day than its food day (\"this was Tuesday\", "
+            "\"yesterday's dinner\", \"leftovers from Dec 22\"), add \"day\":\"YYYY-MM-DD\" (that day, worked out from "
+            "the logged time above%s) and \"dayQuote\":\"<the exact words of the description that say so>\". "
+            "Otherwise omit both - never infer a day the description does not state.\n"
+            % (', at most %d days before the food day' % bound if bound else '')
+            + ("- A MEAL GROUP: the same day and dayQuote on every member, or on none.\n" if grouped else ""))
 
 
 AUTOFILL_TOOLS = ('Read', 'WebSearch', 'WebFetch')   # read the photos, look up published nutrition
@@ -296,6 +335,13 @@ def count_once():
     if not nutrients:
         log('ERROR: NUTRIENTS config not found in ' + CONFIG)
         write_state('config-error', error='NUTRIENTS not found in app/config.js'); return 1
+    roll, bound = food_common.load_food_roll_hour(CONFIG), food_common.load_food_backdate_days(CONFIG)
+    if roll is None or bound is None:
+        log('ERROR: FOOD_DAY_ROLL_HOUR / FOOD_BACKDATE_DAYS not found in ' + CONFIG)
+        write_state('config-error', error='FOOD_DAY_ROLL_HOUR / FOOD_BACKDATE_DAYS not found in app/config.js'); return 1
+    if bound >= PRUNE_DAYS:   # the inbox prunes by entry date: a count dated that far back would vanish unmerged
+        msg = 'FOOD_BACKDATE_DAYS (%d) must be below PRUNE_DAYS (%d)' % (bound, PRUNE_DAYS)
+        log('ERROR: ' + msg); write_state('config-error', error=msg); return 1
     defaults = load_defaults(APP_DIR)
     if not defaults:
         log('ERROR: estimator defaults missing/empty: ' + defaults_path(APP_DIR))
@@ -343,7 +389,8 @@ def count_once():
     counted_ids = {i for (_, i, _, _) in counted}
     group_of = {e['id']: food_common.meal_group(e) for (_, e, _) in items if food_common.meal_group(e)}
 
-    text, err = run_claude(build_prompt(defaults, nutrients, items, counted, group_ids(ls)))
+    phone_groups = group_ids(ls)
+    text, err = run_claude(build_prompt(defaults, nutrients, items, counted, phone_groups, bound))
     if err:
         bo = backoff_after_error(read_json(STATE, retries=0), err)
         log('ERROR: %s - retry after %s%s' % (err, bo['autoRetryAt'], ' (usage limit)' if bo['limit'] else ''))
@@ -360,14 +407,14 @@ def count_once():
         log('ERROR: no JSON array in result: ' + text[:200].replace('\n', ' '))
         write_state('parse-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='estimator returned no JSON array', pending_ids=pending_ids, backoff=backoff_after_error(read_json(STATE, retries=0), 'estimator returned no JSON array')); wake_draft_fallback(ls); return 1
 
-    updates, answered = [], set()
+    updates, answered, answers = [], set(), {}
     # v140: a group member may be a duplicate of a SIBLING that this same answer counts
     estimated = {r['id'] for r in results if isinstance(r, dict) and r.get('id') in by_date
                  and r.get('skip') is not True and all(valid_num(r.get(k)) for k in MACROS)}
     for r in results:
         if not isinstance(r, dict) or r.get('id') not in by_date:
             continue
-        rid = r['id']; answered.add(rid)
+        rid = r['id']; answered.add(rid); answers[rid] = r
         if r.get('skip') is True:
             sk = {'id': rid, 'reason': 'estimator-skip: ' + str(r.get('reason') or '')[:120]}
             dup = r.get('duplicateOf')
@@ -395,8 +442,18 @@ def count_once():
         log('WARN: nothing usable from claude for %d item(s)' % len(items))
         write_state('nothing-usable', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
 
-    # re-read shared-log at write time (food_common.append_inbox) to narrow the race with an interactive Claude
+    # v151: a day the description states moves the meal (food-move first, then the count dated to it); a refused one
+    # leaves it where it is, and the count carries the reason (dateNote) for the row
     now = now_utc()
+    entry_of = {e['id']: e for (_, e, _) in items}
+    members = {}
+    for mid, g in phone_groups.items():
+        members.setdefault(g, set()).add(mid)
+    days = food_common.resolve_stated_days([(date, entry_of[rid]) for (rid, date, _) in updates], answers,
+                                           roll, bound, local_tz(), members,
+                                           today=food_common.food_day_of(now, roll, local_tz()))
+
+    # re-read shared-log at write time (food_common.append_inbox) to narrow the race with an interactive Claude
     stamp = now.strftime('%Y%m%dT%H%M%SZ')
     filled = []
 
@@ -406,8 +463,14 @@ def count_once():
         for i, (rid, date, vals) in enumerate(updates):
             if rid in now_done:
                 continue
-            ent = {'id': 'u-%s-auto-%d' % (stamp, i), 'type': 'food-update', 'date': date, 'target': rid}
+            dest, why = days[rid]
+            if dest:   # docs/agent-contracts.md §2: the move comes first, the count after it carries the destination
+                out.append({'id': 'mv-%s-auto-%d' % (stamp, i), 'type': 'food-move', 'date': dest, 'from': date,
+                            'target': rid, 'why': why})
+            ent = {'id': 'u-%s-auto-%d' % (stamp, i), 'type': 'food-update', 'date': dest or date, 'target': rid}
             ent.update(vals)
+            if why and not dest:
+                ent['dateNote'] = why
             out.append(ent); filled.append(rid)
         return out
     how, added = food_common.append_inbox(SHARED, new_entries, PRUNE_DAYS, now=now)
@@ -423,8 +486,13 @@ def count_once():
         log('ERROR: food-update(s) vanished after write: %s' % [x['id'] for x in added])
         write_state('write-lost', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='%d updates lost after write' % len(added), pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
     for x in added:
+        if x['type'] == 'food-move':
+            log('moved %s %s -> %s: %s' % (x['target'], x['from'], x['date'], json.dumps(x['why'], ensure_ascii=False)))
+            continue
         log('filled %s %s -> "%s" %gkcal %gp %gc %gf' % (x['target'], json.dumps(by_desc.get(x['target'], ''), ensure_ascii=False),
             x.get('n', ''), x['kcal'], x['p'], x['c'], x['f']))
+        if x.get('dateNote'):
+            log('day not changed for %s: %s' % (x['target'], x['dateNote']))
     write_state('filled', filled=filled, skipped=skipped, pending=len(pending) - len(filled), snapshot_at=snapshot_at, pending_ids=pending_ids, backoff=NO_BACKOFF)
     return 0
 

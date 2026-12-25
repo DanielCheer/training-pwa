@@ -243,3 +243,83 @@ def test_uploaded_photo_looks_on_disk(tmp_path):
     (tmp_path / 'food-photos' / '2026-10-26-f-1.jpg').write_bytes(b'x')
     assert fc.uploaded_photo(str(tmp_path), '2026-10-26', {'id': 'f-1'}) == 'food-photos/2026-10-26-f-1.jpg'
     assert fc.uploaded_photo(str(tmp_path), '2026-10-26', {'id': 'f-2'}) is None
+
+
+# ---------- v151: the day a meal's description states (resolve_stated_day) ----------
+from datetime import datetime, timezone, timedelta  # noqa: E402
+
+EST = timezone(timedelta(hours=-5))
+THU_1305 = '2026-12-24T18:05:00Z'   # Thu Dec 24, 13:05 local: food day Thu Dec 24
+FRI_0105 = '2026-12-25T06:05:00Z'   # Fri Dec 25, 01:05 local: before the 4 AM roll, so food day Thu Dec 24
+
+
+def stated(n, day, quote, at=THU_1305, cur='2026-12-24', today='2026-12-24', **extra):
+    e = dict({'id': 'f-1', 'n': n, 'at': at}, **extra)
+    ans = {k: v for k, v in (('day', day), ('dayQuote', quote)) if v is not None}
+    return fc.resolve_stated_day(e, cur, ans, 4, 7, EST, today)
+
+
+@pytest.mark.parametrize('case,args,want', [
+    ('a weekday', ('leftovers, this was Tuesday', '2026-12-22', 'this was Tuesday'), ('2026-12-22', 'this was Tuesday')),
+    ('yesterday', ("yesterday's dinner", '2026-12-23', "yesterday's dinner"), ('2026-12-23', "yesterday's dinner")),
+    ('a month and day', ('chili from dec 20', '2026-12-20', 'from dec 20'), ('2026-12-20', 'from dec 20')),
+    ('a weekday with one typo', ('forgot to log this one for wenesday', '2026-12-23', 'for wenesday'), ('2026-12-23', 'for wenesday')),
+    ('the quote is matched case-insensitively', ('LEFTOVERS THIS WAS TUESDAY', '2026-12-22', 'this was tuesday'), ('2026-12-22', 'this was tuesday')),
+    ('no day stated', ('rice and eggs', None, None), (None, None)),
+    ('a day already the meal\'s', ('this was Thursday lunch', '2026-12-24', 'this was Thursday'), (None, None)),
+    ('post-midnight yesterday', ("yesterday's dinner", '2026-12-23', "yesterday's dinner", FRI_0105),
+     (None, '"yesterday\'s dinner" logged at 01:05, before the food day rolls at 04:00, is ambiguous')),
+    ('out of bound', ('chili from dec 15', '2026-12-15', 'from dec 15'), (None, 'Tue Dec 15 is more than 7 days before it was logged')),
+    ('older than the picker window today', ('leftovers, this was Tuesday', '2026-12-22', 'this was Tuesday', THU_1305, '2026-12-24', '2026-12-31'),
+     (None, 'Tue Dec 22 is more than 7 days ago')),
+    ('future', ('prep for friday', '2026-12-25', 'for friday'), (None, 'Fri Dec 25 is after the day it was logged')),
+    ('quote not in the text', ('leftovers', '2026-12-22', 'this was Tuesday'), (None, 'the counter quoted "this was Tuesday", which is not in your description')),
+    ('weekday mismatch', ('leftovers, this was Tuesday', '2026-12-21', 'this was Tuesday'), (None, '"this was Tuesday" is Tue Dec 22, not Mon Dec 21')),
+    ('already re-dated', ('leftovers, this was Tuesday', '2026-12-22', 'this was Tuesday', THU_1305, '2026-12-23'), (None, 'you already dated it Wed Dec 23')),
+    ('names no day', ('leftovers', '2026-12-22', 'leftovers'), (None, '"leftovers" names no day that can be checked')),
+    ('two days named', ('monday or tuesday', '2026-12-22', 'monday or tuesday'), (None, '"monday or tuesday" names more than one day')),
+    ('a day without the words', ('this was Tuesday', '2026-12-22', None), (None, 'the counter gave a day without the words that say so')),
+    ('not a date', ('this was Tuesday', '2026-13-22', 'this was Tuesday'), (None, 'the counter gave "2026-13-22", which is not a date')),
+    ('no real month day', ('from feb 30', '2026-12-22', 'from feb 30'), (None, '"feb 30" is not a real date')),
+])
+def test_resolve_stated_day(case, args, want):
+    assert stated(*args) == want, case
+
+
+def test_a_stated_day_never_overrides_the_day_dj_picked():
+    # logged Thu with the picker on Tue: the meal sits on Tue (not its logged food day), a stated Tue is silent
+    assert stated('leftovers, this was Tuesday', '2026-12-22', 'this was Tuesday', cur='2026-12-22') == (None, None)
+
+
+def test_the_group_description_is_quotable():
+    assert stated('', '2026-12-22', 'tuesday', gd='tuesday leftovers, 3 photos') == ('2026-12-22', 'tuesday')
+
+
+def _member(i, g='g-1'):
+    return ('2026-12-24', {'id': i, 'n': '', 'gd': 'sunday leftovers', 'at': THU_1305, 'g': g, 'gi': 0, 'gn': 2})
+
+
+SUN = {'day': '2026-12-20', 'dayQuote': 'sunday leftovers'}
+
+
+@pytest.mark.parametrize('answers,members,want', [
+    ({'f-a': SUN, 'f-b': SUN}, None, {'f-a': ('2026-12-20', 'sunday leftovers'), 'f-b': ('2026-12-20', 'sunday leftovers')}),
+    ({'f-a': SUN, 'f-b': {}}, None, {'f-a': (None, 'the photos of this meal disagree on the day'), 'f-b': (None, 'the photos of this meal disagree on the day')}),
+    ({'f-a': SUN, 'f-b': SUN}, {'g-1': {'f-a', 'f-b', 'f-c'}},
+     {'f-a': (None, 'not every photo of this meal was counted in this run'), 'f-b': (None, 'not every photo of this meal was counted in this run')}),
+    ({'f-a': {}, 'f-b': {}}, None, {'f-a': (None, None), 'f-b': (None, None)}),
+])
+def test_group_members_move_only_unanimously(answers, members, want):
+    assert fc.resolve_stated_days([_member('f-a'), _member('f-b')], answers, 4, 7, EST, members, '2026-12-24') == want
+
+
+def test_food_day_of_rolls_at_the_roll_hour():
+    at = lambda s: datetime.fromisoformat(s.replace('Z', '+00:00'))
+    assert fc.food_day_of(at(FRI_0105), 4, EST) == '2026-12-24'
+    assert fc.food_day_of(at('2026-12-25T09:00:00Z'), 4, EST) == '2026-12-25'
+
+
+def test_the_config_numbers_are_read_from_app_config(tmp_path):
+    cfg = str(REPO / 'app' / 'config.js')
+    assert fc.load_food_roll_hour(cfg) == 4 and fc.load_food_backdate_days(cfg) == 7
+    assert fc.load_food_backdate_days(str(tmp_path / 'missing.js')) is None

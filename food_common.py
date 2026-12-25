@@ -134,6 +134,34 @@ def load_nutrients(config_file):
     return keys or None
 
 
+def config_int(config_file, name):
+    """An integer constant `const NAME=<digits>;` from app/config.js, or None when the file or the line is missing
+    (callers fail loud on None). One copy of each number: the phone reads the same line."""
+    try:
+        with open(config_file, 'r', encoding='utf-8') as f:
+            m = re.search(r'const %s=(\d+);' % re.escape(name), f.read())
+    except OSError:
+        return None
+    return int(m.group(1)) if m else None
+
+
+def load_food_roll_hour(config_file):
+    """FOOD_DAY_ROLL_HOUR from app/config.js: a meal eaten before this hour belongs to the previous food day."""
+    return config_int(config_file, 'FOOD_DAY_ROLL_HOUR')
+
+
+def load_food_backdate_days(config_file):
+    """v151: FOOD_BACKDATE_DAYS from app/config.js - how many food days back a meal can be dated (the phone's day
+    picker, and the furthest a stated day may move a meal)."""
+    return config_int(config_file, 'FOOD_BACKDATE_DAYS')
+
+
+def food_day_of(at, roll_hour, tz=None):
+    """The food day (YYYY-MM-DD) of an aware datetime: local time minus roll_hour, as the phone's todayKey() does
+    (the hours come off the instant, then it is read in the local zone). tz None = the PC's local zone."""
+    return (at.astimezone(timezone.utc) - timedelta(hours=roll_hour)).astimezone(tz).strftime('%Y-%m-%d')
+
+
 def valid_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v < 20000
 
@@ -311,6 +339,169 @@ def answered_ids(shared_entries):
     never estimated again. The one "already answered" rule for the meal trigger, the sweep and Count now."""
     return {x.get('target') for x in (shared_entries or [])
             if isinstance(x, dict) and x.get('type') == 'food-update' and all(k in x for k in MACROS)}
+
+
+# ---------- v151: the day a meal's description states ----------
+# DJ sometimes logs a meal later than he ate it and says so in the text ("leftovers, this was Tuesday"). The count
+# may answer {"day": "YYYY-MM-DD", "dayQuote": "<the exact words>"}; Python decides whether the meal moves, and every
+# check fails closed: a refused day never moves the meal (it is still counted, with the reason on the row).
+
+WEEKDAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+_MON_ABBR = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+_WEEKDAY_RX = re.compile(r"\b(monday|mon|tuesday|tues|tue|wednesday|weds|wed|thursday|thurs|thur|thu|friday|fri|"
+                         r"saturday|sat|sunday|sun)\b", re.I)
+_MONTHS_RX = (r"(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|"
+              r"october|oct|november|nov|december|dec)")
+_MONTH_DAY_RX = re.compile(r"\b" + _MONTHS_RX + r"\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b|\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?"
+                           + _MONTHS_RX + r"\b", re.I)
+_WEEKDAY_NAMES = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
+# relative words, longest first (the two-day form contains the one-day word): days before the food day it was logged
+_RELATIVE = ((re.compile(r"\bday before (?:yesterday|yday)\b", re.I), 2),
+             (re.compile(r"\b(?:yesterday|yday|ystd)(?:'s)?\b|\blast night(?:'s)?\b", re.I), 1))
+
+
+def fmt_day(d):
+    """'Tue Dec 22' for a date - fixed English names, never the PC's locale."""
+    return '%s %s %d' % (WEEKDAYS[d.weekday()], _MON_ABBR[d.month - 1], d.day)
+
+
+def _iso_day(s):
+    try:
+        return datetime.strptime(s, '%Y-%m-%d').date() if isinstance(s, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', s) else None
+    except ValueError:
+        return None
+
+
+def _one_edit_apart(a, b):
+    """True when a and b differ by exactly one letter added, dropped or changed."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    short, long_ = (a, b) if len(a) < len(b) else (b, a)
+    return any(long_[:i] + long_[i + 1:] == short for i in range(len(long_)))
+
+
+def _typo_weekday(word):
+    """The weekday a misspelt full name stands for ('thesday' -> 1), when it is one letter from exactly one weekday
+    name; else None. Only words of 5+ letters, so a short word never reads as a day."""
+    w = word.lower()
+    hits = [i for i, n in enumerate(_WEEKDAY_NAMES) if len(w) >= 5 and _one_edit_apart(w, n)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _quote_days(quote, anchor):
+    """The dates the words in a quote name, relative to the anchor food day (a date): a weekday is the latest such
+    day before the anchor (a full name with one typo counts: 'thesday'), 'yesterday' / 'last night' the day before it,
+    'day before yesterday' two days, a month and day the latest such date not after it.
+    -> (set of dates, bad words) - bad = a month/day that is no real date."""
+    out, rest = set(), quote
+    for rx, n in _RELATIVE:
+        if rx.search(rest):
+            out.add(anchor - timedelta(days=n))
+            rest = rx.sub(' ', rest)
+    wds = [[w.lower() for w in WEEKDAYS].index(m.group(1).lower()[:3]) for m in _WEEKDAY_RX.finditer(rest)]
+    wds += [t for t in (_typo_weekday(w) for w in re.findall(r'[a-z]+', _WEEKDAY_RX.sub(' ', rest), re.I)) if t is not None]
+    for wd in wds:
+        out.add(anchor - timedelta(days=(anchor.weekday() - wd - 1) % 7 + 1))
+    bad = []
+    for m in _MONTH_DAY_RX.finditer(rest):
+        mon, day = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+        mi = [x.lower() for x in _MON_ABBR].index(mon.lower()[:3]) + 1
+        try:
+            d = anchor.replace(month=mi, day=int(day))
+            if d > anchor:
+                d = d.replace(year=d.year - 1)
+        except ValueError:
+            bad.append(m.group(0)); continue
+        out.add(d)
+    return out, bad
+
+
+def resolve_stated_day(entry, cur_date, answer, roll_hour, bound, tz=None, today=None):
+    """Pure: may this meal move to the day its description states? entry = the phone's meal (its `at`, `n`, `gd`),
+    cur_date = the food day it sits on now, answer = the count's object for it ({day?, dayQuote?}), bound =
+    FOOD_BACKDATE_DAYS, tz = the zone the phone logs in (None = the PC's local zone), today = the food day now
+    (YYYY-MM-DD; the destination may not be older than today minus bound either - the phone's picker window, and the
+    inbox keeps entries only so long).
+    -> (dest, quote) to move it, (None, reason) when a stated day is refused, (None, None) when there is nothing to
+    do (no day stated, or the meal is already on that day). Every check fails closed:
+      1. anchor = the food day of `at`; a meal that no longer sits on it was moved or dated by DJ - that day wins;
+      2. day is ISO, before the anchor and at most `bound` days before it (and before `today`);
+      3. dayQuote is in the description (n or gd), case-insensitive;
+      4. every day the quote names (weekday, yesterday, a month and day) is that day, and it names one;
+      5. a relative word ('yesterday') logged between midnight and the roll hour is ambiguous.
+    Group members must also agree (resolve_stated_days)."""
+    answer = answer if isinstance(answer, dict) else {}
+    day, quote = answer.get('day'), answer.get('dayQuote')
+    if day in (None, '') and quote in (None, ''):   # no day stated (an empty string is the model's "none")
+        return None, None
+    if not (isinstance(day, str) and isinstance(quote, str) and quote.strip()):
+        return None, 'the counter gave a day without the words that say so'
+    want, quote = _iso_day(day), quote.strip()
+    if want is None:
+        return None, 'the counter gave "%s", which is not a date' % day[:20]
+    text = ' '.join(x for x in (entry.get('n'), entry.get('gd')) if isinstance(x, str))
+    if quote.lower() not in text.lower():
+        return None, 'the counter quoted "%s", which is not in your description' % quote[:60]
+    at = parse_iso(entry.get('at'))
+    if at is None or at.tzinfo is None:
+        return None, 'the meal has no logged time to count back from'
+    anchor = _iso_day(food_day_of(at, roll_hour, tz))
+    cur = _iso_day(cur_date)
+    if cur != anchor:
+        return (None, None) if cur == want else (None, 'you already dated it %s' % fmt_day(cur) if cur else 'it sits on no valid day')
+    local = at.astimezone(tz)
+    if local.hour < roll_hour and any(rx.search(quote) for rx, _ in _RELATIVE):
+        return None, '"%s" logged at %s, before the food day rolls at %02d:00, is ambiguous' % (quote[:40], local.strftime('%H:%M'), roll_hour)
+    if want == anchor:
+        return None, None
+    if want > anchor:
+        return None, '%s is after the day it was logged' % fmt_day(want)
+    if want < anchor - timedelta(days=bound):
+        return None, '%s is more than %d days before it was logged' % (fmt_day(want), bound)
+    now_day = _iso_day(today) if today is not None else None
+    if today is not None and (now_day is None or want < now_day - timedelta(days=bound)):
+        return None, '%s is more than %d days ago' % (fmt_day(want), bound)
+    named, bad = _quote_days(quote, anchor)
+    if bad:
+        return None, '"%s" is not a real date' % bad[0]
+    if not named:
+        return None, '"%s" names no day that can be checked' % quote[:60]
+    if len(named) > 1:
+        return None, '"%s" names more than one day' % quote[:60]
+    (said,) = named
+    if said != want:
+        return None, '"%s" is %s, not %s' % (quote[:40], fmt_day(said), fmt_day(want))
+    return day, quote
+
+
+def resolve_stated_days(items, answers, roll_hour, bound, tz=None, group_members=None, today=None):
+    """items = [(cur_date, entry)] the count answered with numbers, answers = {id: the count's object}.
+    -> {id: (dest, why)} for every item (resolve_stated_day). Rule 6: the photos of one meal group move together
+    or not at all - every member in items must resolve to the same day, and no member may be missing from this run
+    (group_members = {group id: every member id on the phone}); otherwise every member gets the refusal."""
+    out = {e['id']: resolve_stated_day(e, d, answers.get(e['id']), roll_hour, bound, tz, today) for d, e in items}
+    groups = {}
+    for _, e in items:
+        g = meal_group(e)
+        if g:
+            groups.setdefault(g, []).append(e['id'])
+    for g, ids in groups.items():
+        res = [out[i] for i in ids]
+        if all(r == (None, None) for r in res):
+            continue
+        missing = set((group_members or {}).get(g, ids)) - set(ids)
+        dests = {r[0] for r in res}
+        if not missing and len(dests) == 1 and None not in dests:
+            continue
+        reason = next((r[1] for r in res if r[0] is None and r[1]), None)
+        if not reason:
+            reason = ('not every photo of this meal was counted in this run' if missing
+                      else 'the photos of this meal disagree on the day')
+        for i in ids:
+            out[i] = (None, reason)
+    return out
 
 
 def countable_draft(entry, drafts=None, dup_ids=()):

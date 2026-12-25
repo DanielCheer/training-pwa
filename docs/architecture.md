@@ -120,7 +120,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | Key | Holds |
 |---|---|
 | `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?, drops?, slot?, swapFor?}`; a timed hold has `sec` (seconds) and `reps: null`; `drops` `[{weight, reps}]` are drop sets done straight after that set, in its unit (never on a timed set, never read for targets) |
-| `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted. v140: a member of a multi-photo meal group also carries `g` (group id, shared), `gi` (0-based), `gn` (size at creation, display only) and `gd` (the shared description); its `n` starts empty and Claude names each photo |
+| `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted. v140: a member of a multi-photo meal group also carries `g` (group id, shared), `gi` (0-based), `gn` (size at creation, display only) and `gd` (the shared description); its `n` starts empty and Claude names each photo. v151: `moved: {from, why?}` (moved by an inbox `food-move`, shown with Undo) and `dateNote` (a stated day the PC refused, shown with Change day); a re-date in the app clears both |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
 | `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
 | `dj-done-<date>`, `dj-plates-<date>`, `dj-session-<date>` | today's checkmarks and plate picks; the gym session picked for a date |
@@ -141,7 +141,12 @@ Every write goes through `lsSet()`, which turns a full store into a visible bann
 the stored string and dropped on every write.
 
 The **food day** rolls at `FOOD_DAY_ROLL_HOUR` (4 AM), so a meal eaten after midnight counts toward the
-previous day (`todayKey()`); the workout side uses the calendar day (`localDayKey()`).
+previous day (`todayKey()`); the workout side uses the calendar day (`localDayKey()`). v151: a meal can be logged for
+an earlier food day (the Log a Meal day picker: today and the `FOOD_BACKDATE_DAYS` before it, back on today after
+every add and on the roll) and re-dated from its row (the edit form's Day select, Meal History's "↔ day"), never while
+its photo is still queued. Every re-date, the inbox's `food-move` included, goes through `moveFoodEntry`
+(`app/food.js`). The PC's count may also move a meal to a day its description states ("this was Tuesday",
+`docs/agent-contracts.md` §3); a day the owner picked or moved is never overridden.
 
 ### Service worker
 

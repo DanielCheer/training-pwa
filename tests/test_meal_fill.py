@@ -437,7 +437,7 @@ def test_the_prompt_has_one_group_block_with_the_description_once_and_each_membe
     assert p.count('MEAL GROUP (4 photos of one meal, one shared description)') == 1
     assert p.count('"burger, fries, shake and a cookie"') == 1, 'the shared description is sent once'
     for i in G4:
-        assert '   - id: %s | food day: %s' % (i, D) in p
+        assert '   - id: %s | food day: Tue %s | logged: ' % (i, D) in p   # v151: the weekday rides with the day
     assert 'Every group member needs its own "n"' in p and 'counted exactly once across the group' in p
     assert '1. id: f-1 | food day' in p or '2. id: f-1 | food day' in p, 'the ungrouped meal is listed as before'
     ups = {u['target']: u for u in updates(tmp_path)}
@@ -500,3 +500,113 @@ def test_four_group_uploads_spawn_the_count_only_on_the_fourth(route, tmp_path):
         (tmp_path / 'food-photos' / fc.food_photo_name(D, i)).write_bytes(b'x')
         go(ls)
         assert route == ([] if k < 3 else [('autofill-food.py', 'meal')]), 'upload %d' % (k + 1)
+
+
+# ---------- v151: a day the description states moves the meal ----------
+
+EST = timezone(timedelta(hours=-5))   # the phone's zone in these fixtures (pinned through af.local_tz)
+
+
+def all_entries(tmp_path):
+    return json.loads((tmp_path / 'shared-log.json').read_text(encoding='utf-8'))['entries']
+
+
+def stated_app(tmp_path, meals, **k):
+    af = make_app(tmp_path, meals, trigger='request', **k)
+    af.local_tz = lambda: EST
+    return af
+
+
+def test_a_stated_day_writes_the_move_first_then_the_count_dated_to_it(tmp_path, monkeypatch):
+    """Tue Dec 8, 17:00 local: "leftovers, this was Sunday" -> the meal moves to Sun Dec 6 and is counted there."""
+    meal = [{'id': 'f-1', 'n': 'leftovers, this was Sunday', 'pending': True, 'at': '2026-12-08T22:00:00Z'}]
+    af = stated_app(tmp_path, meal)
+    monkeypatch.setattr(af, 'run_claude', lambda p: (json.dumps([ans('f-1', 600, day='2026-12-06', dayQuote='this was Sunday')]), None))
+    assert af.main() == 0
+    mv, up = all_entries(tmp_path)
+    assert mv['type'] == 'food-move' and mv['id'].startswith('mv-') and (mv['date'], mv['from'], mv['target']) == ('2026-12-06', D, 'f-1')
+    assert mv['why'] == 'this was Sunday'
+    assert up['type'] == 'food-update' and up['date'] == '2026-12-06' and up['target'] == 'f-1' and up['kcal'] == 600
+    assert 'dateNote' not in up and 'day' not in up and 'dayQuote' not in up, 'the answer\'s day fields are not data'
+    log = (tmp_path / 'autofill.log').read_text(encoding='utf-8')
+    assert 'moved f-1 %s -> 2026-12-06: "this was Sunday"' % D in log
+
+
+def test_a_refused_day_still_counts_the_meal_with_the_reason(tmp_path, monkeypatch):
+    meal = [{'id': 'f-1', 'n': 'leftovers, this was Monday', 'pending': True, 'at': '2026-12-08T22:00:00Z'}]
+    af = stated_app(tmp_path, meal)
+    monkeypatch.setattr(af, 'run_claude', lambda p: (json.dumps([ans('f-1', 600, day='2026-12-06', dayQuote='this was Monday')]), None))
+    assert af.main() == 0
+    (up,) = all_entries(tmp_path)
+    assert up['type'] == 'food-update' and up['date'] == D and up['kcal'] == 600
+    assert up['dateNote'] == '"this was Monday" is Mon Dec 7, not Sun Dec 6'
+    assert state(tmp_path)['filled'] == ['f-1']
+    assert 'day not changed for f-1: "this was Monday" is Mon Dec 7, not Sun Dec 6' in (tmp_path / 'autofill.log').read_text(encoding='utf-8')
+
+
+def test_a_meal_with_no_stated_day_is_written_as_before(tmp_path, monkeypatch):
+    af = stated_app(tmp_path, MEAL)
+    monkeypatch.setattr(af, 'run_claude', lambda p: (json.dumps([ans('f-1', 600)]), None))
+    assert af.main() == 0
+    (up,) = all_entries(tmp_path)
+    assert up['type'] == 'food-update' and up['date'] == D and 'dateNote' not in up
+
+
+def test_a_group_moves_together_or_not_at_all(tmp_path, monkeypatch):
+    meals = [dict(m, at='2026-12-08T22:00:0%dZ' % k) for k, m in enumerate(grp(['f-a', 'f-b'], {'f-a', 'f-b'}, gd='sunday leftovers'))]
+    af = landed_app(tmp_path, meals, trigger='request')
+    af.local_tz = lambda: EST
+    monkeypatch.setattr(af, 'run_claude', lambda p: (json.dumps([ans('f-a', 500, 'Rice', day='2026-12-06', dayQuote='sunday leftovers'),
+                                                               ans('f-b', 300, 'Beef', day='2026-12-06', dayQuote='sunday leftovers')]), None))
+    assert af.main() == 0
+    assert [(x['type'], x['target'], x['date']) for x in all_entries(tmp_path)] == [
+        ('food-move', 'f-a', '2026-12-06'), ('food-update', 'f-a', '2026-12-06'),
+        ('food-move', 'f-b', '2026-12-06'), ('food-update', 'f-b', '2026-12-06')]
+
+
+def test_a_group_that_disagrees_stays_put(tmp_path, monkeypatch):
+    meals = [dict(m, at='2026-12-08T22:00:0%dZ' % k) for k, m in enumerate(grp(['f-a', 'f-b'], {'f-a', 'f-b'}, gd='sunday leftovers'))]
+    af = landed_app(tmp_path, meals, trigger='request')
+    af.local_tz = lambda: EST
+    monkeypatch.setattr(af, 'run_claude', lambda p: (json.dumps([ans('f-a', 500, 'Rice', day='2026-12-06', dayQuote='sunday leftovers'),
+                                                               ans('f-b', 300, 'Beef')]), None))
+    assert af.main() == 0
+    ents = all_entries(tmp_path)
+    assert [x['type'] for x in ents] == ['food-update', 'food-update'] and all(x['date'] == D for x in ents)
+    assert {x['dateNote'] for x in ents} == {'the photos of this meal disagree on the day'}
+
+
+def test_the_prompt_names_the_weekday_and_the_local_logged_time(tmp_path, monkeypatch):
+    af = stated_app(tmp_path, MEAL)
+    seen = []
+    monkeypatch.setattr(af, 'run_claude', lambda p: seen.append(p) or (json.dumps([ans('f-1', 600)]), None))
+    assert af.main() == 0
+    assert '1. id: f-1 | food day: Tue 2026-12-08 | logged: Tue 2026-12-08 17:00 local' in seen[0]
+    assert '"day":"YYYY-MM-DD"' in seen[0] and '"dayQuote"' in seen[0] and 'at most 7 days before the food day' in seen[0]
+    assert 'A MEAL GROUP: the same day' not in seen[0], 'the group line rides only with a group'
+
+
+@pytest.mark.parametrize('line,want', [
+    ('const FOOD_BACKDATE_DAYS=14;', 'FOOD_BACKDATE_DAYS (14) must be below PRUNE_DAYS (14)'),
+    ('', 'FOOD_DAY_ROLL_HOUR / FOOD_BACKDATE_DAYS not found in app/config.js'),
+])
+def test_the_backdate_bound_must_sit_below_the_inbox_prune(tmp_path, monkeypatch, line, want):
+    """The inbox prunes by entry date: a count dated at the bound must still be there when the phone merges it."""
+    af = stated_app(tmp_path, MEAL)
+    cfg = tmp_path / 'app' / 'config.js'
+    src = cfg.read_text(encoding='utf-8')
+    assert 'const FOOD_BACKDATE_DAYS=7;' in src
+    cfg.write_text(src.replace('const FOOD_BACKDATE_DAYS=7;', line), encoding='utf-8')
+    calls = []
+    monkeypatch.setattr(af, 'run_claude', lambda p: calls.append(p) or (None, 'should not run'))
+    assert af.main() == 1
+    st = state(tmp_path)
+    assert st['lastResult'] == 'config-error' and st['error'] == want and calls == []
+    assert all_entries(tmp_path) == []
+
+
+def test_the_bound_in_the_shipped_config_is_below_the_prune(tmp_path):
+    af = make_app(tmp_path, MEAL)
+    bound = fc.load_food_backdate_days(str(REPO / 'app' / 'config.js'))
+    assert bound is not None and bound < af.PRUNE_DAYS
+    assert fc.load_food_roll_hour(str(REPO / 'app' / 'config.js')) is not None

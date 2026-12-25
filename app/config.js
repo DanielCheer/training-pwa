@@ -115,6 +115,12 @@ const CORRECTION_RX=/each side|per side|(^|[^\dx×])[x×]2(?=$|[^\d])|not lbs?|\
 
 const FOOD_DAY_ROLL_HOUR=4; // v116: the FOOD day rolls at 4 AM local — a meal eaten after midnight counts toward the previous day (DJ's rule). todayKey() is the food day; the workout side keeps localDayKey() (midnight). autofill's nightly run is scheduled just after this hour.
 if(!(Number.isInteger(FOOD_DAY_ROLL_HOUR)&&FOOD_DAY_ROLL_HOUR>=0&&FOOD_DAY_ROLL_HOUR<24))cfgFail('FOOD_DAY_ROLL_HOUR must be an integer 0–23');
+/* v151: how many food days back a meal can be dated — the Log a Meal day picker (today + this many earlier days), the
+   row re-date, and the PC's stated-day move (food_common.load_food_backdate_days reads this line). Must stay below
+   autofill-food.py's PRUNE_DAYS (it reports config-error otherwise): the inbox prunes by entry date, so a count dated
+   near that age would be pruned before the phone merged it. */
+const FOOD_BACKDATE_DAYS=7;
+if(!(Number.isInteger(FOOD_BACKDATE_DAYS)&&FOOD_BACKDATE_DAYS>=1))cfgFail('FOOD_BACKDATE_DAYS must be a whole number >= 1');
 
 /* Optional quality nutrients — Claude-estimated ONLY (DJ never enters these); pre-filled on
    FOODS staples, filled on logged meals via chat + the autofill task. Each line is independently

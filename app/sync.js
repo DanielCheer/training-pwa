@@ -107,18 +107,16 @@ function applySharedEntries(entries){
     const blog=loadBW();
     if(!blog.some(x=>x.d===e.date)){blog.push({d:e.date,w:e.w});blog.sort((a,b)=>b.d.localeCompare(a.d));lsSet('dj-bw-log',JSON.stringify(blog));} // one weigh-in per day — dedup by date so a manual entry isn't doubled
     touchedBW=true;continue}
-   if(e.type=='food-move'){ // v118: re-date a meal logged under the wrong food day (e.g. "this is yday" logged this morning). e.date = destination, e.from = where it sits now; the entry moves whole (id, photo, macros, pending)
+   if(e.type=='food-move'){ // v118: re-date a meal logged under the wrong food day (e.g. "this is yday" logged this morning). e.date = destination, e.from = where it sits now; the entry moves whole (id, photo, macros, pending). v151: moveFoodEntry (app/food.js) does it; the meal keeps moved {from, why?} for its row
     if(typeof e.target!='string'||typeof e.from!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.from)||e.from===e.date){console.error('food-move malformed, ignored: '+e.id);imported.add(e.id);continue}
-    const toLog=foodLogFor(e.date);
-    if(toLog.some(x=>x&&x.id===e.target)){imported.add(e.id);continue} // already at the destination — idempotent
-    const fromLog=foodLogFor(e.from),idx=fromLog.findIndex(x=>x&&x.id===e.target);
-    if(idx<0){console.error('food-move target not found yet — will retry next sync: '+e.target);continue} // do NOT mark imported: the meal may arrive in a later sync
-    if(fromLog[idx].photoQueued){console.warn('food-move waits for the photo upload: '+e.target);continue} // the queued photo is filed under the old date until /upload-food succeeds
-    imported.add(e.id);
-    toLog.push(fromLog.splice(idx,1)[0]);
-    lsSet('dj-foodlog-'+e.from,JSON.stringify(fromLog));
-    lsSet('dj-foodlog-'+e.date,JSON.stringify(toLog));
-    if(e.from==todayKey()||e.date==todayKey())touchedToday=true;
+    const r=moveFoodEntry(e.target,e.from,e.date,{why:e.why});
+    if(r==='missing'){
+     if(findFoodEntry(e.target)){console.warn('food-move '+e.id+' superseded: '+e.target+' is no longer on '+e.from+' (re-dated on the phone, which wins)');imported.add(e.id);continue}
+     console.error('food-move target not found yet — will retry next sync: '+e.target);continue} // do NOT mark imported: the meal may arrive in a later sync
+    if(r==='queued'){console.warn('food-move waits for the photo upload: '+e.target);continue} // the queued photo is filed under the old date until /upload-food succeeds
+    if(r==='full')continue; // the store is full (lsSet showed the banner): retried on the next sync
+    imported.add(e.id); // 'moved', or 'there': already at the destination — idempotent
+    if(r==='moved'&&(e.from==todayKey()||e.date==todayKey()))touchedToday=true;
     continue}
    if(e.type=='food-update'){ // patch an existing meal in place (macros/photo), no duplicate row
     if(typeof e.target!='string'){imported.add(e.id);continue}
@@ -132,6 +130,7 @@ function applySharedEntries(entries){
     if(typeof e.n=='string')tgt.n=e.n;
     ['kcal','p','c','f',...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
     if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
+    if(typeof e.dateNote=='string'&&e.dateNote)tgt.dateNote=e.dateNote.slice(0,200); // v151: the PC refused a day the description stated (the row says why)
     if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
     lsSet(fk,JSON.stringify(flog));
     if(e.date==todayKey()||fk==='dj-foodlog-'+todayKey())touchedToday=true;

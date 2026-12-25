@@ -78,6 +78,7 @@ renderBW();
 renderWorkoutStats();
 renderSummaryCard();
 renderSheetUrl();
+renderMealDayPicker(); // v151: before the first renderFoodLog (its Log button names the picked day)
 renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
 if(HAS_SERVER){
@@ -178,7 +179,7 @@ document.addEventListener('visibilitychange',()=>{
  if(rolled||s!==ovSig){ovSig=s;renderPhaseRow();renderWk();renderDayRow();renderDay();
   renderFoodLog();renderMealHistory();renderDayReview();renderCardio()}
  const fd=todayKey(); // v116: the food day rolls at FOOD_DAY_ROLL_HOUR, not midnight — re-render the food cards on THAT boundary too
- if(fd!==foodDaySig){foodDaySig=fd;renderFoodLog();renderMealHistory();renderDayReview()}});
+ if(fd!==foodDaySig){foodDaySig=fd;resetMealDay();renderFoodLog();renderMealHistory();renderDayReview()}}); // v151: the day picker's window moves with the food day, back on today
 let foodDaySig=todayKey();
 
 /* Offline shell. Only registers over http(s) — file:// silently skips.

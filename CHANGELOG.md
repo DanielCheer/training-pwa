@@ -2,6 +2,40 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v151
+App:
+- Log a meal for an earlier day. The Log a Meal card has a day picker under the meal box: "Today · Fri, Dec 25",
+  "Yesterday · Thu, Dec 24" and the days before it, back `FOOD_BACKDATE_DAYS` (new in `app/config.js`, 7, validated;
+  no future day). A past day turns the picker yellow and the buttons read "✓ Log for Tue, Dec 22" / "✓ Add meal to
+  Tue, Dec 22". Text meals, staged photos, meal groups and shake chips all land under the picked day (a queued photo
+  uploads with that date); the picker goes back to today after every add and on the food-day roll. A past-day meal
+  shows in Meal History, so the card says "Added to Tue, Dec 22 (Meal History) · Move to today".
+- Re-date from a row: a Day select in a today meal's edit form, and "↔ day" on Meal History rows. Both wait while the
+  meal's photo is still uploading ("after the photo uploads"), the same rule as the inbox.
+- One mover, `moveFoodEntry` (`app/food.js`), for the inbox's `food-move` and the app's controls (the destination is
+  written first, so a full store can never lose a meal). A `food-move` whose meal the owner already re-dated is now
+  marked imported as superseded (the phone's day wins) instead of retrying forever.
+- A meal moved by the PC keeps `moved: {from, why}` and its row reads "moved from Thu, Dec 24: “this was Tuesday” ·
+  Undo"; a day the PC refused keeps `dateNote` and reads "day not changed: … · Change day".
+- Fixed: adding a photo to an existing row filed the upload under today's date even when the meal sits on another day.
+PC:
+- `autofill-food.py` honours a day the description states. Each meal line names its food day and logged time with the
+  weekday (`food day: Thu 2026-12-24 | logged: Thu 2026-12-24 13:05 local`, the zone behind a `local_tz()` seam), and
+  the model may answer `day` + `dayQuote`. `food_common.resolve_stated_day` / `resolve_stated_days` check it and fail
+  closed: the meal must still sit on its logged food day (a day the owner picked or moved wins), the day is earlier
+  and within `FOOD_BACKDATE_DAYS`, the quote is in the description and names exactly that day (a weekday, one typo
+  allowed in a full name; yesterday; a month and day), a relative word logged between midnight and the roll hour is
+  ambiguous, and a group's photos agree. A passing day writes a `food-move` (`why` = the quote) and then the count
+  dated to it; a refused one still counts the meal, with `dateNote`. Both are logged in `autofill.log`.
+  `FOOD_BACKDATE_DAYS` must be below `PRUNE_DAYS`, else `config-error`.
+- `food_common`: `config_int`, `load_food_roll_hour` (moved from `summary_common`, which now imports it),
+  `load_food_backdate_days`, `food_day_of` (now shared, mirrors the phone's `todayKey()`).
+Docs: `agent-contracts.md` (`food-move.why`, `food-update.dateNote`, the stated-day rule), `data-contract.md`,
+`architecture.md`.
+Tests: harness P51 (new), private §38 (the picker markup mapped back to v119), private §54 (the real 12/24 meal
+replayed through `autofill-food.py` and the phone); pytest for the stated-day table, group agreement, move-then-update
+order, the bound-versus-`PRUNE_DAYS` config error and the prompt's weekday and local time. No snapshot change.
+
 ## v150
 App:
 - Log a gas fill or an odometer reading by photo on the Money tab (with `SERVER.car`): **⛽ Log a fill** ·

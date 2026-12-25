@@ -10,7 +10,7 @@ import json, os, re
 from datetime import datetime, timezone, timedelta
 
 import food_common
-from food_common import valid_num, parse_iso, claude_backed_off, MACROS
+from food_common import valid_num, parse_iso, claude_backed_off, MACROS, load_food_roll_hour, food_day_of   # v151: one copy, shared with the meal count
 
 # private/server.json "summary": {"model": null|"<model>", "enabled": bool, "idleMin": 5..240, "minSets": 1..50,
 #  "foodDays": 1..14, "maxAgeH": 1..168, "maxPerDay": 1..5}. No block = the feature is off.
@@ -79,24 +79,9 @@ def load_limits(config_file):
     return {'items': int(m.group(1)), 'chars': int(m.group(2))} if m else None
 
 
-def load_food_roll_hour(config_file):
-    """FOOD_DAY_ROLL_HOUR from app/config.js: a meal eaten before this hour belongs to the previous food day."""
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            m = re.search(r'const FOOD_DAY_ROLL_HOUR=(\d+);', f.read())
-    except OSError:
-        return None
-    return int(m.group(1)) if m else None
-
-
 def load_bias_min_n(config_file):
     """v145: DRAFT_BIAS_MIN_N from app/config.js - meals needed before the local model's usual error is shown."""
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            m = re.search(r'const DRAFT_BIAS_MIN_N=(\d+);', f.read())
-    except OSError:
-        return None
-    return int(m.group(1)) if m else None
+    return food_common.config_int(config_file, 'DRAFT_BIAS_MIN_N')
 
 
 def draft_inputs_for_summary(draft_state, af_state):
@@ -178,10 +163,6 @@ def summary_due(ls, state, af_state, cfg, now=None):
 def _local(iso):
     t = parse_iso(iso)
     return t.astimezone() if t else None
-
-
-def food_day_of(now, roll_hour):
-    return (now.astimezone() - timedelta(hours=roll_hour)).strftime('%Y-%m-%d')
 
 
 def _set_row(e):

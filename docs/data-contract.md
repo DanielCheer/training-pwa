@@ -10,7 +10,7 @@ Classic `<script>` tags, in this order (top-level `const`/`let` are shared acros
 statement can only use what an earlier or the same script already declared):
 
 1. `app/config.js` — engine constants shared by every profile (load types, sections, nutrients, `cfgFail`,
-   food-day roll hour, sync/draft timings, inbox contract, `LS_NS`).
+   food-day roll hour, the meal backdate bound, sync/draft timings, inbox contract, `LS_NS`).
 2. `data/profile.js` — the person.
 3. `data/program.js` — the program.
 4. `data/overrides.js` — dated one-off schedule changes.
@@ -154,6 +154,19 @@ mirrors every `dj-` key; `food_common.py` reads them), so it stays `dj-` for eve
 localStorage key and `done` today's checkmarks. `v` is 2 since v122, which dropped `tueMode` (the old
 Tuesday full/short toggle). Nothing on the PC side reads `v`, `day`, `sec`, `phase` or `done`; the
 server checks `pushedAt`, `ls` and the integer `seq` (see docs/agent-contracts.md).
+
+## Meal log (v151 fields)
+
+`dj-foodlog-YYYY-MM-DD` = that food day's meals (`docs/architecture.md`, Storage). v151 adds two optional fields:
+`moved: {from, why?}` — the meal was moved from food day `from` by an inbox `food-move` (`why` = the owner's words that
+said which day, at most 200 characters); its row reads "moved from <day>: “<why>” · Undo", and Undo moves it back. And
+`dateNote` — text (at most 200 characters) from a `food-update`: the count refused a day the description stated and
+says why; the row reads "day not changed: … · Change day". A re-date in the app (the Log a Meal day picker, the edit
+form's Day select, Meal History's "↔ day", Undo) clears both.
+
+`FOOD_BACKDATE_DAYS` (`app/config.js`, 7, validated by `cfgFail`) bounds every meal date the app offers: the picker
+lists today's food day and the `FOOD_BACKDATE_DAYS` before it, and the PC's stated-day move may go no further back
+(`food_common.load_food_backdate_days` reads the same line; it must stay below `autofill-food.py`'s `PRUNE_DAYS`, 14).
 
 ## Car log (v150)
 
