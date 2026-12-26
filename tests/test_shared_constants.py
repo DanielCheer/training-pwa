@@ -20,7 +20,7 @@ import pin_common   # noqa: E402
 
 CFG = REPO / 'app' / 'config.js'
 SRC = CFG.read_text(encoding='utf-8')
-SHARED_KEYS = {'LOAD_TYPES', 'BW_MAX', 'SECTIONS', 'FOOD_DAY_ROLL_HOUR', 'FOOD_BACKDATE_DAYS', 'MACROS', 'NUTRIENTS',
+SHARED_KEYS = {'LOAD_TYPES', 'BW_MAX', 'SECTIONS', 'FOOD_DAY_ROLL_HOUR', 'FOOD_BACKDATE_DAYS', 'MACROS', 'NUTRIENTS', 'PUSH_MAX_BYTES',
                'DRAFT_BIAS_MIN_N', 'IMPORTED_KEY', 'INBOX_STATUS_KEY', 'SUMMARY_LIMITS'}
 
 
@@ -113,3 +113,9 @@ def test_the_macros_are_the_phones():
     assert inbox.MACROS is fc.MACROS
     js = [p for p in (REPO / 'app').glob('*.js') if p.name != 'config.js']
     assert [p.name for p in js if "'kcal','p','c','f'" in p.read_text(encoding='utf-8')] == [], 'no second JS copy'
+
+
+def test_the_push_cap_is_the_phones():
+    """v190: serve.py refuses a JSON body over SHARED.PUSH_MAX_BYTES, the number the phone's sync strip warns against."""
+    import serve
+    assert serve.MAX_BODY == fc.load_shared(str(CFG))['PUSH_MAX_BYTES'] == 2 * 1024 * 1024

@@ -20,6 +20,7 @@ const SHARED=/*SHARED-BEGIN*/{
   "dbhold":{"pick":"Timed hold (dumbbells)","ph":"per hand (lb)","unit":"lb","perHand":true,"effort":"sec","wMax":250,"inc":null}
  },
  "BW_MAX":1000,
+ "PUSH_MAX_BYTES":2097152,
  "SECTIONS":[
   {"k":"warm","lbl":"Warmup","col":"var(--ye)"},
   {"k":"power","lbl":"⚡ Power","col":"var(--or)"},
@@ -64,6 +65,7 @@ const LOAD_TYPES=SHARED.LOAD_TYPES;
    bars, machines and per-hand dumbbells, as before); null = never auto-ramps (a box height; a timed hold progresses in
    time). TARGETS[name].inc overrides the step for one lift; TARGETS[name].noRamp:true turns its bump off (incFor). */
 const BW_MAX=SHARED.BW_MAX;
+const PUSH_MAX_BYTES=SHARED.PUSH_MAX_BYTES;   // v190: serve.py refuses a JSON body (a device push) over this (HTTP 413)
 /* How a plate type's weight is entered (v135). Both store the TOTAL in `weight`; 'plates' also stores the
    stack. A plate type's `entry` is its default; each exercise then remembers the mode last used
    (loadModeFor, app/schedule.js). Validated in sanityCheck. */
@@ -195,6 +197,12 @@ const CLIENT_HEADERS={'X-Train-Client':'1'};
 
 /* End Workout keeps at most this many archived set notes on the phone (dj-exlog-archive); trimming warns. */
 const NOTES_ARCHIVE_MAX=500;
+/* v190: the Meals tab's sync strip warns when the device push or the notes archive reaches this share of its cap,
+   long before the cap is hit (a push over PUSH_MAX_BYTES is refused; the archive drops its oldest notes). */
+const CAPACITY_WARN_FRAC=0.7;
+/* v190: the last failed device push {at, status} (HTTP status, or 0 = no answer); cleared by the next good push.
+   Not a dj- key: never pushed. */
+const PUSH_FAIL_KEY='push-fail';
 
 /* Rest timer length (s). */
 const TDUR=90;

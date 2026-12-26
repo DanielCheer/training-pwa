@@ -16,7 +16,7 @@ const probe=`(function(){var R={},pushes=0;
  document.getElementById('mealText').value='chipotle bowl';
  onFoodPhotoPicked({files:[{}]});
  R.stagedNoMeal=L().length===1;R.stagedNoPush=pushes===0;var h=document.getElementById('mealStage').innerHTML;
- R.stageHtml=h.indexOf('chipotle bowl')>=0&&h.indexOf("placeholder=\\"Describe it (optional): brand, portion, what's in it\\"")>=0
+ R.stageHtml=h.indexOf('chipotle bowl')>=0&&h.indexOf("placeholder=\\"Describe it (optional): brand, portion, what&#39;s in it\\"")>=0
   &&h.indexOf('onclick="addStagedMeal()"')>=0&&h.indexOf('onclick="cancelStage()"')>=0&&/aria-label="Cancel — drop this photo"/.test(h)&&/alt="Photo 1 of 1"/.test(h);
  // the staged state survives a re-render (renderFoodLog never touches it)
  renderFoodLog();R.survives=document.getElementById('mealStage').innerHTML===h;

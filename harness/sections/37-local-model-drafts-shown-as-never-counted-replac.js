@@ -73,7 +73,7 @@ console.log('\n=== 37. Local-model drafts — provisional ≈ on Today, final ev
  if(b.fatal)ok(false,'server-backed run threw '+String(b.fatal).slice(0,160));
  else{
   ok(b.probe.d&&(/drafting…/.test(b.probe.h)&&/counted by Claude as it lands, or “Count now”/.test(b.probe.h)),'server-backed: a pending row without a draft says "drafting…" and that Claude counts it as it lands');
-  ok(/Last count failed — You've hit your weekly limit · resets 7am \(America\/Toronto\)\. Tap Count now to retry\./.test(b.probe.t),'the last final run failed: the Today card shows why, with Count now to retry');
+  ok(/Last count failed — You&#39;ve hit your weekly limit · resets 7am \(America\/Toronto\)\. Tap Count now to retry\./.test(b.probe.t),'the last final run failed: the Today card shows why, with Count now to retry');
  }
 
  // adding a meal pushes immediately and retries a failed push after 5, 15, 45 s

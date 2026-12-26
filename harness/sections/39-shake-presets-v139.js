@@ -24,7 +24,7 @@ const R=n.probe;
 if(!R.n){ok(true,'no shake presets in this data (the row is hidden)');return}
 ok((R.chips.match(/class="shakechip"/g)||[]).length===R.n&&/aria-label="Log [^"]+ kcal, [^"]+ g protein"/.test(R.chips),'one labelled chip per preset ('+R.n+'), full name + macros in aria-label/title');
 ok(R.got.kcal===R.want.kcal&&R.got.p===R.want.p,'macros are computed from FOODS ('+R.got.kcal+' kcal, '+R.got.p+' g protein)');
-ok(R.added===1&&R.meal.pending===undefined&&R.meal.photoQueued===undefined&&R.meal.kcal===R.got.kcal&&typeof R.meal.preset==='string','a tap logs one FINAL meal with full macros and the preset id');
+ok(R.added===1&&R.meal.pending===undefined&&R.meal.photoQueued===undefined&&R.meal.kcal===R.got.kcal&&!('preset' in R.meal),'a tap logs one FINAL meal with full macros (v190: no unread preset id)');
 ok(R.pushes===1,'it is pushed at once');
 ok(R.notDrafting&&R.row.indexOf(escHtmlLite(R.meal.n))>=0,'nothing is queued for Claude or the draft; the meal shows on the day list');
 function escHtmlLite(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}

@@ -257,7 +257,7 @@ function renderShakeChips(){const el=$("shakeChips");if(!el)return;
   return `<button type="button" class="shakechip" onclick="addShake(${i})" aria-label="Log ${full}" title="${full}">${escHtml(sp.chip)}</button>`}).join('')}
 function addShake(i){const sp=SHAKE_PRESETS[i];if(!shakeUsable(sp))return;
  const date=captureDay(),log=foodLogFor(date),id=newFoodId();
- log.push({id,at:new Date().toISOString(),n:shakeName(sp),...shakeMacros(sp),preset:sp.id});
+ log.push({id,at:new Date().toISOString(),n:shakeName(sp),...shakeMacros(sp)});
  if(!lsSet('dj-foodlog-'+date,JSON.stringify(log)))return;
  mealAdded(date,[id]);renderFoodLog();pushNowWithRetry()}
 function logTextMeal(){
@@ -603,6 +603,19 @@ function afSummary(s){
  return 'FAILED — '+s.lastResult+(s.error?': '+s.error:'')}
 /* v157: the PC → phone inbox's last fetch, shown only when it failed (loadInboxSync, app/sync.js; called at render
    time, after every script has loaded). */
+/* v190: why the phone → PC half is behind (the last failed push), and the two caps the phone can fill: the device
+   push (serve.py refuses a body over PUSH_MAX_BYTES) and the notes archive (End Workout drops the oldest past
+   NOTES_ARCHIVE_MAX). Each warns from CAPACITY_WARN_FRAC of its cap. */
+function pushFailLine(line){const s=loadPushFail();if(!s)return '';
+ const why=s.status===413?'the push is over the PC\'s '+Math.round(PUSH_MAX_BYTES/1024)+' KB limit':s.status===0?'no answer from the PC':'HTTP '+s.status;
+ return line(true,'Phone → PC: last push failed '+(s.at?agoTxt(s.at):'')+' — '+why)}
+function capacityLines(line){const out=[];
+ if(pushBytes!=null&&pushBytes>=CAPACITY_WARN_FRAC*PUSH_MAX_BYTES)
+  out.push(line(true,'Phone → PC push is '+Math.round(100*pushBytes/PUSH_MAX_BYTES)+'% of the PC\'s limit ('+Math.round(pushBytes/1024)+' of '+Math.round(PUSH_MAX_BYTES/1024)+' KB) — tell Claude'));
+ const na=loadNotesArchive().length;
+ if(na>=CAPACITY_WARN_FRAC*NOTES_ARCHIVE_MAX)
+  out.push(line(true,'Notes archive: '+na+' of '+NOTES_ARCHIVE_MAX+' — past that the oldest are removed from this phone (each stays in the workout CSV)'));
+ return out.join('')}
 function inboxSyncLine(line){const s=loadInboxSync();
  return s&&s.error?line(true,'PC → phone: inbox not read '+(s.at?agoTxt(s.at):'')+' — '+escHtml(String(s.error).slice(0,120))):''}
 function renderSyncStatus(){
@@ -617,7 +630,7 @@ function renderSyncStatus(){
  const pend=loadAllFoodLog().filter(e=>e.pending).length;
  const line=(warn,txt)=>`<div style="color:${warn?'var(--ye)':'var(--mu)'}">${warn?'⚠ ':''}${txt}</div>`;
  el.innerHTML=`<div class="small" style="line-height:1.6;padding-top:8px;border-top:1px solid var(--bd)">
-  ${line(syncWarn,'Phone → PC: '+(last?'synced '+agoTxt(last):'never synced')+(syncWarn?' — open the app on wifi/Tailscale':''))}${inboxSyncLine(line)}
+  ${line(syncWarn,'Phone → PC: '+(last?'synced '+agoTxt(last):'never synced')+(syncWarn?' — open the app on wifi/Tailscale':''))}${pushFailLine(line)}${capacityLines(line)}${inboxSyncLine(line)}
   ${line(afWarn,'Auto-fill: '+(st?agoTxt(st.lastRun)+' · '+afSummary(st):'no run seen yet'))}
   ${dst||overdue.length?line(draftWarn,'Draft (PC local model): '+(overdue.length?overdue.length+' meal'+(overdue.length==1?' has':'s have')+' waited '+DRAFT_OVERDUE_MIN+'+ min — is the PC on?':'')+(dst?(overdue.length?' · last run ':'')+agoTxt(dst.lastRun)+' · '+draftSummary(dst):'')):''}</div>
   ${pend&&SERVER.autofill?`<button class="btn sec block" style="margin-top:8px" onclick="requestFill()" ${_fillBusy?'disabled':''}>${_fillBusy?'⏳ Counting…':'⚡ Count now · '+pend+' pending'}</button>`:''}

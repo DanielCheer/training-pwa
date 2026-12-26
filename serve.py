@@ -104,7 +104,6 @@ def load_snapshot_days(path):
         raise SystemExit('serve.py: %s "snapshotDays" must be a whole number >= 1' % path)
     return n
 
-MAX_BODY   = 2 * 1024 * 1024           # push-logs: full localStorage dump is ~100-200 KB worst case
 MAX_VIDEO  = 2 * 1024 * 1024 * 1024    # uploads: phone videos, be generous
 MAX_FOOD   = 15 * 1024 * 1024          # food photos: client downscales to ~1600px JPEG before upload
 UPLOAD_DAY_BUDGET = 4 * 1024 ** 3      # all uploads together, per local day: a runaway or hostile client can't fill the disk
@@ -118,6 +117,10 @@ import car_common     # v150: the car photo name and "what needs doing" rules (s
 import pin_common     # v156: which browser install may replace the mirror (private/device-pin.json)
 import worker_common  # v188: the worker registry (paths, state files, logs, spawns), the ports
 set_app_dir(os.path.dirname(os.path.abspath(__file__)))   # after the imports: the worker paths come from worker_common
+# v190: the JSON body cap (a device push is the biggest) is SHARED.PUSH_MAX_BYTES, so the phone can warn before it is hit
+MAX_BODY = food_common.config_int(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app', 'config.js'), 'PUSH_MAX_BYTES')
+if not MAX_BODY or MAX_BODY < 1:
+    raise SystemExit('serve.py: app/config.js SHARED "PUSH_MAX_BYTES" is missing or not a whole number >= 1')
 MONEY_CACHE_S  = 60    # s a month summary is reused: the Money tab re-fetches on every open
 _money_cache   = {}    # month -> (fetched epoch s, reply)
 FILL_MIN_GAP   = 60    # s between button-triggered runs
@@ -251,7 +254,7 @@ function send(job){
  var xhr=new XMLHttpRequest();
  xhr.open('POST','/upload-video?name='+encodeURIComponent(job.file.name));
  xhr.setRequestHeader('X-Train-Client','1');
- xhr.setRequestHeader('Content-Type',/^(image|video)\//.test(job.file.type)?job.file.type:'application/octet-stream');
+ xhr.setRequestHeader('Content-Type',/^(image|video)\\//.test(job.file.type)?job.file.type:'application/octet-stream');
  xhr.timeout=1200000;
  xhr.upload.onprogress=function(ev){if(ev.lengthComputable)fill.style.width=(ev.loaded/ev.total*100).toFixed(0)+'%';};
  xhr.onload=function(){

@@ -20,7 +20,7 @@ const probe=`(function(){var R={};
  R.over=/color:var\\(--rd\\)">\\$250\\.00/.test(h1);
  R.feesBudget=/Fees<\\/span><span><b[^>]*>\\$3\\.00<\\/b><span[^>]*> \\/ —/.test(h1);
  var he=moneyHTML(sum(['tue'],[]),'Couldn\\'t read the budget sheet: http-500',false,'2026-11-17');
- R.errStale=/⚠ Couldn.t read the budget sheet/.test(he)&&/as of 5 min ago/.test(he)&&/\\$700\\.00/.test(he);
+ R.errStale=/⚠ Couldn&#39;t read the budget sheet/.test(he)&&/as of 5 min ago/.test(he)&&/\\$700\\.00/.test(he);
  R.empty=moneyHTML(null,'Couldn\\'t reach the PC',false,'2026-11-17');
  R.hasServer=typeof serverHas==='function'&&serverHas('money');
  return R})()`;

@@ -44,7 +44,7 @@ const probe=`(function(){var R={};globalThis.__ups=[];
  var g=JSON.parse(localStorage.getItem('dj-foodlog-${P2}')||'[]');R.group=g.length===3&&g.every(function(e){return e.g===g[0].g&&e.gd==='rice, beef, salad'&&e.photoQueued});R.groupIds=g.map(function(e){return e.id});
  // 5. a shake on a past day (final, not pending), then "Move to today" from the card's line
  R.shakes=SHAKE_PRESETS.length;
- if(R.shakes){pick('${Y}');addShake(0);var sh=JSON.parse(localStorage.getItem('dj-foodlog-${Y}')||'[]').filter(function(e){return e.preset})[0];
+ if(R.shakes){pick('${Y}');var before=(JSON.parse(localStorage.getItem('dj-foodlog-${Y}')||'[]')).map(function(e){return e.id});addShake(0);var sh=JSON.parse(localStorage.getItem('dj-foodlog-${Y}')||'[]').filter(function(e){return before.indexOf(e.id)<0})[0];
   R.shake=!!sh&&!sh.pending;R.shakeMsg=$('mealDayMsg').innerHTML;moveMealDayMsgToday();R.shakeToday=ids('${D}').indexOf(sh.id)>=0&&ids('${Y}').indexOf(sh.id)<0&&$('mealDayMsg').innerHTML===''}
  // 6. Meal History "↔ day": a counted meal moves; a queued one can't (control + mover both say so)
  renderMealHistory();R.histCtl=$('mealHistory').innerHTML;
@@ -96,5 +96,5 @@ ok(R.moved&&R.moved.from===D&&R.moved.why==='this was Friday','an inbox move kee
 ok(R.whyHist.indexOf('moved from Sun, Oct 18: “this was Friday” · <button type="button" class="linkbtn" onclick="event.stopPropagation();undoFoodMove(&quot;m-why&quot;)">Undo</button>')>=0,'the row reads "moved from Sun, Oct 18: “this was Friday” · Undo"');
 ok(!!R.undone&&R.undone.moved===undefined,'Undo puts it back on its day and drops the note');
 ok(R.note&&R.note.pending===undefined&&/is ambiguous$/.test(R.note.dateNote),'a refused day: the count still lands, dateNote stored');
-ok(R.noteRow.indexOf('day not changed: "yesterday" logged at 01:05')>=0&&R.noteRow.indexOf('changeFoodDay(&quot;m-note&quot;)">Change day</button>')>=0,'the row reads "day not changed: … · Change day"');
+ok(R.noteRow.indexOf('day not changed: &quot;yesterday&quot; logged at 01:05')>=0&&R.noteRow.indexOf('changeFoodDay(&quot;m-note&quot;)">Change day</button>')>=0,'the row reads "day not changed: … · Change day"');
 };

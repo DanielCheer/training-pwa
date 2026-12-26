@@ -85,7 +85,7 @@ function exRow(e,idx){
  return `<div class="ex" id="ex-${id}" data-n="${escAttr(e.n)}">
  <div class="exh" onclick="tog('${id}')">
   ${chkBtn(id,isOn,e.n)}
-  <div class="exn"><div class="n">${e.n}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}</div>
+  <div class="exn"><div class="n">${escHtml(e.n)}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}</div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}${swap?`<button type="button" class="swapbtn" aria-label="Swap ${escAttr(e.n)} for another exercise" onclick="event.stopPropagation();toggleSwap('${id}')">⇄</button>`:''}${rm?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from the custom workout" onclick="event.stopPropagation();removeCustomExercise('${id}')">✕</button>`:''}${drop?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from today" onclick="event.stopPropagation();removeExercise('${id}')">✕</button>`:''}<div class="car">▼</div></div>${swap?`<div class="swp" id="swap-${id}">${_swapOpen[id]?swapPickerHtml(id):''}</div>`:''}
  <div class="exb">
   ${diaKey(e)?dia(diaKey(e)):""}
@@ -112,7 +112,7 @@ function chkRow(x,idx,sc,vsuffix){
  return `<div class="ex" id="ex-${id}">
  <div class="exh" onclick="${dk?`tog('${id}')`:`chk('${id}')`}">
   ${chkBtn(id,isOn,x.n)}
-  <div class="exn"><div class="n" style="font-weight:600;font-size:14.5px">${x.n}</div></div>
+  <div class="exn"><div class="n" style="font-weight:600;font-size:14.5px">${escHtml(x.n)}</div></div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,x.n):''}${dk?'<div class="car">▼</div>':''}
  </div>
  ${dk?`<div class="exb">${dia(dk)}${vlink(x.n+(vsuffix||""))}</div>`:""}
@@ -137,7 +137,7 @@ function renderContent(){
  if(sd&&sd.chkOnly)h=ord.map(i=>chkRow(list[i],i,sec,sd.vsuffix)).join("");
  else if(sd&&sd.custom){const today=isTodayTab(); // v146: the date's custom workout, then (today) its add picker
   h=(list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">No exercises in this custom workout yet${today?' — add the first one below.':'.'}</div>`)+(today?customAddHtml():'')}
- else h=list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">Hip + glute work is built into today's main block.</div>`;
+ else h=ord.map(i=>exRow(list[i],i)).join(""); // v190: an empty section has no tab (segTabs), so renderDay never opens one
  if(sd&&sd.notes)h+=sectionNotesHtml(day,sec);
  $("content").innerHTML=h;bindDias();renderReorderBar();renderAddBar();initCardDrag()}
 /* ── Reorder (v143; storage in app/schedule.js) ─────────────────────────────
@@ -520,7 +520,7 @@ function undoRemove(id){const dk=workoutDayKey(),rec=loadDayEdit(dk),slot=swapSl
 function removedRowHtml(e,id){const n=todaySets(id).length;
  return `<div class="ex rmd" id="ex-${id}">
  <div class="exh">
-  <div class="exn"><div class="n"><s>${e.n}</s></div><div class="r">removed for today${n?' · '+n+' set'+(n==1?' stays':'s stay')+' in history':''}</div></div>
+  <div class="exn"><div class="n"><s>${escHtml(e.n)}</s></div><div class="r">removed for today${n?' · '+n+' set'+(n==1?' stays':'s stay')+' in history':''}</div></div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}<button type="button" class="efno" aria-label="Undo removing ${escAttr(e.n)}" onclick="event.stopPropagation();undoRemove('${id}')">↩ undo</button>
  </div></div>`}
 /* Sets logged in this slot today under another name (before a swap, or before an undo) stay visible. */

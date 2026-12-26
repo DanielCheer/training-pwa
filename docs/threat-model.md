@@ -60,7 +60,7 @@ the Host when there is none). A cross-origin page can't send a custom header or 
 a CORS preflight, and the server never answers one. `/push-logs` accepts JSON without the header (for
 `sendBeacon`) and is still covered by the JSON content type and the Origin check.
 
-**4. Exhausting the PC.** Body caps per route (2 MB push, 15 MB photo, 2 GB video); a 4 GB per-day upload
+**4. Exhausting the PC.** Body caps per route (2 MB push — v190: `SHARED.PUSH_MAX_BYTES`, so the phone warns at 70% —, 15 MB photo, 2 GB video); a 4 GB per-day upload
 budget and a 10 GB free-disk floor, past which uploads get `507`; uploads never overwrite an existing file.
 "Count now" is rate-limited (60 s) and shares a lock with the nightly run, so one tap can't start parallel
 paid model calls. Refused POSTs close the connection after a short lingering read so the client still

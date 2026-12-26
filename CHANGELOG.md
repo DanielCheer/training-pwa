@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v190 (serve.py restart for the push cap's source; the value is unchanged)
+- Dead code: the one-time `dj-foodlog-imported` migration (the phone's mirror has no such key), the `preset` id a
+  shake chip wrote and nothing read, and renderContent's empty-section branch (an empty section has no tab, so it
+  was unreachable; it also carried hard-coded routine copy). Snapshots: no change from the branch.
+- Escaping: `escHtml` escapes `"` and `'` too (one function for text and quoted attributes; `escAttr` is the same
+  for any value), and every exercise card's name goes through it. Snapshot diff reviewed: the only change on both
+  data sets is `'` → `&#39;` (renders the same); rebaselined.
+- Sync strip: a failed device push is recorded (`push-fail`, never pushed) and shown with its reason (over the PC's
+  limit, no answer, or the HTTP status) until a push succeeds; it warns from 70% (`CAPACITY_WARN_FRAC`) of the push
+  cap and of the notes archive. The push cap is `SHARED.PUSH_MAX_BYTES`; `serve.py`'s `MAX_BODY` reads it (same 2 MB).
+- `serve.py`: the upload page's `\/` (an invalid escape, a SyntaxWarning) is `\\/`; the same bytes are served.
+- Decision 13: the old `private/*.bak-*` copies are deleted (backed up first under `private/snapshots/backup-v190/`).
+- Tests: harness P78; pytest: every Python file compiles without a SyntaxWarning; the push-cap pin.
+
 ## v189
 - Module split (pure moves, no behaviour change; snapshots identical on both data sets): `app/util.js` (`$`,
   `escHtml`, `escAttr`, `DATE_RX`, `validPlates`), `app/server.js` (`HAS_SERVER`, `serverHas`, from `food.js`),

@@ -6,11 +6,6 @@
    NOTE: this key deliberately does NOT start with "dj-foodlog-" — loadAllFoodLog() scans every
    key with that prefix as a per-day entry list, and a same-prefixed tracking key here previously
    got its content misparsed as food entries (real bug, caught by testing, fixed 2026-07-22). */
-(function migrateImportedKey(){ // one-time: old key name would otherwise re-import everything as "new"
- const old=localStorage.getItem('dj-foodlog-imported');
- if(old!==null&&localStorage.getItem(IMPORTED_KEY)===null){
-  lsSet(IMPORTED_KEY,old); // a list of ids: loadImportedLedger converts it (v175)
-  localStorage.removeItem('dj-foodlog-imported')}})();
 let lastSharedSync=0;
 /* Fetch shared-log.json and merge it. v157: a failure is no longer swallowed. A server error, a malformed file or a
    throw in the merge or its re-renders is logged and recorded under INBOX_SYNC_KEY (not a dj- key: never pushed); the
@@ -460,16 +455,22 @@ function applyRestore(d){
 function pushDeviceLogs(retried){ // resolves true/false (v116: Count now must know the PC really has the latest log)
  if(!serverHas('push')||pushBlocked)return Promise.resolve(false);
  clearTimeout(pushTO);pushTO=null;
- return fetch('push-logs',{method:'POST',headers:{'Content-Type':'application/json',...CLIENT_HEADERS},body:JSON.stringify(gatherDeviceLogs())})
+ const body=JSON.stringify(gatherDeviceLogs());pushBytes=utf8Bytes(body); // v190: the strip warns as it nears PUSH_MAX_BYTES
+ return fetch('push-logs',{method:'POST',headers:{'Content-Type':'application/json',...CLIENT_HEADERS},body})
   .then(r=>{
    if(r.status===409)return r.json().then(d=>{
     if(d&&d.state==='foreign-device'){blockPush();return false}
-    if(retried||!(d&&d.state==='stale-seq'&&Number.isInteger(d.seq)&&d.seq>=0))return false;
+    if(retried||!(d&&d.state==='stale-seq'&&Number.isInteger(d.seq)&&d.seq>=0))return pushFailed(409);
     pushSeq=Math.max(d.seq,pushSeq);lsSet('dj-push-seq',String(pushSeq));
-    return pushDeviceLogs(true)},()=>false);
-   if(!r.ok)return false;pushSeq++;lsSet('dj-push-seq',String(pushSeq));
+    return pushDeviceLogs(true)},()=>pushFailed(409));
+   if(!r.ok)return pushFailed(r.status);pushSeq++;lsSet('dj-push-seq',String(pushSeq));
+   if(localStorage.getItem(PUSH_FAIL_KEY)!==null)localStorage.removeItem(PUSH_FAIL_KEY);
    lsSet('dj-push-last',new Date().toISOString());renderSyncStatus();return true}) // freshness monitor for the phone→PC half
-  .catch(()=>false)}
+  .catch(()=>pushFailed(0))}
+/* v190: a failed push is recorded (PUSH_FAIL_KEY) so the strip can say why the PC is behind; resolves false. */
+let pushBytes=null; // the last push body's size in bytes (null until this session pushes)
+function pushFailed(status){lsSet(PUSH_FAIL_KEY,JSON.stringify({at:new Date().toISOString(),status}));renderSyncStatus();return false}
+function loadPushFail(){const s=readCache(PUSH_FAIL_KEY);return isPlainObj(s)&&Number.isInteger(s.status)?s:null}
 function schedulePush(){if(pushBlocked)return;clearTimeout(pushTO);pushTO=setTimeout(()=>pushDeviceLogs(),4000)}
 /* v132: push now (a new meal — the PC can only draft what it has), and if that fails retry after each
    PUSH_RETRY_S delay; the `online` event and the next foreground sync cover anything longer. A newer call
