@@ -36,7 +36,7 @@ ok(s.acc&&s.acc.n===2&&s.acc.ok===false&&s.bias==='','below DRAFT_BIAS_MIN_N the
 ok(!/usually run/.test(s.totals||'')&&/local was 34% low/.test(s.hist||''),'…but each meal still shows how far off its estimate was');
 // a manual count on a pending meal marks countedBy
 const c=run(MOD,2026,9,18,{seed:[['dj-foodlog-'+D,JSON.stringify([pend('f-d1','pho',244,16)])]],probe:`(function(){
- setTimeout=function(){return 1};editFoodLogEntry(0);[['kcal',300],['p',20],['c',30],['f',10]].forEach(function(kv){document.getElementById('fe-'+kv[0]).value=String(kv[1])});
+ setTimeout=function(){return 1};editFoodLogEntry(loadFoodLog()[0].id);[['kcal',300],['p',20],['c',30],['f',10]].forEach(function(kv){document.getElementById('fe-'+kv[0]).value=String(kv[1])});
  saveFoodEdit();var e=loadFoodLog()[0];renderFoodLog();return {e:e,list:document.getElementById('logList').innerHTML}})()`});
 const m=c.probe||{};
 ok(m.e&&!m.e.pending&&m.e.countedBy==='manual'&&/→ you 300 \/ 20 \(local was 19% low\)/.test(m.list||''),'typing all four numbers counts it as "you" and shows how far off the estimate was');

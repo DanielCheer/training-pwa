@@ -38,7 +38,7 @@ const probe=`(function(){var R={};var T=localDayKey(),wd=wdKeyOf(T);
  document.getElementById('bwIn').value='abc';saveBW();R.bwText={same:JSON.stringify(L('dj-bw-log'))===bw0,msg:document.getElementById('bwErr').textContent};
  document.getElementById('bwIn').value='171.2';saveBW();R.bwGood=L('dj-bw-log');R.bwMsg=document.getElementById('bwErr').textContent;
  var fut=new Date();fut.setDate(fut.getDate()+3);var FD=fmtDayKey(fut);
- editBW(0);document.getElementById('bwe-d').value=FD;document.getElementById('bwe-w').value='171.2';saveBWEdit();R.bwFuture={msg:document.getElementById('bwe-err').textContent,log:L('dj-bw-log')};
+ editBW(loadBW()[0].d);document.getElementById('bwe-d').value=FD;document.getElementById('bwe-w').value='171.2';saveBWEdit();R.bwFuture={msg:document.getElementById('bwe-err').textContent,log:L('dj-bw-log')};
  cancelBWEdit();
  R.wRes={};(applySharedEntries([{id:'b-fut',type:'weigh',date:FD,w:170},{id:'b-heavy',type:'weigh',date:'2026-12-20',w:1700},{id:'b-ok',type:'weigh',date:'2026-12-20',w:170.4}]).results||[]).forEach(function(r){R.wRes[r.id]=r.r+':'+(r.why||'')});
  return R})()`;

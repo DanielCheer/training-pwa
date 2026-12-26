@@ -2,6 +2,16 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v184
+- Delete and edit by id: weigh-ins by their date (one per date), today's meals by id (`delBW`, `editBW`,
+  `delFoodLogEntry`, `editFoodLogEntry`). Before, each row passed its list index, so a sync that added a weigh-in, or
+  an inbox delete of an earlier meal, between the render and the tap made it act on another row (the test's parent
+  run deleted the 12-20 weigh-in when 12-13 was tapped).
+- History days stay open: Workout History and Meal History remember which days are open (`HIST_OPEN`, fed by each
+  day's `toggle`), across every re-render. Before, Workout History closed them all and Meal History kept only the
+  day a re-date had opened.
+- Tests: harness P74; sections 09, 40, 45, 51, 67 call the handlers by id.
+
 ## v183
 - The workout CSV is a full backup of the training record: new WEIGH-INS, CARDIO and CUSTOM EXERCISES blocks (the
   last one is what makes a set logged under a custom exercise readable). It exports whenever there is anything to

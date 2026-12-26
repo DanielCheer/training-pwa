@@ -731,6 +731,12 @@ function fmtDropsShort(s){return (s.drops||[]).map(d=>' ↘'+(d.weight==null?d.r
 function dropsCell(s){return (s.drops||[]).map(d=>(d.weight==null?'':d.weight+'×')+d.reps).join(' + ')}
 /* v152: the CSV / Sheet "Kind" cell — apps-script.gs writes the same words. */
 function setKind(s){return isWorkSet(s)?'work':'warm-up'}
+/* v184: history days stay as the person left them. Each day's <details> reports its toggle (histToggled) and every
+   re-render (a sync, a set, an edit, the day roll) opens the days in HIST_OPEN[kind]. Before, Workout History closed
+   every day on each re-render and Meal History kept only the one day a re-date had opened. */
+const HIST_OPEN={workout:new Set(),meal:new Set()};
+function histOpenAttrs(kind,d){return (HIST_OPEN[kind].has(d)?' open':'')+` data-d="${escAttr(d)}" ontoggle="histToggled('${kind}',this)"`}
+function histToggled(kind,el){const d=el.dataset.d;if(el.open)HIST_OPEN[kind].add(d);else HIST_OPEN[kind].delete(d)}
 function renderWorkoutHistory(){
  const el=$("workoutHistory");if(!el)return;
  const log=loadWorkoutLog();
@@ -744,7 +750,7 @@ function renderWorkoutHistory(){
   const dayLabel=sets[0].day?sets[0].day.toUpperCase():'';
   const cu=loadCustom(d),cuLabel=cu?' · '+escHtml(cu.name||'Custom workout'):''; // v146: that date's custom workout, by name
   const body=order.map(ex=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--bd)"><b style="color:var(--tx)">${escHtml(ex)}</b> <span style="color:var(--mu)">${byEx[ex].map(fmtSetShort).join(', ')}</span></div>`).join('');
-  return `<details style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--cy);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
+  return `<details${histOpenAttrs('workout',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--cy);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
  }).join('');
 }
 /* ── Load-type aware set-logging form ──────────────────────────────────────

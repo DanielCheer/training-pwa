@@ -52,10 +52,10 @@ const probe=`(function(){var R={};globalThis.__ups=[];
  $('rd-day').value='${P2}';saveRedate();R.histMoved=ids('${P2}').indexOf('m-hist')>=0&&ids('${Y}').indexOf('m-hist')<0;
  R.qMove=moveFoodEntry('m-qhist','${Y}','${D}',null);R.qStays=ids('${Y}').indexOf('m-qhist')>=0;
  // 7. the edit form's Day select: a counted today meal moves; a queued one shows the select disabled
- var li=loadFoodLog().findIndex(function(e){return e.id==='m-today'});editFoodLogEntry(li);R.form=$('logList').innerHTML;
+ editFoodLogEntry('m-today');R.form=$('logList').innerHTML;
  $('fe-n').value='toast';$('fe-kcal').value='300';$('fe-p').value='10';$('fe-c').value='40';$('fe-f').value='8';$('fe-day').value='${Y}';saveFoodEdit();
  R.formMoved=ids('${Y}').indexOf('m-today')>=0&&ids('${D}').indexOf('m-today')<0;
- var qi=loadFoodLog().findIndex(function(e){return e.id==='m-qtoday'});editFoodLogEntry(qi);R.qForm=$('logList').innerHTML;cancelFoodEdit();
+ editFoodLogEntry('m-qtoday');R.qForm=$('logList').innerHTML;cancelFoodEdit();
  // 8. a stale move: DJ re-dated the meal on the phone first -> the inbox move is superseded (imported, the phone wins)
  moveFoodEntry('m-sup','${D}','${Y}',null);
  applySharedEntries([{id:'mv-stale',type:'food-move',date:'${P}',from:'${D}',target:'m-sup'}]);

@@ -10,7 +10,7 @@ const probe=`(function(){
  var fill=function(o){Object.keys(o).forEach(function(k){$(k).value=o[k]})};
  var snap=function(){return JSON.stringify(meal('f-pend'))};
  // --- pending meal ---
- editFoodLogEntry(0);R.formOpen=$('logList').innerHTML.indexOf('id="fe-kcal"')>=0&&$('logList').innerHTML.indexOf('for="fe-kcal"')>=0;
+ editFoodLogEntry(loadFoodLog()[0].id);R.formOpen=$('logList').innerHTML.indexOf('id="fe-kcal"')>=0&&$('logList').innerHTML.indexOf('for="fe-kcal"')>=0;
  R.pendBoxesEmpty=$('logList').innerHTML.indexOf('id="fe-kcal" type="text" inputmode="decimal" value=""')>=0;
  var before=snap();
  fill({'fe-n':'chicken bowl','fe-kcal':'abc','fe-p':'','fe-c':'','fe-f':''});saveFoodEdit();
@@ -19,20 +19,20 @@ const probe=`(function(){
  R.partialErr=$('fe-err').textContent;R.partialSame=snap()===before;
  fill({'fe-kcal':'','fe-n':'chicken bowl'});saveFoodEdit();
  R.renamed=meal('f-pend');R.renameClosed=_foodEdit===null;
- editFoodLogEntry(0);fill({'fe-n':'chicken bowl','fe-kcal':'650','fe-p':'40.5','fe-c':'70','fe-f':'.5'});saveFoodEdit();
+ editFoodLogEntry(loadFoodLog()[0].id);fill({'fe-n':'chicken bowl','fe-kcal':'650','fe-p':'40.5','fe-c':'70','fe-f':'.5'});saveFoodEdit();
  R.counted=meal('f-pend');
  // --- counted meal: every box must hold a real number ---
- editFoodLogEntry(1);var b2=JSON.stringify(meal('f-done'));
+ editFoodLogEntry(loadFoodLog()[1].id);var b2=JSON.stringify(meal('f-done'));
  fill({'fe-n':'eggs','fe-kcal':'','fe-p':'20','fe-c':'2','fe-f':'15'});saveFoodEdit();R.emptyErr=$('fe-err').textContent;
  fill({'fe-kcal':'-5'});saveFoodEdit();R.negErr=$('fe-err').textContent;
  fill({'fe-kcal':'1e3'});saveFoodEdit();R.expErr=$('fe-err').textContent;
  R.doneSame=JSON.stringify(meal('f-done'))===b2;
  fill({'fe-kcal':'300.5'});saveFoodEdit();R.done=meal('f-done');
  // an open form survives a re-render (a sync / draft poll) with what was typed
- editFoodLogEntry(1);fill({'fe-kcal':'999'});renderFoodLog();R.keptTyped=$('fe-kcal').value;cancelFoodEdit();R.cancelled=_foodEdit===null&&meal('f-done').kcal===300.5;
+ editFoodLogEntry(loadFoodLog()[1].id);fill({'fe-kcal':'999'});renderFoodLog();R.keptTyped=$('fe-kcal').value;cancelFoodEdit();R.cancelled=_foodEdit===null&&meal('f-done').kcal===300.5;
  // --- weigh-in ---
  var bw=function(){return JSON.parse(localStorage.getItem('dj-bw-log')||'[]')};
- editBW(0);R.bwForm=$('bwList').innerHTML.indexOf('id="bwe-w"')>=0;var bb=JSON.stringify(bw());
+ editBW(loadBW()[0].d);R.bwForm=$('bwList').innerHTML.indexOf('id="bwe-w"')>=0;var bb=JSON.stringify(bw());
  fill({'bwe-d':'2026-10-18','bwe-w':'150.2'});saveBWEdit();R.bwDupErr=$('bwe-err').textContent;
  fill({'bwe-d':'2026-02-30'});saveBWEdit();R.bwDateErr=$('bwe-err').textContent;
  fill({'bwe-d':'2026-10-24','bwe-w':'abc'});saveBWEdit();R.bwNumErr=$('bwe-err').textContent;R.bwSame=JSON.stringify(bw())===bb;

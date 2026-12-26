@@ -19,11 +19,13 @@ function saveBW(){
  entries.sort((a,b)=>b.d.localeCompare(a.d));
  lsSet('dj-bw-log',JSON.stringify(entries));
  inp.value="";renderBW();schedulePush()}
-function delBW(i){const entries=loadBW();entries.splice(i,1);lsSet('dj-bw-log',JSON.stringify(entries));renderBW();schedulePush()}
+/* v184: weigh-ins are addressed by their date (one per date), meals by id. Before, the row's index: a re-render between
+   the render and the tap (a sync, another tab) could make it delete or edit a different row. */
+function delBW(d){const entries=loadBW(),i=entries.findIndex(e=>e&&e.d===d);if(i<0)return;entries.splice(i,1);lsSet('dj-bw-log',JSON.stringify(entries));renderBW();schedulePush()}
 /* Weigh-in edit — an inline form on the row (date + weight), replacing the old date-only prompt().
    Invalid input keeps the old entry and says why; one weigh-in per date stays the rule. */
 let _bwEditD=null; // date key of the weigh-in row being edited
-function editBW(i){const cur=loadBW()[i];if(!cur)return;_bwEditD=cur.d;renderBW();const el=$("bwe-w");if(el&&el.focus)el.focus()}
+function editBW(d){const cur=loadBW().find(e=>e&&e.d===d);if(!cur)return;_bwEditD=cur.d;renderBW();const el=$("bwe-w");if(el&&el.focus)el.focus()}
 function cancelBWEdit(){_bwEditD=null;renderBW()}
 function saveBWEdit(){
  const entries=loadBW(),cur=entries.find(e=>e.d===_bwEditD),dEl=$("bwe-d"),wEl=$("bwe-w"),er=$("bwe-err");
@@ -50,7 +52,7 @@ function renderBW(){
   const dtxt=delta==null?"":(delta>=0?`+${delta}`:delta);
   const dcol=delta==null?"var(--mu)":delta<0?"var(--info)":delta>0.75?"var(--or)":"var(--gr)";
   if(e.d===_bwEditD)return `<div class="logentry">${bwEditForm(e)}</div>`;
-  return `<div class="logentry"><div style="flex:1"><div class="logdate" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" onclick="editBW(${i})">${e.d}</div><div class="logtxt"><b style="font-size:16px">${e.w}</b> lb${delta!=null?` <span style="color:${dcol};font-weight:700;font-size:12.5px">${dtxt} lb</span>`:""}</div></div><button class="del" aria-label="Delete weigh-in" onclick="delBW(${i})">×</button></div>`
+  return `<div class="logentry"><div style="flex:1"><div class="logdate" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" onclick="editBW(${escAttr(JSON.stringify(e.d))})">${e.d}</div><div class="logtxt"><b style="font-size:16px">${e.w}</b> lb${delta!=null?` <span style="color:${dcol};font-weight:700;font-size:12.5px">${dtxt} lb</span>`:""}</div></div><button class="del" aria-label="Delete weigh-in" onclick="delBW(${escAttr(JSON.stringify(e.d))})">×</button></div>`
  }).join(""):`<div class="small" style="margin-top:2px">No weigh-ins yet — log Sunday morning's number here.</div>`}
 
 /* Cardio & sauna log — stairmaster/bike/sauna minutes, localStorage only, this phone.
@@ -76,7 +78,7 @@ function renderCardio(){
 
 function loadFoodLog(){return foodLogFor(todayKey())}
 function newFoodId(){return 'f-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)}
-function delFoodLogEntry(i){const log=loadFoodLog(),e=log[i];if(!e)return;if(e.photoQueued)photoQueueDel(e.id);log.splice(i,1);lsSet('dj-foodlog-'+todayKey(),JSON.stringify(log));renderFoodLog();schedulePush()}
+function delFoodLogEntry(id){const log=loadFoodLog(),i=log.findIndex(x=>x&&x.id===id),e=log[i];if(!e)return;if(e.photoQueued)photoQueueDel(e.id);log.splice(i,1);lsSet('dj-foodlog-'+todayKey(),JSON.stringify(log));renderFoodLog();schedulePush()}
 /* Meal edit — an inline form on the row (was four prompt()s whose typos became 0 kcal and still
    cleared `pending`). A number that doesn't parse keeps the old value and shows why. A PENDING meal
    stays pending unless all four macros parse (then it counts now and the auto-fill skips it); its
@@ -84,7 +86,7 @@ function delFoodLogEntry(i){const log=loadFoodLog(),e=log[i];if(!e)return;if(e.p
    needs all four. MEAL_MAX mirrors food_common.valid_num's ceiling. */
 let _foodEdit=null; // id of the meal whose edit form is open
 const MEAL_FIELDS=[['kcal','Calories'],['p','Protein g'],['c','Carbs g'],['f','Fat g']],MEAL_MAX=20000;
-function editFoodLogEntry(i){const e=loadFoodLog()[i];if(!e)return;_foodEdit=e.id;renderFoodLog();const el=$("fe-n");if(el&&el.focus)el.focus()}
+function editFoodLogEntry(id){const e=loadFoodLog().find(x=>x&&x.id===id);if(!e)return;_foodEdit=e.id;renderFoodLog();const el=$("fe-n");if(el&&el.focus)el.focus()}
 function cancelFoodEdit(){_foodEdit=null;renderFoodLog()}
 function saveFoodEdit(){
  const log=loadFoodLog(),e=log.find(x=>x&&x.id===_foodEdit),er=$("fe-err"),nEl=$("fe-n"),dEl=$("fe-day");
@@ -102,7 +104,7 @@ function saveFoodEdit(){
  if(Object.keys(vals).length===MEAL_FIELDS.length){Object.assign(e,vals);delete e.pending;e.countedBy='manual'} // all four typed by hand → counted now; the autofill skips it
  _foodEdit=null;
  lsSet('dj-foodlog-'+todayKey(),JSON.stringify(log));
- if(toDay!==todayKey()&&moveFoodEntry(e.id,todayKey(),toDay,null)==='moved'){_histOpen=toDay;setMealDayMsg('Moved',toDay,[e.id]);renderMealHistory()}
+ if(toDay!==todayKey()&&moveFoodEntry(e.id,todayKey(),toDay,null)==='moved'){HIST_OPEN.meal.add(toDay);setMealDayMsg('Moved',toDay,[e.id]);renderMealHistory()}
  renderFoodLog();schedulePush()}
 function foodEditForm(e){
  return `<form class="ef" onsubmit="event.preventDefault();saveFoodEdit()" style="flex:1">
@@ -166,8 +168,8 @@ function renderFoodLog(){
   const sub=e.pending
    ?`${mealGroupNote(e)}${mealDayNoteHtml(e)}<div class="small" style="color:var(--ye)">⏳ pending${draftTxt} — ${counter}${e.photoQueued?' · photo waiting to upload':''}${skipped[e.id]?`<br><span style="color:var(--or)">last run skipped it: ${escHtml(skipped[e.id])}</span>`:''}</div>`
    :`<div class="small">${e.kcal} kcal · ${e.p}g P · ${e.c}g C · ${e.f}g F</div>${draftCompareHtml(e)}${mealDayNoteHtml(e)}`;
-  if(e.id===_foodEdit)return `<div class="logentry" style="align-items:flex-start">${thumb}${foodEditForm(e)}<button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${i})">×</button></div>`;
-  return `<div class="logentry" style="align-items:center">${thumb}<div style="flex:1;cursor:pointer" onclick="editFoodLogEntry(${i})"><div class="logtxt" style="font-weight:700;text-decoration:underline dotted;text-underline-offset:3px">${escHtml(mealLabel(e))}${e.src=='c'?' <span class="flag" style="background:var(--cy-tint);color:var(--cy)">C</span>':''}</div>${sub}</div><button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${i})">×</button></div>`;
+  if(e.id===_foodEdit)return `<div class="logentry" style="align-items:flex-start">${thumb}${foodEditForm(e)}<button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${escAttr(JSON.stringify(e.id))})">×</button></div>`;
+  return `<div class="logentry" style="align-items:center">${thumb}<div style="flex:1;cursor:pointer" onclick="editFoodLogEntry(${escAttr(JSON.stringify(e.id))})"><div class="logtxt" style="font-weight:700;text-decoration:underline dotted;text-underline-offset:3px">${escHtml(mealLabel(e))}${e.src=='c'?' <span class="flag" style="background:var(--cy-tint);color:var(--cy)">C</span>':''}</div>${sub}</div><button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${escAttr(JSON.stringify(e.id))})">×</button></div>`;
  }).join(""):`<div class="empty">Nothing logged yet today.</div>`;
  if(_foodEdit){restoreFormState(kept);const er=$("fe-err");if(er&&keptErr)er.textContent=keptErr}
  hydrateQueuedThumbs(listEl);
@@ -203,7 +205,7 @@ function renderMealHistory(){
    :`${Math.round(e.kcal)} · ${Math.round(e.p)}P ${Math.round(e.c)}C ${Math.round(e.f)}F`;
   const rows=items.map(e=>`<div class="small" style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--bd)"><span style="flex:1;display:flex;align-items:center;gap:8px">${e.photo?`<img src="${e.photo}" alt="" onerror="this.style.display='none'" onclick="playImg('${e.photo}')" style="${HIST_THUMB}">`:e.photoQueued?`<img data-qid="${e.id}" alt="" style="${HIST_THUMB};border:1px dashed var(--ye)">`:''}<span>${escHtml(mealLabel(e))}${mealGroupNote(e)}${draftCompareHtml(e)}${mealDayNoteHtml(e)}${redateHtml(e,d)}</span></span><span style="color:var(--mu);white-space:nowrap">${rowR(e)}</span></div>`).join('');
   const notes=[t.draft.n?`≈ includes ${t.draft.n} estimate${t.draft.n==1?'':'s'}: ${escHtml(t.est.map(x=>x.label).join(', '))}`:'',unk?`${unk} not counted: ${escHtml(t.unknown.map(x=>x.label).join(', '))}`:''].filter(Boolean);
-  return `<details${d===_histOpen?' open':''} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${ap}${Math.round(P.kcal)} kcal · ${ap}${Math.round(P.p)}g P</span></summary>${notes.length?`<div class="small" style="margin-top:4px;color:var(--ye)">${notes.join(' · ')}</div>`:''}<div style="margin-top:6px">${rows}</div></details>`;
+  return `<details${histOpenAttrs('meal',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${ap}${Math.round(P.kcal)} kcal · ${ap}${Math.round(P.p)}g P</span></summary>${notes.length?`<div class="small" style="margin-top:4px;color:var(--ye)">${notes.join(' · ')}</div>`:''}<div style="margin-top:6px">${rows}</div></details>`;
  }).join('');
  hydrateQueuedThumbs(el);
 }
@@ -499,7 +501,7 @@ function moveFoodEntry(id,from,to,meta){
 /* v151: re-date from a row — Meal History rows get "↔ day" (an inline day select), a counted meal's day note gets
    Undo (moved by the PC) or Change day (a stated day the PC refused). Today's rows re-date through the edit form's
    Day select. A meal whose photo is still queued can't move yet (the same rule as the inbox). */
-let _redateId=null,_histOpen=null; // the Meal History row with its day select open; the day kept expanded across re-renders
+let _redateId=null; // the Meal History row with its day select open (its day is kept open: HIST_OPEN.meal, v184)
 function mealDayNoteHtml(e){const a=escAttr(JSON.stringify(e.id)),lk=(fn,t)=>`<button type="button" class="linkbtn" onclick="event.stopPropagation();${fn}(${a})"${e.photoQueued?' disabled':''}>${t}</button>`;
  if(e.moved&&typeof e.moved.from=='string')return `<span class="small daynote">moved from ${escHtml(fmtHistDate(e.moved.from))}${typeof e.moved.why=='string'&&e.moved.why?`: “${escHtml(e.moved.why)}”`:''} · ${lk('undoFoodMove','Undo')}</span>`;
  if(typeof e.dateNote=='string'&&e.dateNote)return `<span class="small daynote">day not changed: ${escHtml(e.dateNote)} · ${lk('changeFoodDay','Change day')}</span>`;
@@ -508,18 +510,18 @@ function redateHtml(e,d){
  if(e.id!==_redateId)return e.photoQueued?'<span class="small" style="display:block;color:var(--dim)">↔ day after the photo uploads</span>'
   :`<button type="button" class="linkbtn" onclick="startRedate(${escAttr(JSON.stringify(e.id))})">↔ day</button>`;
  return `<span class="redate"><label class="vh" for="rd-day">Move ${escHtml(mealLabel(e))} to</label>${foodDaySelectHtml('rd-day',d,false)}<button type="button" class="linkbtn" onclick="saveRedate()">Move</button><button type="button" class="linkbtn" onclick="cancelRedate()">Cancel</button></span>`}
-function startRedate(id){const l=findFoodEntry(id);if(!l)return;_redateId=id;_histOpen=l.date;renderMealHistory()}
+function startRedate(id){const l=findFoodEntry(id);if(!l)return;_redateId=id;HIST_OPEN.meal.add(l.date);renderMealHistory()}
 function cancelRedate(){_redateId=null;renderMealHistory()}
 function saveRedate(){const id=_redateId,l=id&&findFoodEntry(id),el=$("rd-day");_redateId=null;
  if(!l||!el){renderMealHistory();return}
  const to=el.value;
- if(to!==l.date&&(foodDayOptions().includes(to))&&moveFoodEntry(id,l.date,to,null)==='moved'){_histOpen=to;schedulePush()}
+ if(to!==l.date&&(foodDayOptions().includes(to))&&moveFoodEntry(id,l.date,to,null)==='moved'){HIST_OPEN.meal.add(to);schedulePush()}
  renderFoodLog();renderMealHistory()}
 function undoFoodMove(id){const l=findFoodEntry(id),e=l&&l.log[l.idx];if(!e||!e.moved)return;
- if(moveFoodEntry(id,l.date,e.moved.from,null)==='moved'){_histOpen=e.moved.from;schedulePush()}
+ if(moveFoodEntry(id,l.date,e.moved.from,null)==='moved'){HIST_OPEN.meal.add(e.moved.from);schedulePush()}
  renderFoodLog();renderMealHistory()}
 function changeFoodDay(id){const l=findFoodEntry(id);if(!l)return;
- if(l.date===todayKey())return editFoodLogEntry(l.idx); // today's rows re-date in the edit form
+ if(l.date===todayKey())return editFoodLogEntry(id); // today's rows re-date in the edit form
  startRedate(id)}
 function applyDrafts(st){
  let touched=false,touchedToday=false;

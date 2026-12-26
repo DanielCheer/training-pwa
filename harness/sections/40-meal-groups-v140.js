@@ -22,7 +22,7 @@ const probe=`(function(){var R={};
  R.single=L()[L().length-1];
  renderFoodLog();R.list=document.getElementById('logList').innerHTML;
  // 4. deleting one member leaves the other two in the group
- var idx=L().findIndex(function(e){return e.id===R.grp[1].id});delFoodLogEntry(idx);
+ delFoodLogEntry(R.grp[1].id);
  R.afterDel=L().filter(function(e){return e.g===R.grp[0].g}).map(function(e){return e.gi});
  // 5. its photo uploads (a move waits for that), then food-move + Claude's per-photo food-update land on it
  patchFoodEntry('${D}',R.grp[0].id,function(e){e.photo='food-photos/${D}-'+e.id+'.jpg';delete e.photoQueued});
