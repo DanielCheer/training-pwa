@@ -153,9 +153,10 @@ const PUSH_RETRY_S=[5,15,45];
    PC's mirror to one id, pin_common.py) and the push payload version that carries it. DEVICE_ID_RX is
    pin_common.DEVICE_ID_RX. */
 const DEVICE_ID_KEY='dj-device-id',DEVICE_ID_RX=/^[A-Za-z0-9_-]{8,64}$/,PUSH_PAYLOAD_V=3;
-/* Shared-log inbox: the dedup key, and every entry `type` applySharedEntries() understands. */
-const IMPORTED_KEY='dj-shared-imported-ids';
-const KNOWN_INBOX_TYPES=['workout','workout-update','workout-drops','swap','custom-session','day-edit','cardio','weigh','food-move','food-update','workout-summary']; // every `type` branch in applySharedEntries(); a plain food entry has no type
+/* Shared-log inbox: the dedup key (the ledger of imported ids). The types the app understands are the keys of
+   INBOX_HANDLERS (app/sync.js, v157: KNOWN_INBOX_TYPES is derived there, never hand-kept). INBOX_SYNC_KEY holds the
+   last inbox fetch's outcome {at, error} for the status strip (not a dj- key: never pushed). */
+const IMPORTED_KEY='dj-shared-imported-ids',INBOX_SYNC_KEY='inbox-sync';
 
 /* v144 post-workout summary (workout-summary.py): every list in it has at most `items` entries and every text at
    most `chars` characters. summary_common.py reads these numbers from here (one copy of the rule). The phone

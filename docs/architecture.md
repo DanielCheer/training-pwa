@@ -119,7 +119,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 
 | Key | Holds |
 |---|---|
-| `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?, drops?, slot?, swapFor?, wu?}`; a timed hold has `sec` (seconds) and `reps: null`; `drops` `[{weight, reps}]` are drop sets done straight after that set, in its unit (never on a timed set or a warm-up, never read for targets); v152 `wu: true` = a warm-up / hold set, shown but never a working set (`isWorkSet`; `docs/data-contract.md`) |
+| `dj-workout-log` | every logged set `{id, date, day, exercise, weight, sets, reps, sec?, unit?, ld?, plates?, note?, drops?, dropsFrom?, slot?, swapFor?, wu?}`; a timed hold has `sec` (seconds) and `reps: null`; `drops` `[{weight, reps}]` are drop sets done straight after that set, in its unit (never on a timed set or a warm-up, never read for targets); v152 `wu: true` = a warm-up / hold set, shown but never a working set (`isWorkSet`; `docs/data-contract.md`); v157 `dropsFrom` = the inbox `workout-drops` entry ids already applied to the set (so a replay never doubles them) |
 | `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted. v140: a member of a multi-photo meal group also carries `g` (group id, shared), `gi` (0-based), `gn` (size at creation, display only) and `gd` (the shared description); its `n` starts empty and Claude names each photo. v151: `moved: {from, why?}` (moved by an inbox `food-move`, shown with Undo) and `dateNote` (a stated day the PC refused, shown with Change day); a re-date in the app clears both |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes |
 | `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
@@ -129,10 +129,11 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-user-exercises` | custom exercises created in the swap picker `[{n, ld, region, regions?, rx?, at, edited?, hidden?}]` (v142; v153 `regions` = other muscles, editable in place except the name): part of the exercise library, never pruned, hide-only |
 | `dj-custom-<date>` | that date's custom workout `{v:1, ex, name?, mode:'replace'\|'add', was?, at, src?}` (v146): its exercises fill the `cust` section; in replace mode the pick `dj-session-<date>` is `custom` and `was` keeps the replaced pick; never pruned |
 | `dj-dayedit-<date>` | that date's day edits `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}` (v147): exercises added to a programmed day and cards removed from it, for that date only; removed when both lists are empty; never pruned. Sets logged on a removed card stay in the log, history, CSV and Sheet |
-| `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at}]` (v137), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
+| `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at, src?, srcId?}]` (v137; v157 `srcId` = the inbox entry that added the row), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
 | `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is ignored with a console error |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
-| `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
+| `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync (v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import) |
+| `inbox-sync` | v157 (not a `dj-` key, never pushed): the last inbox fetch failure `{at, error}` for the status strip, removed by a good sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
 | `dj-device-id` | v156: this install's random id, made once and sent as `device` with every push; the PC pins its mirror to one id |
 | `dj-car-log` | v150: gas fills and odometer readings for the PC to read and log (the request channel: photos, who paid, DJ's confirmed numbers; `docs/agent-contracts.md` §10). Done and cancelled entries trimmed to `CAR_LOG_KEEP`. The PC's answer is cached under `car-state` (not a `dj-` key, never pushed) |
@@ -183,7 +184,9 @@ The data paths, end to end:
   banner.
 - **PC → phone (inbox).** Agents append entries to `shared-log.json`. The app fetches it on load and on
   foreground and merges new entries by id: new meals, sets, weigh-ins, cardio, and patches to existing
-  meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported.
+  meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported. v157: one
+  handler per type (`INBOX_HANDLERS`), every add idempotent, and each entry committed on its own (data first, then
+  its id in the ledger), so a lost ledger, a full store or one bad entry can no longer duplicate or lose anything.
 - **Meal counting.** A logged meal is saved instantly as `pending` (not in any total). v138: Claude counts
   it as soon as the push lands (a burst of photos is one call); the nightly sweep and "Count now" catch the
   rest. Each run sends the pending meals with the owner's food defaults and writes one `food-update` per meal.

@@ -585,6 +585,10 @@ function afSummary(s){
  if(s.lastResult=='empty'||s.lastResult=='already-filled')return 'nothing was pending';
  if(s.lastResult=='nothing-ready')return 'waiting on '+n(s.skipped)+' photo'+(n(s.skipped)==1?'':'s');
  return 'FAILED — '+s.lastResult+(s.error?': '+s.error:'')}
+/* v157: the PC → phone inbox's last fetch, shown only when it failed (loadInboxSync, app/sync.js; called at render
+   time, after every script has loaded). */
+function inboxSyncLine(line){const s=loadInboxSync();
+ return s&&s.error?line(true,'PC → phone: inbox not read '+(s.at?agoTxt(s.at):'')+' — '+escHtml(String(s.error).slice(0,120))):''}
 function renderSyncStatus(){
  const el=$("syncStatus");if(!el)return;
  if(!SERVER){el.innerHTML=`<div class="small" style="line-height:1.6;padding-top:8px;border-top:1px solid var(--bd);color:var(--mu)">Static demo: companion-server features off — meals stay pending (no auto-fill or drafts) and nothing syncs off this device.</div>`;return}
@@ -597,7 +601,7 @@ function renderSyncStatus(){
  const pend=loadAllFoodLog().filter(e=>e.pending).length;
  const line=(warn,txt)=>`<div style="color:${warn?'var(--ye)':'var(--mu)'}">${warn?'⚠ ':''}${txt}</div>`;
  el.innerHTML=`<div class="small" style="line-height:1.6;padding-top:8px;border-top:1px solid var(--bd)">
-  ${line(syncWarn,'Phone → PC: '+(last?'synced '+agoTxt(last):'never synced')+(syncWarn?' — open the app on wifi/Tailscale':''))}
+  ${line(syncWarn,'Phone → PC: '+(last?'synced '+agoTxt(last):'never synced')+(syncWarn?' — open the app on wifi/Tailscale':''))}${inboxSyncLine(line)}
   ${line(afWarn,'Auto-fill: '+(st?agoTxt(st.lastRun)+' · '+afSummary(st):'no run seen yet'))}
   ${dst||overdue.length?line(draftWarn,'Draft (PC local model): '+(overdue.length?overdue.length+' meal'+(overdue.length==1?' has':'s have')+' waited '+DRAFT_OVERDUE_MIN+'+ min — is the PC on?':'')+(dst?(overdue.length?' · last run ':'')+agoTxt(dst.lastRun)+' · '+draftSummary(dst):'')):''}</div>
   ${pend&&SERVER.autofill?`<button onclick="requestFill()" ${_fillBusy?'disabled':''} style="width:100%;margin-top:8px;padding:10px;border-radius:9px;background:var(--card2);border:1px solid var(--ye);color:var(--ye);font-weight:800;font-size:13px">${_fillBusy?'⏳ Counting…':'⚡ Count now · '+pend+' pending'}</button>`:''}

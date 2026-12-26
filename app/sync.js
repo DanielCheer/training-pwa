@@ -12,11 +12,21 @@
   lsSet(IMPORTED_KEY,old);
   localStorage.removeItem('dj-foodlog-imported')}})();
 let lastSharedSync=0;
+/* Fetch shared-log.json and merge it. v157: a failure is no longer swallowed. A server error, a malformed file or a
+   throw in the merge or its re-renders is logged and recorded under INBOX_SYNC_KEY (not a dj- key: never pushed); the
+   Meals tab's status strip shows it until a later sync succeeds. Offline (the fetch itself rejects) is a console
+   warning only, and a 404 means nothing has been sent yet: neither is a failure. */
 function syncSharedLog(){
  if(!serverHas('inbox'))return Promise.resolve();
- return fetch('shared-log.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
-  if(!data||!Array.isArray(data.entries))return;
+ return fetch('shared-log.json',{cache:'no-store'}).then(r=>{
+  if(r.ok)return r.json();
+  if(r.status>=400&&r.status!==404)throw new Error('HTTP '+r.status);
+  return null},err=>{console.warn('shared-log: offline ('+String(err&&err.message||err)+')');return undefined}).then(data=>{
+  if(data===undefined)return; // offline: the last outcome stands
+  if(data===null){inboxSyncRecord(null);return}
+  if(!data||!Array.isArray(data.entries))throw new Error('shared-log.json has no entries list');
   const t=applySharedEntries(data.entries);
+  inboxSyncRecord(t.stopped);
   if(t.touchedToday)renderFoodLog();
   renderMealHistory();
   if(t.touchedWorkout)renderWorkoutStats()
@@ -24,142 +34,191 @@ function syncSharedLog(){
   if(t.touchedBW)renderBW()
   if(t.touchedSwap)renderDay() // a swap or a custom workout for today re-resolves the cards
   if(t.touchedSummary)renderSummaryCard()
- }).catch(()=>{})}
-/* The merge itself — synchronous (v116 split out of syncSharedLog so the harness can drive it). */
+ }).catch(err=>{const why=String(err&&err.message||err);console.error('shared-log sync failed: '+why);inboxSyncRecord(why)})}
+/* Record a failure (shown on the strip), or clear a recorded one after a good sync. Writes nothing when all is well. */
+function inboxSyncRecord(error){
+ if(error){lsSet(INBOX_SYNC_KEY,JSON.stringify({at:new Date().toISOString(),error}));renderSyncStatus();return}
+ if(localStorage.getItem(INBOX_SYNC_KEY)!==null){localStorage.removeItem(INBOX_SYNC_KEY);renderSyncStatus()}}
+function loadInboxSync(){try{const s=JSON.parse(localStorage.getItem(INBOX_SYNC_KEY)||'null');return s&&typeof s=='object'?s:null}catch(e){return null}}
+
+/* v157: the merge, one entry at a time. Root cause it fixes: "already imported" used to be known only from the ledger
+   (dj-shared-imported-ids), which was read as empty when it failed to parse, written once at the END, with ids added
+   BEFORE their data was written, while most types appended blindly — so a lost ledger, a full store or a throw
+   mid-batch re-imported or lost entries. Now:
+   - Every type has one handler in INBOX_HANDLERS (KNOWN_INBOX_TYPES is its keys; a plain meal has no type). A handler
+     returns {r, why?, t?}: 'applied' (its data is written), 'noop' (already there, or superseded), 'retry' (not yet:
+     the target hasn't arrived, a photo is queued, the store is full, the stored list is unreadable) or 'rejected'
+     (malformed: logged, never retried). t = what it touched, for the re-renders.
+   - Every add is "only if absent": a set by id in the set log, a meal by id across every food day (it may have been
+     re-dated), cardio by id, a weigh-in one per date, drops and swaps by the entry id they store (dropsFrom on the set,
+     srcId on the swap row; an identical swap row also counts).
+   - Commit order per entry: the data write first; the id is recorded and the ledger saved only after it (applied,
+     noop, rejected). A retry is never recorded. A ledger that can't be saved stops the pass (the next one finds the
+     data already there: noop).
+   - Each entry runs in its own try/catch: a throw is 'rejected', logged, shown once in a banner, and the loop goes on.
+   - A ledger that exists but does not parse stops the import with a banner: without it a meal deleted on the phone
+     would come back. An absent ledger (a new install) is the empty set.
+   - A stored list that does not parse is never overwritten by an inbox write (the entry waits, with a banner). */
+const INBOX_HANDLERS={
+ 'workout':inboxWorkout,'workout-update':inboxWorkoutUpdate,'workout-drops':inboxWorkoutDrops,'swap':inboxSwap,
+ 'custom-session':e=>importCustomSession(e),'day-edit':e=>importDayEdit(e),'cardio':inboxCardio,'weigh':inboxWeigh,
+ 'food-move':inboxFoodMove,'food-update':inboxFoodUpdate,'workout-summary':inboxWorkoutSummary};
+const KNOWN_INBOX_TYPES=Object.keys(INBOX_HANDLERS); // a plain food entry has no type: inboxMeal
+const INBOX_TOUCH={today:'touchedToday',workout:'touchedWorkout',cardio:'touchedCardio',bw:'touchedBW',swap:'touchedSwap',summary:'touchedSummary'};
+const inApplied=t=>({r:'applied',t:t||{}}),inNoop=why=>({r:'noop',why}),inRetry=why=>({r:'retry',why}),inRejected=why=>({r:'rejected',why});
+/* The ledger as a Set; an absent one is empty; null = it exists but is unreadable (the import must stop). */
+function loadImportedLedger(){const raw=localStorage.getItem(IMPORTED_KEY);if(raw===null)return new Set();
+ try{const a=JSON.parse(raw);if(Array.isArray(a))return new Set(a)}catch(e){}
+ return null}
+/* A stored list an inbox entry is about to write: [] when absent, null when it holds something that is not a list
+   (console error + banner; the caller returns retry, so a corrupt key is never overwritten by the inbox). */
+function inboxList(k){const raw=localStorage.getItem(k);if(raw===null)return [];
+ let v;try{v=JSON.parse(raw)}catch(e){v=undefined}
+ if(Array.isArray(v))return v;
+ console.error('shared-log: '+k+' does not hold a readable list — the inbox writes nothing to it (the entry waits)');
+ appBanner('inbox-corrupt','⚠ Stored data for '+k+' could not be read, so updates from the PC for it are waiting. Nothing was overwritten.','error');
+ return null}
+const inboxSave=(k,v,t)=>lsSet(k,JSON.stringify(v))?inApplied(t):inRetry('store full');
 function applySharedEntries(entries){
-  let imported;try{imported=new Set(JSON.parse(localStorage.getItem(IMPORTED_KEY)||'[]'))}catch(e){imported=new Set()}
-  let touchedToday=false,touchedWorkout=false,touchedCardio=false,touchedBW=false,touchedSwap=false,touchedSummary=false;
-  for(const e of entries){
-   if(!e||typeof e.id!='string'||imported.has(e.id))continue;
-   if(e.type!==undefined&&!KNOWN_INBOX_TYPES.includes(e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
-   if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');continue}
-   if(e.type=='workout'){ // Claude-reported sets (e.g. told in chat) merge into the real workout log
-    if(typeof e.exercise!='string')continue;
-    imported.add(e.id);
-    if(e.wu!==undefined&&typeof e.wu!='boolean'){console.error('shared-log: workout '+e.id+' wu must be true or false — not logged (a set is never guessed to be a warm-up or a working set)');continue}
-    const wu=e.wu===true; // v152: a warm-up / hold set — logged, never a working set (isWorkSet)
-    const extra={};
-    if(e.unit=='lb'||e.unit=='in')extra.unit=e.unit;
-    if(typeof e.ld=='string'&&LOAD_TYPES[e.ld])extra.ld=e.ld;
-    if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))extra.plates={base:e.plates.base,side:e.plates.side};
-    const timedIn=typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0;
-    if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one, nor a warm-up (v152)
-     if(d&&!timedIn&&!wu)extra.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(!d?'malformed':timedIn?'on a timed set':'on a warm-up set')+' — the set is logged without them')}
-    const wlog=loadWorkoutLog();
-    wlog.push({id:e.id,date:e.date,day:e.day||'',exercise:e.exercise,
-     weight:typeof e.weight=='number'?e.weight:null,
-     sets:typeof e.sets=='number'?e.sets:1,
-     reps:typeof e.reps=='number'?e.reps:null,
-     ...(timedIn?{sec:e.sec}:{}), // a timed hold (v127)
-     ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...(wu?{wu:true}:{}),...extra,src:'c'});
-    lsSet('dj-workout-log',JSON.stringify(wlog));
-    touchedWorkout=true;continue}
-   if(e.type=='workout-update'){ // correct an existing logged set in place, by entry id (weight/reps/unit/ld/note/plates; v152 wu)
-    if(typeof e.target!='string'){imported.add(e.id);continue}
-    const wlog=loadWorkoutLog();
-    const idx=wlog.findIndex(x=>x&&x.id===e.target);
-    if(idx<0){console.error('workout-update target not found yet — will retry next sync: '+e.target);continue} // don't mark imported: the set may arrive in a later sync
-    imported.add(e.id);
-    const tgt=wlog[idx];
-    // v152: wu true = make it a warm-up, false / null = a working set again; checked before anything is changed
-    if(e.wu!==undefined&&e.wu!==null&&typeof e.wu!='boolean'){console.error('workout-update '+e.id+': wu must be true, false or null — nothing changed');continue}
-    if(e.wu===true&&Array.isArray(tgt.drops)&&tgt.drops.length){console.error('workout-update '+e.id+': '+e.target+' has drop sets, and a warm-up never has drops — nothing changed (delete its drops on the phone first)');continue}
-    if(e.wu===true)tgt.wu=true; else if(e.wu===false||e.wu===null)delete tgt.wu;
-    if(typeof e.exercise=='string')tgt.exercise=e.exercise;
-    if(typeof e.weight=='number'&&isFinite(e.weight))tgt.weight=e.weight; else if(e.weight===null)tgt.weight=null;
-    if(typeof e.reps=='number'&&isFinite(e.reps))tgt.reps=e.reps; else if(e.reps===null)tgt.reps=null;
-    if(typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0)tgt.sec=e.sec; else if(e.sec===null)delete tgt.sec;
-    if(typeof e.unit=='string')tgt.unit=e.unit;
-    if(typeof e.ld=='string')tgt.ld=e.ld;
-    if(typeof e.note=='string')tgt.note=e.note;
-    if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))tgt.plates={base:e.plates.base,side:e.plates.side};
-    lsSet('dj-workout-log',JSON.stringify(wlog));
-    touchedWorkout=true;continue}
-   if(e.type=='workout-drops'){ // v136: add drop sets to an existing logged set, by entry id (appended to any it has)
-    const d=validDrops(e.drops);
-    if(typeof e.target!='string'||!d){console.error('workout-drops malformed, ignored: '+e.id);imported.add(e.id);continue}
-    const wlog=loadWorkoutLog(),tgt=wlog.find(x=>x&&x.id===e.target);
-    if(!tgt){console.error('workout-drops target not found yet — will retry next sync: '+e.target);continue} // don't mark imported: the set may arrive in a later sync
-    imported.add(e.id);
-    if(!canDrop(tgt)){console.error('workout-drops '+e.id+': '+e.target+' is a '+(isWorkSet(tgt)?'timed':'warm-up')+' set — drops ignored');continue}
-    tgt.drops=[...(tgt.drops||[]),...d];
-    lsSet('dj-workout-log',JSON.stringify(wlog));
-    touchedWorkout=true;continue}
-   if(e.type=='swap'){ // v137: swap an exercise on that date, as the card's ⇄ does: {slot, from, to, sess?}
-    imported.add(e.id);
-    if(typeof e.slot!='string'||!SWAP_SLOT_RX.test(e.slot)||typeof e.from!='string'||typeof e.to!='string'||!exLibrary().has(e.to)||e.from===e.to){console.error('swap malformed or "'+e.to+'" not in the program, ignored: '+e.id);continue}
-    const sw=lsJSON(swapKey(e.date)),arr=Array.isArray(sw)?sw:[];
-    arr.push({slot:e.slot,from:e.from,to:e.to,sess:typeof e.sess=='string'?e.sess:null,at:new Date().toISOString(),src:'c'});
-    lsSet(swapKey(e.date),JSON.stringify(arr));
-    touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true;continue}
-   if(e.type=='custom-session'){ // v146: a custom workout for that date, as "＋ Custom workout" builds one
-    imported.add(e.id); // a malformed one is skipped loudly and never retried
-    if(importCustomSession(e)){touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true}continue}
-   if(e.type=='day-edit'){ // v147: add exercises to / remove them from a programmed day, as "＋ Add exercise" and ✕ do
-    imported.add(e.id); // a malformed one is skipped loudly and never retried
-    if(importDayEdit(e)){touchedWorkout=true;if(e.date===localDayKey())touchedSwap=true}continue}
-   if(e.type=='workout-summary'){ // v144: the PC's post-workout summary (workout-summary.py) → dj-workout-summaries
-    imported.add(e.id); // a malformed one is skipped loudly and never retried
-    if(storeWorkoutSummary(e))touchedSummary=true;continue}
-   if(e.type=='cardio'){ // stairmaster/sauna minutes reported by Claude
-    imported.add(e.id);
-    if(typeof e.activity!='string'||typeof e.min!='number'||!isFinite(e.min))continue;
-    const clog=loadCardioLog();
-    if(!clog.some(x=>x.id===e.id)){clog.push({id:e.id,date:e.date,activity:e.activity,min:e.min});lsSet('dj-cardio-log',JSON.stringify(clog));}
-    touchedCardio=true;continue}
-   if(e.type=='weigh'){ // Sunday fasted weigh-in reported by Claude (bodyweight log has no other Claude->phone path)
-    imported.add(e.id);
-    if(typeof e.w!='number'||!isFinite(e.w)||e.w<=0)continue;
-    const blog=loadBW();
-    if(!blog.some(x=>x.d===e.date)){blog.push({d:e.date,w:e.w});blog.sort((a,b)=>b.d.localeCompare(a.d));lsSet('dj-bw-log',JSON.stringify(blog));} // one weigh-in per day — dedup by date so a manual entry isn't doubled
-    touchedBW=true;continue}
-   if(e.type=='food-move'){ // v118: re-date a meal logged under the wrong food day (e.g. "this is yday" logged this morning). e.date = destination, e.from = where it sits now; the entry moves whole (id, photo, macros, pending). v151: moveFoodEntry (app/food.js) does it; the meal keeps moved {from, why?} for its row
-    if(typeof e.target!='string'||typeof e.from!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.from)||e.from===e.date){console.error('food-move malformed, ignored: '+e.id);imported.add(e.id);continue}
-    const r=moveFoodEntry(e.target,e.from,e.date,{why:e.why});
-    if(r==='missing'){
-     if(findFoodEntry(e.target)){console.warn('food-move '+e.id+' superseded: '+e.target+' is no longer on '+e.from+' (re-dated on the phone, which wins)');imported.add(e.id);continue}
-     console.error('food-move target not found yet — will retry next sync: '+e.target);continue} // do NOT mark imported: the meal may arrive in a later sync
-    if(r==='queued'){console.warn('food-move waits for the photo upload: '+e.target);continue} // the queued photo is filed under the old date until /upload-food succeeds
-    if(r==='full')continue; // the store is full (lsSet showed the banner): retried on the next sync
-    imported.add(e.id); // 'moved', or 'there': already at the destination — idempotent
-    if(r==='moved'&&(e.from==todayKey()||e.date==todayKey()))touchedToday=true;
-    continue}
-   if(e.type=='food-update'){ // patch an existing meal in place (macros/photo), no duplicate row
-    if(typeof e.target!='string'){imported.add(e.id);continue}
-    let fk='dj-foodlog-'+e.date,flog;try{flog=JSON.parse(localStorage.getItem(fk)||'[]')}catch(err){flog=[]}
-    let idx=flog.findIndex(x=>x&&x.id===e.target);
-    if(idx<0){const loc=findFoodEntry(e.target); // v138: a meal re-dated by food-move after the count was written
-     if(loc){fk=loc.key;flog=loc.log;idx=loc.idx}}
-    if(idx<0){console.error('food-update target not found yet — will retry next sync: '+e.target);continue} // do NOT mark imported: the target meal may arrive in a later sync
-    imported.add(e.id);
-    const tgt=flog[idx];
-    if(typeof e.n=='string')tgt.n=e.n;
-    ['kcal','p','c','f',...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
-    if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
-    if(typeof e.dateNote=='string'&&e.dateNote)tgt.dateNote=e.dateNote.slice(0,200); // v151: the PC refused a day the description stated (the row says why)
-    if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
-    lsSet(fk,JSON.stringify(flog));
-    if(e.date==todayKey()||fk==='dj-foodlog-'+todayKey())touchedToday=true;
-    continue}
-   if(typeof e.n!='string'||![e.kcal,e.p,e.c,e.f].every(n=>typeof n=='number'&&isFinite(n)))continue;
-   imported.add(e.id);
-   const key='dj-foodlog-'+e.date;
-   let log;try{log=JSON.parse(localStorage.getItem(key)||'[]')}catch(err){log=[]}
-   const fentry={id:e.id,n:e.n,kcal:e.kcal,p:e.p,c:e.c,f:e.f,...(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo)?{photo:e.photo}:{}),src:'c'};
-   NUTRIENTS.map(n=>n.k).forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))fentry[k]=e[k]});
-   log.push(fentry);
-   lsSet(key,JSON.stringify(log));
-   if(e.date==todayKey())touchedToday=true}
-  lsSet(IMPORTED_KEY,JSON.stringify([...imported]));
-  return {touchedToday,touchedWorkout,touchedCardio,touchedBW,touchedSwap,touchedSummary}}
+ const out={touchedToday:false,touchedWorkout:false,touchedCardio:false,touchedBW:false,touchedSwap:false,touchedSummary:false,results:[],stopped:null};
+ const imported=loadImportedLedger();
+ if(!imported){
+  console.error('shared-log: '+IMPORTED_KEY+' is unreadable — nothing imported (re-importing without it would bring back deleted entries)');
+  appBanner('inbox-ledger','⚠ The record of what the PC already sent ('+IMPORTED_KEY+') could not be read, so nothing new was imported. Nothing was changed.','error');
+  out.stopped='ledger unreadable';return out}
+ for(const e of entries){
+  if(!e||typeof e.id!='string'||imported.has(e.id))continue;
+  if(e.type!==undefined&&!Object.prototype.hasOwnProperty.call(INBOX_HANDLERS,e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
+  if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');continue}
+  let res;
+  try{res=(e.type===undefined?inboxMeal:INBOX_HANDLERS[e.type])(e)}
+  catch(err){
+   console.error('shared-log: '+(e.type||'meal')+' '+e.id+' failed ('+String(err&&err.message||err)+') — rejected, not retried');
+   appBanner('inbox-error','⚠ An update from the PC could not be applied ('+(e.type||'meal')+' '+e.id+') and was skipped. Ask for it again.','warn');
+   res=inRejected('threw')}
+  out.results.push({id:e.id,r:res.r,why:res.why});
+  if(res.r==='retry')continue;
+  imported.add(e.id);
+  if(!lsSet(IMPORTED_KEY,JSON.stringify([...imported]))){out.stopped='ledger not saved (store full)';break}
+  Object.keys(res.t||{}).forEach(k=>{if(res.t[k]&&INBOX_TOUCH[k])out[INBOX_TOUCH[k]]=true})}
+ return out}
+
+/* ── One handler per type (shapes: docs/agent-contracts.md §2) ── */
+function inboxWorkout(e){ // Claude-reported sets (e.g. told in chat) merge into the real workout log
+ if(typeof e.exercise!='string')return inRetry('no exercise'); // as before v157: left unrecorded
+ if(e.wu!==undefined&&typeof e.wu!='boolean'){console.error('shared-log: workout '+e.id+' wu must be true or false — not logged (a set is never guessed to be a warm-up or a working set)');return inRejected('wu')}
+ const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
+ if(wlog.some(x=>x&&x.id===e.id))return inNoop('already logged');
+ const wu=e.wu===true; // v152: a warm-up / hold set — logged, never a working set (isWorkSet)
+ const extra={};
+ if(e.unit=='lb'||e.unit=='in')extra.unit=e.unit;
+ if(typeof e.ld=='string'&&LOAD_TYPES[e.ld])extra.ld=e.ld;
+ if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))extra.plates={base:e.plates.base,side:e.plates.side};
+ const timedIn=typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0;
+ if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one, nor a warm-up (v152)
+  if(d&&!timedIn&&!wu)extra.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(!d?'malformed':timedIn?'on a timed set':'on a warm-up set')+' — the set is logged without them')}
+ wlog.push({id:e.id,date:e.date,day:e.day||'',exercise:e.exercise,
+  weight:typeof e.weight=='number'?e.weight:null,
+  sets:typeof e.sets=='number'?e.sets:1,
+  reps:typeof e.reps=='number'?e.reps:null,
+  ...(timedIn?{sec:e.sec}:{}), // a timed hold (v127)
+  ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...(wu?{wu:true}:{}),...extra,src:'c'});
+ return inboxSave('dj-workout-log',wlog,{workout:true})}
+function inboxWorkoutUpdate(e){ // correct an existing logged set in place, by entry id (weight/reps/unit/ld/note/plates; v152 wu)
+ if(typeof e.target!='string')return inRejected('no target');
+ const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
+ const tgt=wlog.find(x=>x&&x.id===e.target);
+ if(!tgt){console.error('workout-update target not found yet — will retry next sync: '+e.target);return inRetry('target not here yet')} // the set may arrive in a later sync
+ // v152: wu true = make it a warm-up, false / null = a working set again; checked before anything is changed
+ if(e.wu!==undefined&&e.wu!==null&&typeof e.wu!='boolean'){console.error('workout-update '+e.id+': wu must be true, false or null — nothing changed');return inRejected('wu')}
+ if(e.wu===true&&Array.isArray(tgt.drops)&&tgt.drops.length){console.error('workout-update '+e.id+': '+e.target+' has drop sets, and a warm-up never has drops — nothing changed (delete its drops on the phone first)');return inRejected('wu on drops')}
+ if(e.wu===true)tgt.wu=true; else if(e.wu===false||e.wu===null)delete tgt.wu;
+ if(typeof e.exercise=='string')tgt.exercise=e.exercise;
+ if(typeof e.weight=='number'&&isFinite(e.weight))tgt.weight=e.weight; else if(e.weight===null)tgt.weight=null;
+ if(typeof e.reps=='number'&&isFinite(e.reps))tgt.reps=e.reps; else if(e.reps===null)tgt.reps=null;
+ if(typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0)tgt.sec=e.sec; else if(e.sec===null)delete tgt.sec;
+ if(typeof e.unit=='string')tgt.unit=e.unit;
+ if(typeof e.ld=='string')tgt.ld=e.ld;
+ if(typeof e.note=='string')tgt.note=e.note;
+ if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))tgt.plates={base:e.plates.base,side:e.plates.side};
+ return inboxSave('dj-workout-log',wlog,{workout:true})}
+function inboxWorkoutDrops(e){ // v136: add drop sets to an existing logged set, by entry id (appended to any it has)
+ const d=validDrops(e.drops);
+ if(typeof e.target!='string'||!d){console.error('workout-drops malformed, ignored: '+e.id);return inRejected('malformed')}
+ const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
+ const tgt=wlog.find(x=>x&&x.id===e.target);
+ if(!tgt){console.error('workout-drops target not found yet — will retry next sync: '+e.target);return inRetry('target not here yet')} // the set may arrive in a later sync
+ if(!canDrop(tgt)){console.error('workout-drops '+e.id+': '+e.target+' is a '+(isWorkSet(tgt)?'timed':'warm-up')+' set — drops ignored');return inRejected('cannot drop')}
+ if(Array.isArray(tgt.dropsFrom)&&tgt.dropsFrom.includes(e.id))return inNoop('drops already added'); // v157: never doubled
+ // a set from before v157 has no dropsFrom: the entry whose drops already end its list is the one that put them there
+ const have=Array.isArray(tgt.drops)?tgt.drops:[],tail=have.slice(have.length-d.length);
+ if(!Array.isArray(tgt.dropsFrom)&&have.length>=d.length&&tail.every((x,i)=>x&&x.weight===d[i].weight&&x.reps===d[i].reps))return inNoop('drops already there (before v157)');
+ tgt.drops=[...(tgt.drops||[]),...d];
+ tgt.dropsFrom=[...(Array.isArray(tgt.dropsFrom)?tgt.dropsFrom:[]),e.id];
+ return inboxSave('dj-workout-log',wlog,{workout:true})}
+function inboxSwap(e){ // v137: swap an exercise on that date, as the card's ⇄ does: {slot, from, to, sess?}
+ if(typeof e.slot!='string'||!SWAP_SLOT_RX.test(e.slot)||typeof e.from!='string'||typeof e.to!='string'||!exLibrary().has(e.to)||e.from===e.to){console.error('swap malformed or "'+e.to+'" not in the program, ignored: '+e.id);return inRejected('malformed')}
+ const arr=inboxList(swapKey(e.date));if(!arr)return inRetry('swaps unreadable');
+ if(arr.some(x=>x&&(x.srcId===e.id||(x.slot===e.slot&&x.from===e.from&&x.to===e.to))))return inNoop('already swapped'); // v157
+ arr.push({slot:e.slot,from:e.from,to:e.to,sess:typeof e.sess=='string'?e.sess:null,at:new Date().toISOString(),src:'c',srcId:e.id});
+ return inboxSave(swapKey(e.date),arr,{workout:true,swap:e.date===localDayKey()})}
+function inboxCardio(e){ // stairmaster/sauna minutes reported by Claude
+ if(typeof e.activity!='string'||typeof e.min!='number'||!isFinite(e.min))return inRejected('malformed');
+ const clog=inboxList('dj-cardio-log');if(!clog)return inRetry('cardio log unreadable');
+ if(clog.some(x=>x&&x.id===e.id))return inNoop('already logged');
+ clog.push({id:e.id,date:e.date,activity:e.activity,min:e.min});
+ return inboxSave('dj-cardio-log',clog,{cardio:true})}
+function inboxWeigh(e){ // Sunday fasted weigh-in reported by Claude (bodyweight log has no other Claude->phone path)
+ if(typeof e.w!='number'||!isFinite(e.w)||e.w<=0)return inRejected('malformed');
+ const blog=inboxList('dj-bw-log');if(!blog)return inRetry('weigh-ins unreadable');
+ if(blog.some(x=>x&&x.d===e.date))return inNoop('a weigh-in for that day exists'); // one per day — a manual entry is never doubled
+ blog.push({d:e.date,w:e.w});blog.sort((a,b)=>b.d.localeCompare(a.d));
+ return inboxSave('dj-bw-log',blog,{bw:true})}
+function inboxFoodMove(e){ // v118: re-date a meal logged under the wrong food day. e.date = destination, e.from = where it sits now; the entry moves whole (id, photo, macros, pending). v151: moveFoodEntry (app/food.js) does it; the meal keeps moved {from, why?} for its row
+ if(typeof e.target!='string'||typeof e.from!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.from)||e.from===e.date){console.error('food-move malformed, ignored: '+e.id);return inRejected('malformed')}
+ if(!inboxList('dj-foodlog-'+e.from)||!inboxList('dj-foodlog-'+e.date))return inRetry('food day unreadable');
+ const r=moveFoodEntry(e.target,e.from,e.date,{why:e.why});
+ if(r==='missing'){
+  if(findFoodEntry(e.target)){console.warn('food-move '+e.id+' superseded: '+e.target+' is no longer on '+e.from+' (re-dated on the phone, which wins)');return inNoop('superseded')}
+  console.error('food-move target not found yet — will retry next sync: '+e.target);return inRetry('target not here yet')} // the meal may arrive in a later sync
+ if(r==='queued'){console.warn('food-move waits for the photo upload: '+e.target);return inRetry('photo queued')} // the queued photo is filed under the old date until /upload-food succeeds
+ if(r==='full')return inRetry('store full'); // lsSet showed the banner: retried on the next sync
+ return inApplied({today:r==='moved'&&(e.from==todayKey()||e.date==todayKey())})} // 'moved', or 'there': already at the destination — idempotent
+function inboxFoodUpdate(e){ // patch an existing meal in place (macros/photo), no duplicate row
+ if(typeof e.target!='string')return inRejected('no target');
+ let fk='dj-foodlog-'+e.date,flog=inboxList(fk);if(!flog)return inRetry('food day unreadable');
+ let idx=flog.findIndex(x=>x&&x.id===e.target);
+ if(idx<0){const loc=findFoodEntry(e.target); // v138: a meal re-dated by food-move after the count was written
+  if(loc){fk=loc.key;flog=loc.log;idx=loc.idx}}
+ if(idx<0){console.error('food-update target not found yet — will retry next sync: '+e.target);return inRetry('target not here yet')} // the target meal may arrive in a later sync
+ const tgt=flog[idx];
+ if(typeof e.n=='string')tgt.n=e.n;
+ ['kcal','p','c','f',...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
+ if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
+ if(typeof e.dateNote=='string'&&e.dateNote)tgt.dateNote=e.dateNote.slice(0,200); // v151: the PC refused a day the description stated (the row says why)
+ if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
+ return inboxSave(fk,flog,{today:e.date==todayKey()||fk==='dj-foodlog-'+todayKey()})}
+function inboxWorkoutSummary(e){ // v144: the PC's post-workout summary (workout-summary.py) → dj-workout-summaries
+ const why=summaryProblem(e);
+ if(why){console.error('shared-log: workout-summary '+e.id+' malformed ('+why+') — ignored');return inRejected('malformed')}
+ return storeWorkoutSummary(e)?inApplied({summary:true}):inRetry('store full')} // one per id: a replay rewrites the same summary
+function inboxMeal(e){ // a counted meal (no type)
+ if(typeof e.n!='string'||![e.kcal,e.p,e.c,e.f].every(n=>typeof n=='number'&&isFinite(n)))return inRetry('not a meal'); // as before v157: left unrecorded
+ if(findFoodEntry(e.id))return inNoop('already logged'); // v157: by id across every food day (it may have been re-dated)
+ const key='dj-foodlog-'+e.date,log=inboxList(key);if(!log)return inRetry('food day unreadable');
+ const fentry={id:e.id,n:e.n,kcal:e.kcal,p:e.p,c:e.c,f:e.f,...(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo)?{photo:e.photo}:{}),src:'c'};
+ NUTRIENTS.map(n=>n.k).forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))fentry[k]=e[k]});
+ log.push(fentry);
+ return inboxSave(key,log,{today:e.date==todayKey()})}
 
 /* v146: one custom-session entry {id, date, name?, mode?, exercises:[{n, ld?, region?, regions?, rx?}]} → dj-custom-<date>, plus
    dj-user-exercises for an exercise it defines (a name the library lacks, with ld + region: validUserExercise), plus
-   the session pick in replace mode (setCustomMode keeps `was`). Everything is validated before anything is written;
-   false = malformed (console error, nothing written). An existing record for the date is merged: its exercises stay
-   first and new names are appended; name and mode replace its own when given. */
+   the session pick in replace mode (setCustomMode keeps `was`). Everything is validated before anything is written. An
+   existing record for the date is merged: its exercises stay first and new names are appended; name and mode replace
+   its own when given (so a replay changes nothing). v157: -> an inbox result (rejected = malformed, console error,
+   nothing written; retry = a write failed: the next pass finishes it). */
 function importCustomSession(e){
- const bad=why=>{console.error('shared-log: custom-session '+e.id+' ignored: '+why);return false};
+ const bad=why=>{console.error('shared-log: custom-session '+e.id+' ignored: '+why);return inRejected(why)};
  if(!Array.isArray(e.exercises)||!e.exercises.length)return bad('exercises must be a non-empty list');
  if(e.mode!==undefined&&!CUSTOM_MODES.includes(e.mode))return bad('mode must be '+CUSTOM_MODES.join(' or '));
  if(e.name!==undefined&&typeof e.name!='string')return bad('name must be text');
@@ -171,9 +230,8 @@ function importCustomSession(e){
  names.forEach(n=>{if(!rec.ex.includes(n))rec.ex.push(n)});
  if(e.name!==undefined){const nm=e.name.trim();if(nm)rec.name=nm;else delete rec.name}
  const why=validCustomSession(rec);if(why)return bad(why);
- if(!saveUserExercises(newEx))return false;
- if(!saveCustom(e.date,rec))return false;
- return setCustomMode(e.date,mode)}
+ if(!saveUserExercises(newEx)||!saveCustom(e.date,rec)||!setCustomMode(e.date,mode))return inRetry('store full');
+ return inApplied({workout:true,swap:e.date===localDayKey()})}
 
 /* The exercises an inbox entry names, [{n, ld?, region?, regions?, rx?}]: every one needs a name; one the library lacks
    must define itself with ld + region, optionally the other muscles it works (regions, v153; validUserExercise). A
@@ -193,9 +251,10 @@ function inboxExercises(list){
 /* v147: one day-edit entry {id, date, add?:[{n, sec, ld?, region?, regions?, rx?}], remove?:[{n, slot?}]} → dj-dayedit-<date>
    (plus dj-user-exercises for an exercise it defines). A removal without a slot is found by name in that date's day as
    it resolves now. An exercise already in the day, or a card already removed, is skipped (idempotent). Everything is
-   validated before anything is written; false = malformed (console error, nothing written) or nothing new. */
+   validated before anything is written. v157: -> an inbox result: rejected = malformed (console error, nothing written),
+   noop = nothing new (already applied), retry = a write failed. */
 function importDayEdit(e){
- const bad=why=>{console.error('shared-log: day-edit '+e.id+' ignored: '+why);return false};
+ const bad=why=>{console.error('shared-log: day-edit '+e.id+' ignored: '+why);return inRejected(why)};
  const adds=e.add===undefined?[]:e.add,rms=e.remove===undefined?[]:e.remove;
  if(!Array.isArray(adds)||!Array.isArray(rms))return bad('add and remove must be lists');
  if(!adds.length&&!rms.length)return bad('nothing to add or remove');
@@ -220,10 +279,10 @@ function importDayEdit(e){
   const m=SWAP_SLOT_RX.exec(slot);
   if(D.secs[m[1]][+m[2]]._rm||rm.some(r=>r.slot===slot))continue; // already removed
   rm.push({slot,n:x.n,sess:D._sess||D.sess||null,at,src:'c'})}
- if(add.length===rec.add.length&&rm.length===rec.rm.length)return false; // nothing new: already applied
+ if(add.length===rec.add.length&&rm.length===rec.rm.length)return inNoop('nothing new'); // already applied
  const r={...rec,add,rm},why=validDayEdit(r);if(why)return bad(why);
- if(!saveUserExercises(def.newEx))return false;
- return saveDayEdit(e.date,r)}
+ if(!saveUserExercises(def.newEx)||!saveDayEdit(e.date,r))return inRetry('store full');
+ return inApplied({workout:true,swap:e.date===localDayKey()})}
 
 /* server-synced.json — Claude's back-channel for "I already sent these ids to the Sheet
    server-side." Union-merged into the phone's synced sets (monotone, so re-merging is

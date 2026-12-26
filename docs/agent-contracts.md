@@ -58,6 +58,23 @@ Agents write `{"v": 1, "entries": [ … ]}`. The app fetches it network-only on 
 (60 s cooldown) and merges each entry whose `id` it has not imported yet. Imported ids are recorded in
 `dj-shared-imported-ids`, so an entry the owner deleted on the phone never comes back.
 
+How the phone applies them (v157, `INBOX_HANDLERS` in `app/sync.js`; the type list is that table's keys):
+
+- One entry at a time. Its data is written first; its id is recorded (and the ledger saved) only after that write
+  succeeded, or when the entry is a noop or rejected. An entry that must wait (target not on the phone yet, photo
+  still queued, store full, the stored list it would write unreadable) is not recorded and is tried again next sync.
+- Every add is idempotent, so a lost ledger can never duplicate anything: a set is added only if no set has its id; a
+  meal only if no food day has its id (it may have been re-dated); cardio by id; a weigh-in one per date; drops are
+  added once per entry (the set keeps the entry ids in `dropsFrom`; on a set from before v157, drops already ending its
+  list count as added); a swap once per entry (the row keeps `srcId`) or when an identical row exists. Patches
+  (`workout-update`, `food-update`) and moves re-apply to the same result.
+- A malformed entry is rejected: a console error, recorded, never retried. An entry whose handler throws is rejected
+  the same way and shown once in a banner; the rest of the batch still applies.
+- A ledger that exists but does not parse stops the import with a banner (nothing is imported: without it a deleted
+  meal would come back). A stored list that does not parse is never overwritten by an inbox write.
+- A failed fetch of `shared-log.json` (an HTTP error, a malformed file, a throw in the merge) is shown on the Meals
+  tab's status strip until a sync succeeds; offline and a 404 (no file yet) are not failures.
+
 Writing rules:
 
 1. Read the current file first. If it is unparseable, stop and report it; never regenerate it.

@@ -2,6 +2,27 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v157
+App:
+- The inbox import is idempotent and commits per entry. Root cause: "already imported" was known only from the
+  ledger (`dj-shared-imported-ids`), which was read as empty when it failed to parse, written once at the end with ids
+  added before their data, while most types appended blindly. A dry run on a scratch copy of the real mirror and inbox
+  with the ledger removed re-added 13 sets and 87 meals (and 3 drops) before this; it now changes nothing.
+- One handler per type (`INBOX_HANDLERS`, `app/sync.js`); `KNOWN_INBOX_TYPES` is its keys (the hand-kept list in
+  `app/config.js` is gone). Each returns applied / noop / retry / rejected.
+- Every add is "only if absent": sets by id, meals by id across every food day, cardio by id, a weigh-in per date,
+  drops once per entry (`dropsFrom` on the set), a swap once per entry (`srcId` on the row) or identical row.
+- Per entry: the data write first, then its id in the ledger. A full store or an unreadable stored list leaves it
+  unrecorded (retried, never overwritten). A throwing entry is rejected once with a banner; the batch goes on. An
+  unreadable ledger stops the import with a banner.
+- A failed inbox fetch (HTTP error, malformed file, a throw in the merge) is logged and shown on the Meals tab's status
+  strip until a sync succeeds (it used to be swallowed). Offline and a 404 are not failures.
+Docs: `agent-contracts.md` §2 (how the phone applies entries), `architecture.md`.
+Tests: harness P54 (new): replay with the ledger deleted changes nothing; full store on the data key → unrecorded,
+then stored once; one throwing entry in three passes; an unreadable ledger; an unreadable stored list; pre-v157 drops;
+the type list = the handler table = the docs table. Existing inbox sections (27, 36, 44, 46, 47, 51, 52, private) stay
+green. No harness baseline change.
+
 ## v156
 Server (restart `serve.py`) + app:
 - Device pinning. Each install makes a random id once (`dj-device-id`) and sends it as `device` in the push body
