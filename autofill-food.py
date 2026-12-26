@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
+import inbox   # v158: the one locked writer of shared-log.json
 from food_common import (MACROS, now_iso, atomic_write as _atomic_write, read_json, RunLock,
                          load_nutrients as _load_nutrients, valid_num, fill_work, answered_ids,
                          config_path, defaults_path, load_defaults, carry_skipped, uploaded_photo,
@@ -56,7 +57,6 @@ LOCK       = os.path.join(APP_DIR, 'autofill.lock')
 OFF        = os.path.join(APP_DIR, 'autofill.off')
 POKE       = os.path.join(APP_DIR, 'autofill.poke')   # serve.py touches it on every meal push/upload (activity)
 MAX_PASSES = 3                                        # a meal run re-counts when meals land mid-run, at most this often
-PRUNE_DAYS = 14
 
 
 def now_utc():
@@ -339,9 +339,6 @@ def count_once():
     if roll is None or bound is None:
         log('ERROR: FOOD_DAY_ROLL_HOUR / FOOD_BACKDATE_DAYS not found in ' + CONFIG)
         write_state('config-error', error='FOOD_DAY_ROLL_HOUR / FOOD_BACKDATE_DAYS not found in app/config.js'); return 1
-    if bound >= PRUNE_DAYS:   # the inbox prunes by entry date: a count dated that far back would vanish unmerged
-        msg = 'FOOD_BACKDATE_DAYS (%d) must be below PRUNE_DAYS (%d)' % (bound, PRUNE_DAYS)
-        log('ERROR: ' + msg); write_state('config-error', error=msg); return 1
     defaults = load_defaults(APP_DIR)
     if not defaults:
         log('ERROR: estimator defaults missing/empty: ' + defaults_path(APP_DIR))
@@ -453,27 +450,35 @@ def count_once():
                                            roll, bound, local_tz(), members,
                                            today=food_common.food_day_of(now, roll, local_tz()))
 
-    # re-read shared-log at write time (food_common.append_inbox) to narrow the race with an interactive Claude
+    # re-read shared-log at write time, under its lock (inbox.add -> food_common.append_inbox)
     stamp = now.strftime('%Y%m%dT%H%M%SZ')
     filled = []
 
     def new_entries(existing):
         now_done = answered_ids(existing)
         out = []
-        for i, (rid, date, vals) in enumerate(updates):
+        for rid, date, vals in updates:
             if rid in now_done:
                 continue
             dest, why = days[rid]
             if dest:   # docs/agent-contracts.md §2: the move comes first, the count after it carries the destination
-                out.append({'id': 'mv-%s-auto-%d' % (stamp, i), 'type': 'food-move', 'date': dest, 'from': date,
+                out.append({'id': 'mv-%s-auto-%s' % (stamp, rid), 'type': 'food-move', 'date': dest, 'from': date,
                             'target': rid, 'why': why})
-            ent = {'id': 'u-%s-auto-%d' % (stamp, i), 'type': 'food-update', 'date': dest or date, 'target': rid}
+            # v158: the meal id, not the batch index, makes the id unique: two runs in the same second used to mint
+            # the same u-<stamp>-auto-0, and the phone then skipped the second count as already imported
+            ent = {'id': 'u-%s-auto-%s' % (stamp, rid), 'type': 'food-update', 'date': dest or date, 'target': rid}
             ent.update(vals)
             if why and not dest:
                 ent['dateNote'] = why
             out.append(ent); filled.append(rid)
         return out
-    how, added = food_common.append_inbox(SHARED, new_entries, PRUNE_DAYS, now=now)
+    how, added, problems = inbox.add(APP_DIR, new_entries, now=now)
+    if how == 'invalid':   # a bug here, never the model's numbers (validated above): nothing written
+        log('ERROR: the inbox refused the updates: %s' % '; '.join(problems)[:600])
+        write_state('write-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='inbox refused: ' + '; '.join(problems)[:200], pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
+    if how in ('lock-timeout', 'config-error'):
+        log('ERROR: shared-log not written: %s' % how)
+        write_state('write-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='shared-log ' + how, pending_ids=pending_ids, backoff=NO_BACKOFF); return 1
     if how == 'unreadable':
         log('ERROR: shared-log unreadable at write time')
         write_state('shared-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='shared-log unreadable at write time', pending_ids=pending_ids, backoff=NO_BACKOFF); return 1

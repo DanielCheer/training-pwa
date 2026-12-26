@@ -7,6 +7,7 @@
 #   server-watchdog.py (starts the draft model server on that same configured GPU)
 # One copy of each rule lives here so they can't drift apart.
 
+import contextlib
 import json
 import math, os, re, shutil, subprocess, sys, time, tempfile
 from datetime import datetime, timezone, timedelta
@@ -75,32 +76,51 @@ def read_json(path, retries=1):
 class RunLock:
     """Single-instance lock file holding {pid,startedAt,trigger,staleAfter}. serve.py reads staleAfter
     to answer "already running" without its own copy of the timeout. A lock older than stale_s
-    (crashed run) is taken over. refresh() is the heartbeat for long runs."""
+    (crashed run) is taken over. refresh() is the heartbeat for long runs.
+    v158: the takeover runs under an OS lock (file_lock on <name>.takeover.lock), so two runs that both find the
+    same stale lock cannot both take it over (before, the second's unlink removed the first's fresh lock)."""
 
     def __init__(self, path, stale_s, trigger, log=None):
         self.path, self.stale_s, self.trigger, self.log = path, stale_s, trigger, log
+        self.guard = os.path.splitext(path)[0] + '.takeover.lock'
 
     def _write(self, f):
         json.dump({'pid': os.getpid(), 'startedAt': now_iso(), 'trigger': self.trigger,
                    'staleAfter': time.time() + self.stale_s}, f)
 
+    def _create(self):
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except OSError:   # FileExistsError: held; any other OSError: cannot lock, so do not run
+            return False
+        with os.fdopen(fd, 'w') as f:
+            self._write(f)
+        return True
+
     def acquire(self):
-        for _ in range(2):
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                with os.fdopen(fd, 'w') as f:
-                    self._write(f)
-                return True
-            except FileExistsError:
+        if self._create():
+            return True
+        try:
+            with file_lock(self.guard, timeout=0):   # one takeover at a time; a second contender just does not run
                 try:
-                    if time.time() - os.path.getmtime(self.path) < self.stale_s:
-                        return False
-                    os.unlink(self.path)
-                    if self.log:
-                        self.log('WARN: removed stale lock')
+                    age = time.time() - os.path.getmtime(self.path)
+                except FileNotFoundError:   # released meanwhile
+                    return self._create()
                 except OSError:
                     return False
-        return False
+                if age < self.stale_s:
+                    return False
+                try:
+                    os.unlink(self.path)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    return False
+                if self.log:
+                    self.log('WARN: removed stale lock')
+                return self._create()
+        except OSError:   # LockTimeout (another run is taking it over) or the guard file cannot be opened
+            return False
 
     def refresh(self):
         try:
@@ -676,27 +696,174 @@ def run_claude(app_dir, prompt, model, tools, timeout, log, claude=None):
     return env.get('result') or '', None
 
 
-def append_inbox(path, new_entries, prune_days, now=None):
-    """Append to shared-log.json the agent way (docs/agent-contracts.md §2): re-read the file now, append, prune
-    entries older than prune_days, atomic write, read back. new_entries = a list, or a function of the file's
-    current entries returning the list (so "already answered" is decided against what is there right now).
-    -> (state, added): state 'ok' | 'unreadable' (touched nothing) | 'nothing' | 'write-error' | 'write-lost'."""
-    shared = read_json(path)
-    if not isinstance(shared, dict) or not isinstance(shared.get('entries'), list):
-        return 'unreadable', []
-    add = list(new_entries(shared['entries']) if callable(new_entries) else new_entries)
-    if not add:
-        return 'nothing', []
-    shared['entries'].extend(add)
-    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=prune_days)).strftime('%Y-%m-%d')
-    shared['entries'] = [x for x in shared['entries']
-                         if not (isinstance(x, dict) and isinstance(x.get('date'), str) and x['date'] < cutoff)]
-    if not atomic_write(path, shared):
-        return 'write-error', add
-    have = {x.get('id') for x in (read_json(path) or {}).get('entries', []) if isinstance(x, dict)}
-    if any(x.get('id') not in have for x in add):
-        return 'write-lost', add
-    return 'ok', add
+class LockTimeout(OSError):
+    """file_lock() could not get the lock within its timeout (another writer holds it)."""
+
+
+@contextlib.contextmanager
+def file_lock(path, timeout=10.0, poll=0.05):
+    """v158: an exclusive OS lock on `path` (created if missing) for the duration of the with-block: msvcrt.locking on
+    Windows, fcntl.flock elsewhere. The OS drops the lock when its holder exits or crashes, so a lock file left on disk
+    by a dead process never blocks anyone and there is nothing to take over (the plan's rename-and-check-the-pid
+    takeover is not needed). Raises LockTimeout after `timeout` seconds (0 = one try)."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        deadline = time.monotonic() + timeout
+        while not _try_lock(fd):
+            if time.monotonic() >= deadline:
+                raise LockTimeout('lock held by another writer: %s' % path)
+            time.sleep(poll)
+        try:
+            yield
+        finally:
+            _unlock(fd)
+    finally:
+        os.close(fd)
+
+
+def _try_lock(fd):
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(fd):
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+INBOX_RETENTION_DEFAULT = 14   # days an ACKNOWLEDGED inbox entry is kept (private/server.json "inboxRetentionDays")
+
+
+class InboxConfigError(ValueError):
+    pass
+
+
+def load_inbox_retention_days(app_dir):
+    """v158: the one retention setting every script reads: private/server.json "inboxRetentionDays" (a whole number
+    >= 1), INBOX_RETENTION_DEFAULT without the file or the key. Raises InboxConfigError for a malformed value."""
+    cfg = read_json(server_config_path(app_dir), retries=0) if os.path.exists(server_config_path(app_dir)) else {}
+    if not isinstance(cfg, dict):
+        raise InboxConfigError('private/server.json is unreadable')
+    if 'inboxRetentionDays' not in cfg:
+        return INBOX_RETENTION_DEFAULT
+    n = cfg['inboxRetentionDays']
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+        raise InboxConfigError('private/server.json "inboxRetentionDays" must be a whole number >= 1')
+    return n
+
+
+def imported_key(app_dir):
+    """The phone's inbox ledger key (IMPORTED_KEY in app/config.js: one copy of the name), or None."""
+    try:
+        with open(config_path(app_dir), 'r', encoding='utf-8') as f:
+            m = re.search(r"const IMPORTED_KEY='([^']+)'", f.read())
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def inbox_acked_ids(app_dir):
+    """The inbox ids the phone has acknowledged: its ledger as of its last push (device-logs.json). An unreadable
+    mirror or ledger is the empty set, so nothing is pruned (fail safe: an entry is never dropped on a guess)."""
+    key = imported_key(app_dir)
+    dev = read_json(os.path.join(app_dir, 'device-logs.json'))
+    raw = (dev.get('ls') or {}).get(key) if key and isinstance(dev, dict) and isinstance(dev.get('ls'), dict) else None
+    try:
+        ids = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        ids = None
+    return {x for x in ids if isinstance(x, str)} if isinstance(ids, list) else set()
+
+
+def inbox_entry_age_key(x):
+    """When an entry was written: its `at` (UTC ISO, stamped by append_inbox since v158), else - for an entry from
+    before v158 - its `date` at 00:00 UTC. None when it has neither."""
+    at = parse_iso(x.get('at')) if isinstance(x.get('at'), str) else None
+    if at:
+        return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    d = x.get('date')
+    if isinstance(d, str) and re.match(r'^\d{4}-\d{2}-\d{2}$', d):
+        try:
+            return datetime.strptime(d, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
+
+
+def prune_inbox(entries, acked, retention_days, now):
+    """v158: keep every entry except one the phone acknowledged (its id is in `acked`) that is older than the retention.
+    An unacknowledged entry is never dropped, whatever its age (an old count for a backdated meal, an update waiting
+    for its target). Pure. -> (kept, pruned)."""
+    cutoff = now - timedelta(days=retention_days)
+    kept, pruned = [], []
+    for x in entries:
+        age = inbox_entry_age_key(x) if isinstance(x, dict) else None
+        if isinstance(x, dict) and x.get('id') in acked and age is not None and age < cutoff:
+            pruned.append(x)
+        else:
+            kept.append(x)
+    return kept, pruned
+
+
+def inbox_paths(app_dir):
+    return os.path.join(app_dir, 'shared-log.json'), os.path.join(app_dir, 'shared-log.lock')
+
+
+def append_inbox(app_dir, new_entries, now=None, validate=None, lock_timeout=10.0):
+    """Append to shared-log.json - the ONE write path (v158; inbox.py add is its front door for scripts and chat
+    sessions, docs/agent-contracts.md §2). Under shared-log.lock: re-read the file, decide the entries (new_entries =
+    a list, or a function of the file's current entries returning the list, so "already answered" is decided against
+    what is there right now), check them (validate(entries, existing) -> list of problems; any problem = nothing
+    written), stamp `at` (UTC) on each that has none, prune only acknowledged entries past the retention, atomic
+    write, read back.
+    -> (state, added): 'ok' | 'unreadable' (touched nothing) | 'nothing' | 'invalid' | 'config-error' |
+    'lock-timeout' | 'write-error' | 'write-lost'."""
+    shared_path, lock_path = inbox_paths(app_dir)
+    now = now or datetime.now(timezone.utc)
+    try:
+        retention = load_inbox_retention_days(app_dir)
+    except InboxConfigError:
+        return 'config-error', []
+    try:
+        with file_lock(lock_path, timeout=lock_timeout):
+            shared = read_json(shared_path)
+            if not isinstance(shared, dict) or not isinstance(shared.get('entries'), list):
+                return 'unreadable', []
+            add = list(new_entries(shared['entries']) if callable(new_entries) else new_entries)
+            if not add:
+                return 'nothing', []
+            if validate and validate(add, shared['entries']):
+                return 'invalid', add
+            stamp = now.strftime('%Y-%m-%dT%H:%M:%SZ')   # copies: the caller's dicts are never changed
+            add = [dict(x, at=stamp) if isinstance(x, dict) and 'at' not in x else x for x in add]
+            shared['entries'], _ = prune_inbox(shared['entries'] + add, inbox_acked_ids(app_dir), retention, now)
+            if not atomic_write(shared_path, shared):
+                return 'write-error', add
+            have = {x.get('id') for x in (read_json(shared_path) or {}).get('entries', []) if isinstance(x, dict)}
+            if any(x.get('id') not in have for x in add):
+                return 'write-lost', add
+            return 'ok', add
+    except LockTimeout:
+        return 'lock-timeout', []
+    except OSError:   # the lock file itself cannot be opened (read_json / atomic_write never raise)
+        return 'write-error', []
 
 
 def counted_meals(ls, shared_entries, dates):

@@ -238,7 +238,7 @@ def test_prune_keeps_a_draft_after_its_meal_is_counted_until_prune_days(draft):
     the meal leaving `pending`, or the estimate-vs-final comparison is lost for good."""
     from datetime import datetime, timezone, timedelta
     fresh = (datetime.now(timezone.utc) - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    old = (datetime.now(timezone.utc) - timedelta(days=draft.PRUNE_DAYS + 1)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    old = (datetime.now(timezone.utc) - timedelta(days=draft.food_common.INBOX_RETENTION_DEFAULT + 1)).strftime('%Y-%m-%dT%H:%M:%SZ')
     st = {'drafts': {'f-counted': {'kcal': 712, 'at': fresh}, 'f-old': {'kcal': 1, 'at': old}, 'f-pend': {'kcal': 2, 'at': fresh}},
           'skipped': [{'id': 'f-counted', 'at': fresh}, {'id': 'f-pend', 'at': fresh}]}
     draft.prune(st, {'f-pend'})

@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
+import inbox   # v158: the one locked writer of shared-log.json
 import summary_common as sc
 from food_common import now_iso, read_json, RunLock, backoff_after_error, BACKOFF_KEYS, NO_BACKOFF
 
@@ -38,7 +39,6 @@ LOG      = os.path.join(APP_DIR, 'summary.log')
 LOCK     = os.path.join(APP_DIR, 'summary.lock')
 OFF      = os.path.join(APP_DIR, 'summary.off')
 CONFIG   = food_common.config_path(APP_DIR)
-PRUNE_DAYS = 14
 CLAUDE_TIMEOUT = 300
 LOCK_STALE_S = 2 * CLAUDE_TIMEOUT + 300   # two calls (one retry) plus the wait for a meal count
 AF_WAIT_S, AF_WAIT_STEP_S = 120, 5        # a meal count in flight is waited for: its finals belong in the food side
@@ -145,11 +145,16 @@ def main(now=None):
         write_state(result, error=err, queued=queued, backoff=bo); return 1
     prev_done = sc.state_done(state, date) or {}
     count = (prev_done.get('count') or 0) + 1
+    # v158: never reuse an id the inbox or the phone's ledger already has (a lost summary-state used to restart the
+    # count, and the phone skipped the new summary as already imported; inbox.py now refuses a repeated id)
+    taken = {x.get('id') for x in shared['entries'] if isinstance(x, dict)} | food_common.inbox_acked_ids(APP_DIR)
+    while 'ws-%s-%d' % (date, count) in taken:
+        count += 1
     entry = {'id': 'ws-%s-%d' % (date, count), 'type': 'workout-summary', 'date': date, 'day': ctx.get('day'),
              'sess': ctx.get('sess'), 'sets': n_sets, 'model': cfg['model'] or 'default', 'at': now_iso(), 'sections': sections}
-    how, _ = food_common.append_inbox(SHARED, [entry], PRUNE_DAYS, now=now)
+    how, _, problems = inbox.add(APP_DIR, [entry], now=now)
     if how != 'ok':
-        log('ERROR: shared-log %s' % how)
+        log('ERROR: shared-log %s%s' % (how, (': ' + '; '.join(problems)[:600]) if problems else ''))
         write_state('write-error', error='shared-log ' + how, queued=queued, backoff=NO_BACKOFF); return 1
     done = dict(state.get('done') if isinstance(state.get('done'), dict) else {})
     done[date] = {'count': count, 'sets': n_sets, 'endedAt': ctx.get('endedAt'), 'at': entry['at']}

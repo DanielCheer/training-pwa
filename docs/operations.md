@@ -13,7 +13,8 @@ script derives its paths from its own location, so the folder can live anywhere.
     data/profile.js program.js overrides.js seed.js
     manifest.json
     food-defaults.md        shorthand → numbers for the meal estimator (required by autofill)
-    server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"], "snapshotDays": 90}
+    server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"], "snapshotDays": 90,
+                             "inboxRetentionDays": 14}
     snapshots/              v155: device-logs-<YYYY-MM-DD>.json, the last push of each PC day (never served)
     device-pin.json         v156: server state (which install the mirror is pinned to); never hand-edited
     summary-brief.md        the owner's rules for the post-workout summary (required by workout-summary.py)
@@ -155,6 +156,24 @@ python tools/device-pin.py --clear   # unpin; the next push from an install with
 - The real phone refused (a reinstall, cleared site data): its old data is in `private/snapshots/`; run `--clear`,
   then open the app on the phone once. No restart needed (the server reads the pin on every push).
 - An unreadable `device-pin.json` refuses every push (`503`, a line in `serve-error.log`); `--clear` rewrites it.
+
+## The inbox (v158)
+
+`shared-log.json` (PC → phone) is written only by `inbox.py` (docs/agent-contracts.md §2): the meal count and the
+workout summary call it, a chat session runs its CLI. It holds `shared-log.lock` (an OS lock, so a crashed writer
+never leaves it stuck) and refuses an entry the phone would not apply.
+
+```bash
+python inbox.py validate     # read-only: PROBLEM lines (malformed entries), WARN lines (old entries the phone has not taken)
+python inbox.py add '<entry JSON>'
+```
+
+- An entry is pruned only once the phone has acknowledged it (its id in the mirror's `dj-shared-imported-ids`) and it
+  is older than `inboxRetentionDays` (`private/server.json`, a whole number >= 1, default 14; `draft-food.py` keeps
+  its drafts as long). A malformed value: every inbox write fails (`config-error` in `autofill.log` / `summary.log`)
+  and nothing is pruned; fix the value.
+- A WARN entry stays until the phone takes it: an update whose target is gone, or a phone that has not synced.
+- `inbox.py` and the scripts are new processes on every run: changing them needs no restart.
 
 ## Pausing things
 

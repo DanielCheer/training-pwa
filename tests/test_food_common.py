@@ -83,6 +83,36 @@ def test_runlock_takes_over_a_stale_lock(tmp_path):
     assert logged == ['WARN: removed stale lock']
 
 
+def test_two_runs_that_both_find_the_same_stale_lock_cannot_both_take_it(tmp_path, monkeypatch):
+    """v158: B finds the lock stale while A is mid-takeover (both saw the same crashed run's lock). Before, B's unlink
+    removed A's fresh lock and both ran."""
+    path = str(tmp_path / 'x.lock')
+    fc.RunLock(path, 60, 'crashed').acquire()
+    old = time.time() - 3600
+    b, won = fc.RunLock(path, 60, 'b'), {}
+
+    def stale_for_everyone(p):   # every observer sees the crashed run's hour-old lock; A's check lets B run first
+        if 'b' not in won:
+            won['b'] = b.acquire()
+        return old
+    monkeypatch.setattr(os.path, 'getmtime', stale_for_everyone)
+    won['a'] = fc.RunLock(path, 60, 'a').acquire()
+    monkeypatch.undo()
+    assert sorted(won.values()) == [False, True], won
+    holder = json.loads(open(path, encoding='utf-8').read())['trigger']
+    assert won[holder] is True, 'the lock on disk belongs to the run that won'
+
+
+def test_file_lock_is_exclusive_and_released(tmp_path):
+    path = str(tmp_path / 'y.lock')
+    with fc.file_lock(path):
+        with pytest.raises(fc.LockTimeout):
+            with fc.file_lock(path, timeout=0):
+                pass
+    with fc.file_lock(path, timeout=0):
+        pass
+
+
 def test_refresh_moves_stale_after_forward(tmp_path):
     path = str(tmp_path / 'x.lock')
     lock = fc.RunLock(path, 60, 'push')

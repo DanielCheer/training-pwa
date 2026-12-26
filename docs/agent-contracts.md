@@ -75,14 +75,46 @@ How the phone applies them (v157, `INBOX_HANDLERS` in `app/sync.js`; the type li
 - A failed fetch of `shared-log.json` (an HTTP error, a malformed file, a throw in the merge) is shown on the Meals
   tab's status strip until a sync succeeds; offline and a 404 (no file yet) are not failures.
 
-Writing rules:
+Writing (v158): **`inbox.py` is the only writer.** The PC scripts call `inbox.add()`; a chat session runs the CLI.
+Never edit `shared-log.json` by hand or with your own script.
 
-1. Read the current file first. If it is unparseable, stop and report it; never regenerate it.
-2. Append only (the one in-place exception is your own not-yet-imported entry), atomic write, verify.
-3. Prune entries older than about 14 days on each write.
-4. `id` is unique per logical event: `c-<UTC timestamp>-<slug>` for chat-sourced entries, `u-…` for updates.
-5. A `date` is `YYYY-MM-DD`; an entry without a valid date is ignored.
-6. An unknown `type` is skipped and **not** marked imported, so a newer app version can apply it later.
+```
+python inbox.py add '<one entry as JSON, or a JSON list of entries>'
+python inbox.py add --file entry.json        # or: ... | python inbox.py add -
+python inbox.py validate                     # read-only: problems in the file, old entries the phone has not taken
+```
+
+Run it from the app folder (or pass `--dir <app folder>`). Example, a set logged in chat (PowerShell: wrap the JSON in
+single quotes as here; or write it to a file and use `--file`):
+
+```
+python inbox.py add '{"id": "c-20261225T181500Z-bench", "type": "workout", "date": "2026-12-25", "day": "thu", "exercise": "Bench Press", "weight": 185, "sets": 1, "reps": 6, "unit": "lb"}'
+```
+
+It prints `added 1: c-20261225T181500Z-bench` (exit 0), or one `PROBLEM <id>: <what>` line per problem and
+`REFUSED: invalid, nothing written` (exit 1). Exit 2 = the file is unreadable, the lock stayed busy (10 s), a write
+failed, or `private/server.json` is malformed: nothing was written, report it.
+
+What `add` does, under `shared-log.lock` (an OS lock: a writer that dies releases it, so it never goes stale):
+
+1. Re-reads the file. If it is unparseable it stops (`unreadable`) and never regenerates it.
+2. Checks every entry against the shapes below - the checks `app/sync.js` makes, plus a wrong-typed optional field
+   the phone would silently drop. One bad entry refuses the whole batch. Also refused: an `id` already in the file
+   or repeated in the batch, an unknown `type` (the type list is the phone's `INBOX_HANDLERS`; a pytest keeps the
+   two equal), a `date` that is not a real `YYYY-MM-DD`.
+3. Stamps `at` (UTC, ISO) on each entry that has none.
+4. Prunes: an entry is removed only when the phone has **acknowledged** it (its id is in `dj-shared-imported-ids` in
+   `device-logs.json`) **and** its `at` - for an entry from before v158, its `date` - is older than
+   `inboxRetentionDays` (`private/server.json`, default 14, the one retention setting; `draft-food.py` keeps drafts
+   as long). An unacknowledged entry is never pruned, however old; `validate` lists them as `WARN`.
+5. Appends, writes atomically, reads back (`write-lost` if an entry is missing after the write).
+
+Other rules for whoever builds an entry:
+
+- `id` is unique per logical event: `c-<UTC timestamp>-<slug>` for chat-sourced entries, `u-…` for updates. Fix a
+  sent entry with an update entry, never by editing it.
+- The phone skips an unknown `type` without marking it imported (so a newer app can apply it later); `inbox.py`
+  refuses one, since nothing on this PC should write a type the phone does not know yet.
 
 Entry types:
 
@@ -156,10 +188,10 @@ failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the paths fr
    description (`n` or `gd`, any case); (4) the quote names exactly one day and it is `day` (a weekday = the latest
    one before the food day, a full weekday name with one typo counts; yesterday / last night = the day before; a
    month and day); (5) a relative word logged between midnight and `FOOD_DAY_ROLL_HOUR` is ambiguous; (6) a group's
-   members agree and are all in this run (`resolve_stated_days`). A passing day writes a `food-move` (`mv-<stamp>-auto-<i>`,
+   members agree and are all in this run (`resolve_stated_days`). A passing day writes a `food-move` (`mv-<stamp>-auto-<meal id>`,
    `why` = the quote) and then the `food-update` dated to the destination; a refused one still writes the count, at
-   the meal's own day, with `dateNote` = the reason. Both go to `autofill.log`. `FOOD_BACKDATE_DAYS` must be below
-   `PRUNE_DAYS` (14), or the run is a `config-error` (the inbox prunes by entry date). Known gap: the "already
+   the meal's own day, with `dateNote` = the reason. Both go to `autofill.log`. (v158: the old rule that
+   `FOOD_BACKDATE_DAYS` stay below `PRUNE_DAYS` is gone - the inbox prunes only acknowledged entries.) Known gap: the "already
    counted" list covers the meal's current day only, so a moved meal is not checked against its destination day. A `duplicateOf` is kept when it names a counted meal, or (v140) a sibling in the same
    group that this same answer estimates. A group member answered without `n` keeps its numbers (WARN in the
    log; the row reads "Photo i of N"); a member the answer omits stays pending for the next run.
@@ -218,7 +250,7 @@ count replaces it.
   construction and stays on the entry, shown as "local est. A kcal / B g → Claude C / D (local was N% low)".
   `draftAccuracy()` gives the median signed error over every compared meal (held drafts excluded), shown once
   `DRAFT_BIAS_MIN_N` meals have both numbers; display only, it never scales a draft (v145).
-  `draft-food.py` keeps a draft `PRUNE_DAYS` whether or not its meal is still pending (v145), so a count that
+  `draft-food.py` keeps a draft `inboxRetentionDays` (v158; 14 by default) whether or not its meal is still pending (v145), so a count that
   lands before the phone copies the draft no longer loses the comparison.
 - **Agent rules.** Never copy draft numbers into a `food-update`, never write drafts to the inbox, and never
   include `entry.draft` in the counting prompt, so the final estimate stays independent.

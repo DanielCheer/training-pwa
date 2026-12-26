@@ -38,6 +38,7 @@ import base64, io, json, os, sys, time, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import food_common
 from food_common import (MACROS, now_iso, atomic_write, read_json, RunLock, load_nutrients, valid_num,
                          pending_food_entries, draft_inputs, draft_work, config_path, defaults_path, load_defaults,
                          uploaded_photo, load_draft_gpu, nvidia_gpus, GpuConfigError, meal_group)
@@ -64,7 +65,6 @@ DRAFT_NUM_PREDICT = 900
 DRAFT_HTTP_TIMEOUT_S = 300  # covers a cold 17 GB load (Ollama's own load timeout is 5 min)
 ITEMS_TOL   = (50, 0.10)    # sum of items may differ from the total by max(50 kcal, 10%)
 ATWATER_TOL = 0.25          # 4p+4c+9f may differ from kcal by 25% (fibre, alcohol, rounding)
-PRUNE_DAYS  = 14
 LOCK_STALE_S = DRAFT_HTTP_TIMEOUT_S + 120   # refreshed after every meal, so a long batch never looks stale
 KEEP_ALIVE_CHAT = '2m'      # per meal: long enough for the next meal of the same batch, short when idle
 UNLOAD_TIMEOUT_S = 30
@@ -367,8 +367,12 @@ def save_state(st, result, error=None, snapshot_at=None):
 
 
 def prune(st, ls_pending_ids):
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=PRUNE_DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    # v145: a draft is kept PRUNE_DAYS whether or not its meal is still pending. Claude's count can land before
+    try:   # v158: the one retention setting (private/server.json inboxRetentionDays), shared with the inbox
+        days = food_common.load_inbox_retention_days(APP_DIR)
+    except food_common.InboxConfigError as ex:
+        log('ERROR: %s - nothing pruned' % ex); return
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    # v145: a draft is kept that long whether or not its meal is still pending. Claude's count can land before
     # the phone has copied the draft onto the meal (entry.draft); dropping it then lost the draft-vs-final
     # comparison for good (12/14). draft_work only walks pending meals, so a kept draft is never re-drafted.
     st['drafts'] = {i: d for i, d in st['drafts'].items()

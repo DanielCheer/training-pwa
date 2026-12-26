@@ -178,7 +178,8 @@ form's Day select, Meal History's "↔ day", Undo) clears both.
 
 `FOOD_BACKDATE_DAYS` (`app/config.js`, 7, validated by `cfgFail`) bounds every meal date the app offers: the picker
 lists today's food day and the `FOOD_BACKDATE_DAYS` before it, and the PC's stated-day move may go no further back
-(`food_common.load_food_backdate_days` reads the same line; it must stay below `autofill-food.py`'s `PRUNE_DAYS`, 14).
+(`food_common.load_food_backdate_days` reads the same line). Since v158 it no longer has to stay below an inbox prune
+age: the inbox prunes only entries the phone has acknowledged (docs/agent-contracts.md §2).
 
 ## Workout log: warm-up sets (v152)
 

@@ -236,6 +236,17 @@ def test_a_good_answer_writes_one_inbox_entry_and_the_state(tmp_path, monkeypatc
     assert ws.main(NOW) == 0 and len(seen) == 1 and len(entries(tmp_path)) == 1
 
 
+def test_a_lost_summary_state_never_reuses_an_id_the_inbox_has(tmp_path, monkeypatch):
+    """v158: with summary-state.json gone the count restarts at 1; ws-<date>-1 is already in the inbox (and the
+    phone's ledger), so the new summary takes the next free id instead of being skipped (or refused) as a repeat."""
+    old = {'id': 'ws-%s-1' % D, 'type': 'workout-summary', 'date': D, 'day': 'thu', 'sess': 'pull', 'sets': 2,
+           'model': 'default', 'at': iso(NOW), 'sections': GOOD}
+    ws = make_app(tmp_path, shared=[old])
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0
+    assert [e['id'] for e in entries(tmp_path)] == ['ws-%s-1' % D, 'ws-%s-2' % D]
+
+
 def test_a_limit_backs_off_writes_no_entry_and_keeps_the_workout_queued(tmp_path, monkeypatch):
     ws = make_app(tmp_path)
     monkeypatch.setattr(ws, 'run_claude', lambda p, m: (None, LIMIT))

@@ -170,8 +170,9 @@ allowlist identical.
 | `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), v138: the fallback while Claude is off, missing or backed off (spawned by `serve.py` after a push or a photo upload, or by a failed count); counted provisionally on the Today card only |
 | `car-log.py` | v150: **gas fills and odometer readings** — one headless `claude -p` call (Read only) per entry's photos, the checks against the sheet's own car summary, and one POST of the clean rows to the budget sheet's web app; anything uncertain goes back to the phone as a form (`car-state.json`). Rules in `car_common.py` (`load_car_cfg`, `car_work`, `validate_fill`, `fill_row`), shared with `serve.py` |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
+| `inbox.py` | v158: the **only writer of `shared-log.json`**: `add` (locked, shape-checked against what `app/sync.js` applies, `at`-stamped, prunes only acknowledged entries) for the scripts and chat sessions, `validate` (read-only report) |
 | `pin_common.py` | v156: the device pin's state file (`private/device-pin.json`) and its rule, shared by `serve.py` and `tools/device-pin.py` |
-| `food_common.py` | the helpers they share: `run_claude`, `append_inbox` and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
+| `food_common.py` | the helpers they share: `run_claude`, `append_inbox` (v158: called only through `inbox.py`; `file_lock`, the retention setting, the acknowledged-ids prune) and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
 The data paths, end to end:
 
@@ -187,6 +188,8 @@ The data paths, end to end:
   meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported. v157: one
   handler per type (`INBOX_HANDLERS`), every add idempotent, and each entry committed on its own (data first, then
   its id in the ledger), so a lost ledger, a full store or one bad entry can no longer duplicate or lose anything.
+  v158: every write goes through `inbox.py` (one locked writer that refuses what the phone would not apply), and an
+  entry is pruned only after the phone has acknowledged it.
 - **Meal counting.** A logged meal is saved instantly as `pending` (not in any total). v138: Claude counts
   it as soon as the push lands (a burst of photos is one call); the nightly sweep and "Count now" catch the
   rest. Each run sends the pending meals with the owner's food defaults and writes one `food-update` per meal.

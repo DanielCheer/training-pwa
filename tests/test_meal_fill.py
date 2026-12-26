@@ -489,6 +489,8 @@ def test_a_partial_answer_lands_the_counted_and_the_next_run_sends_only_the_rest
     assert '   - id: f-c | food day' in p and '   - id: f-a |' not in p and '   - id: f-b |' not in p
     assert p.count('same group as meal group 1') == 2, 'the siblings counted earlier are tagged in Already counted'
     assert sorted(u['target'] for u in updates(tmp_path)) == ['f-a', 'f-b', 'f-c']
+    got = [u['id'] for u in updates(tmp_path)]   # v158: both runs share the pinned clock's second
+    assert len(set(got)) == 3, 'two runs in the same second minted the same id; the phone skips the second as imported'
 
 
 def test_four_group_uploads_spawn_the_count_only_on_the_fourth(route, tmp_path):
@@ -587,11 +589,11 @@ def test_the_prompt_names_the_weekday_and_the_local_logged_time(tmp_path, monkey
 
 
 @pytest.mark.parametrize('line,want', [
-    ('const FOOD_BACKDATE_DAYS=14;', 'FOOD_BACKDATE_DAYS (14) must be below PRUNE_DAYS (14)'),
     ('', 'FOOD_DAY_ROLL_HOUR / FOOD_BACKDATE_DAYS not found in app/config.js'),
 ])
-def test_the_backdate_bound_must_sit_below_the_inbox_prune(tmp_path, monkeypatch, line, want):
-    """The inbox prunes by entry date: a count dated at the bound must still be there when the phone merges it."""
+def test_a_missing_backdate_bound_is_a_config_error(tmp_path, monkeypatch, line, want):
+    """v158: the bound no longer has to sit below an inbox prune age (an unacknowledged entry is never pruned), but a
+    missing line still stops the run."""
     af = stated_app(tmp_path, MEAL)
     cfg = tmp_path / 'app' / 'config.js'
     src = cfg.read_text(encoding='utf-8')
@@ -605,8 +607,6 @@ def test_the_backdate_bound_must_sit_below_the_inbox_prune(tmp_path, monkeypatch
     assert all_entries(tmp_path) == []
 
 
-def test_the_bound_in_the_shipped_config_is_below_the_prune(tmp_path):
-    af = make_app(tmp_path, MEAL)
-    bound = fc.load_food_backdate_days(str(REPO / 'app' / 'config.js'))
-    assert bound is not None and bound < af.PRUNE_DAYS
+def test_the_shipped_config_has_the_bound_and_the_roll_hour(tmp_path):
+    assert fc.load_food_backdate_days(str(REPO / 'app' / 'config.js')) is not None
     assert fc.load_food_roll_hour(str(REPO / 'app' / 'config.js')) is not None

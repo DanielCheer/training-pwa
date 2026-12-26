@@ -2,6 +2,33 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v158
+PC (restart `serve.py`: it imports `food_common`) - the app only gets a comment change:
+- `inbox.py` is the one writer of `shared-log.json`. Root cause: the inbox was pruned by calendar date with no
+  knowledge of whether the phone ever took an entry, and several writers (the scripts and every chat session, by
+  hand) did read-modify-write with no lock. `inbox.py add` (CLI for sessions, `inbox.add()` for scripts) takes
+  `shared-log.lock`, re-reads, checks each entry against the shapes `app/sync.js` applies (one validator per
+  `INBOX_HANDLERS` type; an unknown type, a repeated id or a malformed field refuses the batch), stamps `at` (UTC),
+  prunes, writes atomically and reads back. `inbox.py validate` reports problems in the live file without writing.
+- Prune rule: an entry goes only when its id is in the mirror's `dj-shared-imported-ids` and its `at` (or, before
+  v158, its `date`) is older than `inboxRetentionDays` (`private/server.json`, default 14). An unacknowledged entry is
+  never pruned. That setting replaces the three `PRUNE_DAYS` copies (autofill, summary, drafts) and the
+  `FOOD_BACKDATE_DAYS < PRUNE_DAYS` config check is gone (a backdated count can no longer be pruned unmerged).
+- `shared-log.lock` is an OS lock (`food_common.file_lock`: msvcrt / fcntl), released by the OS when its holder dies,
+  so there is no stale lock to take over. `RunLock`'s stale takeover now runs under such a lock: two runs that find
+  the same stale lock can no longer both take it.
+- `append_inbox` never changes the caller's entries (it stamps copies). Autofill's entry ids use the meal id, not the
+  batch index (`u-<stamp>-auto-<meal id>`): two runs in the same second used to mint the same id, and the phone then
+  skipped the second count as already imported.
+Docs: `agent-contracts.md` §2 (the exact command and an example for a chat session), `operations.md` (The inbox),
+`architecture.md`, `data-contract.md`, the `FOOD_BACKDATE_DAYS` comment in `app/config.js`.
+Tests: `tests/test_inbox.py` (new, 31): an unacknowledged 30-day-old entry survives; acknowledged old ones are
+pruned (by `at`, and by `date` for old entries); an unreadable mirror prunes nothing; the retention setting and its
+validation; every handler type has a passing example; 15 malformed shapes refused with nothing written; repeated ids;
+the validator types = `INBOX_HANDLERS`; the CLI; 2 processes x 50 appends = 100; two racing acquires on a stale lock
+-> one wins; a dead holder's lock file never blocks; a held lock times out. `test_food_common.py`: two runs racing on a
+stale `RunLock` -> one wins; `file_lock` is exclusive. No harness baseline change.
+
 ## v157
 App:
 - The inbox import is idempotent and commits per entry. Root cause: "already imported" was known only from the
