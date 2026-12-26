@@ -126,6 +126,20 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
   `python car-log.py <scratch> --trigger=manual` on a seeded `device-logs.json`. `curl -i
   http://127.0.0.1:8011/private/car-photos/<name>` must be a 404.
 
+## The headless Claude sandbox (v160)
+
+The meal count, the workout summary and the car read each run one `claude -p` with no MCP server, the owner's
+settings files ignored, permission mode `dontAsk`, and `Read` only inside its photo folder (`docs/threat-model.md`
+§6). After a Claude CLI upgrade, check that the flags still mean that:
+
+```
+python tools/check-claude-sandbox.py --scope   # cheapest model, "Say ok." + a canary read; a few cents, no personal data
+```
+
+Each line is one tool set; `sandbox: clean` and exit 0 is the pass. A real run whose session is not sandboxed
+discards its answer and logs `ERROR: claude sandbox check failed: ...` in `autofill.log`, `summary.log` or
+`car.log`; the call counts as failed like any other (the meal count backs off and the draft covers).
+
 ## Backups of the phone's data (v155)
 
 The phone is the source of truth; the PC keeps copies of what it pushed:

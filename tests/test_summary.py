@@ -10,7 +10,7 @@ from datetime import datetime, timezone, timedelta
 
 import pytest
 
-from conftest import load_script, REPO, write_server_json
+from conftest import load_script, REPO, write_server_json, claude_stream
 import food_common as fc
 import summary_common as sc
 
@@ -283,12 +283,12 @@ def test_run_claude_with_no_tools_sends_an_empty_tools_list(tmp_path, monkeypatc
 
     class P:
         returncode, stderr = 0, ''
-        stdout = json.dumps({'type': 'result', 'result': '{}', 'is_error': False})
+        stdout = claude_stream('{}')
     monkeypatch.setattr(fc.subprocess, 'run', lambda cmd, **k: calls.append(cmd) or P())
     text, err = fc.run_claude(str(tmp_path), 'x', 'claude-sonnet-4-5', (), 60, lambda m: None, claude='claude')
     cmd = calls[0]
     assert err is None and cmd[cmd.index('--tools') + 1] == '' and '--allowedTools' not in cmd
-    assert 'Bash,Edit,Write,NotebookEdit' in cmd and cmd[-2:] == ['--model', 'claude-sonnet-4-5']
+    assert fc.CLAUDE_DENY in cmd and cmd[-2:] == ['--model', 'claude-sonnet-4-5']
 
 
 # ---------- serve.py ----------

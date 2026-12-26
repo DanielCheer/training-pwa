@@ -117,3 +117,26 @@ def gpu_rows(free_mib=24000, **override):
     g.update(override)
     return [{'uuid': 'GPU-09280c87-0ac6-1605-604a-74c1f61dcd43', 'name': 'NVIDIA GeForce RTX 3070',
              'pciId': '0000:04:00.0', 'freeMiB': 8000, 'totalMiB': 8192}, g]
+
+
+def claude_stream(result='', tools=(), mode='dontAsk', mcp_servers=(), init=True, **result_extra):
+    """v160: what `claude -p --output-format stream-json --verbose` prints - the init event (the session's tools,
+    MCP servers and permission mode), then the result event. init=False leaves the init event out."""
+    events = []
+    if init:
+        events.append({'type': 'system', 'subtype': 'init', 'tools': list(tools), 'permissionMode': mode,
+                       'mcp_servers': [{'name': n, 'status': 'connected'} for n in mcp_servers]})
+    events.append(dict({'type': 'result', 'subtype': 'success', 'result': result, 'is_error': False,
+                        'duration_ms': 1000, 'total_cost_usd': 0.001}, **result_extra))
+    return '\n'.join(json.dumps(e) for e in events) + '\n'
+
+
+class FakeClaudeRun:
+    """Stands in for subprocess.run in a run_claude test: records (argv, kwargs), answers with `stdout`."""
+    def __init__(self, stdout, returncode=0, stderr=''):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
+        self.calls = []
+
+    def __call__(self, cmd, **kw):
+        self.calls.append((cmd, kw))
+        return self

@@ -38,7 +38,7 @@ LOG      = os.path.join(APP_DIR, 'car.log')
 LOCK     = os.path.join(APP_DIR, 'car.lock')
 OFF      = os.path.join(APP_DIR, 'car.off')
 POKE     = os.path.join(APP_DIR, 'car.poke')
-PHOTO_REL = 'private/car-photos'          # relative to the app dir: the Claude call runs there
+PHOTO_REL = 'private/car-photos'          # relative to the app dir (v160: the Claude call runs in it and may Read only it)
 CAR_DIR  = os.path.join(APP_DIR, *PHOTO_REL.split('/'))
 CLAUDE_TIMEOUT = 300
 LOCK_STALE_S = 2 * CLAUDE_TIMEOUT + 120   # one entry's read (one retry) plus the post; refreshed per entry
@@ -92,7 +92,7 @@ def write_state(state, result, now, error=None, cfg=None):
 
 def run_claude(prompt, model):
     """One headless call that may only Read (the photos). A thin wrapper tests stand in."""
-    return food_common.run_claude(APP_DIR, prompt, model, ('Read',), CLAUDE_TIMEOUT, log)
+    return food_common.run_claude(APP_DIR, prompt, model, food_common.CLAUDE_TOOLS['car'], CLAUDE_TIMEOUT, log, read_dir=CAR_DIR)   # v160: only the car photos
 
 
 def load_snapshot():
@@ -108,7 +108,7 @@ def photo_exists(name):
 
 def read_entry(e, model):
     """Claude reads one entry's photos -> (read, None) or (None, why). A malformed answer is asked once more."""
-    paths = [(p['i'], PHOTO_REL + '/' + cc.photo_file(e, p)) for p in sorted(e['photos'], key=lambda p: p['i'])]
+    paths = [(p['i'], os.path.join(CAR_DIR, cc.photo_file(e, p))) for p in sorted(e['photos'], key=lambda p: p['i'])]   # v160: absolute (the call runs in CAR_DIR)
     prompt, rejected = cc.build_prompt(e, paths), None
     for attempt in range(2):
         if _locker:

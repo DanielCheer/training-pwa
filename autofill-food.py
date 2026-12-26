@@ -285,7 +285,7 @@ def day_rule(bound, grouped):
             + ("- A MEAL GROUP: the same day and dayQuote on every member, or on none.\n" if grouped else ""))
 
 
-AUTOFILL_TOOLS = ('Read', 'WebSearch', 'WebFetch')   # read the photos, look up published nutrition
+AUTOFILL_TOOLS = food_common.CLAUDE_TOOLS['meal']   # read the photos, look up published nutrition
 
 
 def run_claude(prompt):
@@ -294,7 +294,8 @@ def run_claude(prompt):
     claude = find_claude()
     if not claude:
         return None, 'claude CLI not found'
-    return food_common.run_claude(APP_DIR, prompt, claude_model(), AUTOFILL_TOOLS, CLAUDE_TIMEOUT, log, claude=claude)
+    return food_common.run_claude(APP_DIR, prompt, claude_model(), AUTOFILL_TOOLS, CLAUDE_TIMEOUT, log, claude=claude,
+                                  read_dir=os.path.join(APP_DIR, 'food-photos'))   # v160: Read only the photo folder
 
 
 def main():

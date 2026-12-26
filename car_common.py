@@ -265,7 +265,7 @@ def parse_answer(text):
 
 
 def build_prompt(entry, photo_paths):
-    """One entry's read request. photo_paths: [(i, path relative to the app dir)]."""
+    """One entry's read request. photo_paths: [(i, absolute path of the photo)] (v160: the call runs in the photo folder)."""
     kind = 'a fuel fill-up' if entry['kind'] == 'fill' else 'an odometer reading'
     lines = '\n'.join('- photo %d: %s' % (i, p) for i, p in photo_paths)
     return (

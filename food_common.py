@@ -654,39 +654,118 @@ def carry_skipped(prev_skipped, new_skipped, filled=(), pending_ids=None):
     return keep + new
 
 
-CLAUDE_DENY = 'Bash,Edit,Write,NotebookEdit'
+CLAUDE_DENY = 'Bash,PowerShell,Edit,Write,NotebookEdit'
+# v160 (S1): the sandbox every headless call runs in, so nothing comes from the owner's own Claude settings.
+#   --strict-mcp-config  no MCP server (no connector tool: Drive, Sheets, Docs, paid generation, ...); no
+#                        --mcp-config is ever passed, so the server list is empty
+#   --restricted         ignores the user, project and local settings files (their default permission mode, hooks
+#                        and allow rules) and confines the file tools to the working directory
+#   --permission-mode dontAsk   explicit and never auto: anything not allowed below is denied, nobody is asked
+# Read is allowed only as Read(./**) and the call runs IN the one folder it may read (the photo folder), so it can
+# open nothing else. Checked live by tools/check-claude-sandbox.py; run_claude also refuses an answer whose init
+# event shows anything else (sandbox_problems).
+CLAUDE_SANDBOX = ('--strict-mcp-config', '--restricted', '--permission-mode', 'dontAsk')
+CLAUDE_PERMISSION_MODE = 'dontAsk'
+# v160: every headless call and the built-in tools it may use (tools/check-claude-sandbox.py probes each distinct set).
+# A call with Read also passes read_dir, its one folder: meal -> food-photos, car -> private/car-photos.
+CLAUDE_TOOLS = {
+    'meal':    ('Read', 'WebSearch', 'WebFetch'),   # read the photos, look up published nutrition (decision 10)
+    'car':     ('Read',),                           # read the pump / receipt / odometer photos; no web
+    'summary': (),                                  # the context is in the prompt
+}
 
 
-def run_claude(app_dir, prompt, model, tools, timeout, log, claude=None):
-    """One headless `claude -p` call, shared by the meal count and the workout summary (v144). tools = the
-    built-in tools it may use (a tuple of names; () = none at all, `--tools ""`); shell/edit tools are always
-    denied. claude = the CLI path (callers resolve it so tests can stand it in). Returns (text, error)."""
+def claude_command(claude, tools, model, read_dir=None):
+    """v160: the argv of one headless call. tools = the built-in tools it may use (() = none, `--tools ""`);
+    'Read' needs read_dir (the call then runs in that folder and may Read only inside it) and read_dir needs 'Read'.
+    Every call gets CLAUDE_SANDBOX: no caller can leave it out."""
+    tools = tuple(tools)
+    if ('Read' in tools) != bool(read_dir):
+        raise ValueError('Read and read_dir go together (tools=%r, read_dir=%r)' % (tools, read_dir))
+    names = ','.join(tools)
+    cmd = ['cmd', '/c', claude, '-p', '--tools', names]
+    if tools:
+        cmd += ['--allowedTools', ','.join('Read(./**)' if t == 'Read' else t for t in tools)]
+    cmd += ['--disallowedTools', CLAUDE_DENY, *CLAUDE_SANDBOX,
+            '--no-session-persistence', '--output-format', 'stream-json', '--verbose']
+    if model:
+        cmd += ['--model', model]
+    return cmd
+
+
+def parse_claude_stream(stdout):
+    """`--output-format stream-json --verbose`: one JSON event per line. -> (init event or None, result event or
+    None). Lines that are not JSON objects are ignored (the CLI may print a warning)."""
+    init = result = None
+    for line in (stdout or '').splitlines():
+        line = line.strip()
+        if not line.startswith('{'):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        if ev.get('type') == 'system' and ev.get('subtype') == 'init' and init is None:
+            init = ev
+        elif ev.get('type') == 'result':
+            result = ev
+    return init, result
+
+
+def sandbox_problems(init, tools):
+    """v160, fail closed: what is wrong with the session a call actually ran in (its init event), [] if nothing.
+    Wrong = no init event, any MCP server or mcp__ tool, a tool it was not given, a permission mode other than
+    CLAUDE_PERMISSION_MODE."""
+    if not isinstance(init, dict):
+        return ['no init event (cannot see the tools or the permission mode)']
+    out = []
+    have = init.get('tools')
+    if not isinstance(have, list):
+        out.append('init has no tool list')
+    else:
+        mcp = [t for t in have if isinstance(t, str) and t.startswith('mcp__')]
+        if mcp:
+            out.append('%d mcp__ tool(s): %s' % (len(mcp), ', '.join(mcp[:5])))
+        extra = sorted(t for t in have if isinstance(t, str) and not t.startswith('mcp__') and t not in tools)
+        if extra:
+            out.append('tools it was not given: %s' % ', '.join(extra))
+    servers = init.get('mcp_servers')
+    if servers:
+        out.append('MCP servers: %s' % ', '.join(str(s.get('name') if isinstance(s, dict) else s) for s in servers[:5]))
+    mode = init.get('permissionMode')
+    if mode != CLAUDE_PERMISSION_MODE:
+        out.append('permission mode %r, not %r' % (mode, CLAUDE_PERMISSION_MODE))
+    return out
+
+
+def run_claude(app_dir, prompt, model, tools, timeout, log, claude=None, read_dir=None):
+    """One headless `claude -p` call, shared by the meal count, the workout summary (v144) and the car read (v150).
+    tools = the built-in tools it may use (a tuple of names; () = none at all); read_dir = the one folder it may
+    Read (required with 'Read'; the call runs there, else in app_dir). Shell/edit tools are always denied and the
+    v160 sandbox is always on (claude_command). claude = the CLI path (callers resolve it so tests can stand it in).
+    Returns (text, error); an answer from a session that was not sandboxed is an error, never used."""
     claude = claude or find_claude()
     if not claude:
         return None, 'claude CLI not found'
-    names = ','.join(tools)
-    cmd = ['cmd', '/c', claude, '-p', '--tools', names]
-    if names:
-        cmd += ['--allowedTools', names]
-    cmd += ['--disallowedTools', CLAUDE_DENY, '--no-session-persistence', '--output-format', 'json']
-    if model:
-        cmd += ['--model', model]
+    cmd = claude_command(claude, tools, model, read_dir)
     try:
         proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding='utf-8',
-                              cwd=app_dir, timeout=timeout,
+                              cwd=read_dir or app_dir, timeout=timeout,
                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except subprocess.TimeoutExpired:
         return None, 'claude timed out after %ds' % timeout
-    try:
-        env = json.loads(proc.stdout or '')
-    except ValueError:
-        if is_limit_error((proc.stdout or '') + (proc.stderr or '')):   # a limit printed as plain text
-            return None, 'claude error: ' + ((proc.stdout or '') + ' ' + (proc.stderr or '')).strip()[:200].replace('\n', ' ')
-        return None, 'claude output not JSON (rc=%s): %s' % (proc.returncode, ((proc.stdout or '') + (proc.stderr or ''))[:200].replace('\n', ' '))
-    if isinstance(env, list):   # newer CLIs emit the whole event list; the answer is the `result` event
-        env = next((x for x in reversed(env) if isinstance(x, dict) and x.get('type') == 'result'), None)
-    if not isinstance(env, dict):
-        return None, 'claude JSON had no result event (rc=%s)' % proc.returncode
+    out = (proc.stdout or '') + (proc.stderr or '')
+    init, env = parse_claude_stream(proc.stdout)
+    if env is None:
+        if is_limit_error(out):   # a limit printed as plain text
+            return None, 'claude error: ' + out.strip()[:200].replace('\n', ' ')
+        return None, 'claude output had no result event (rc=%s): %s' % (proc.returncode, out[:200].replace('\n', ' '))
+    problems = sandbox_problems(init, tuple(tools))
+    if problems:
+        log('ERROR: claude sandbox check failed, answer discarded: %s' % '; '.join(problems))
+        return None, 'claude sandbox check failed: %s' % '; '.join(problems)
     denials = env.get('permission_denials') or []
     if denials:
         log('WARN: permission denials: %s' % json.dumps(denials)[:400])

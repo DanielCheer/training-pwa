@@ -172,8 +172,8 @@ I didn't type.
 - `localStorage` is capped at a few MB. A full store shows a banner, but old history isn't archived
   automatically yet.
 - The PC side assumes Windows for process flags and scheduling (Task Scheduler, a Startup launcher).
-- The meal-count call may read any file the user can; restricting it to the photo folder would close the
-  residual prompt-injection path described in the threat model.
+- The meal-count call can still fetch web pages (the restaurant-menu rule needs them); since v160 it can Read only
+  the photo folder and has no connectors, so an injected instruction has nothing private to send (threat model §6).
 - The program model is a fixed-length block of phases; an open-ended goal is handled by holding a phase,
   not by a real long-term progression model.
 

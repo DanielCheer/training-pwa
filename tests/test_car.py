@@ -2,6 +2,7 @@
 check, the rows) and car-log.py end to end with a stand-in Claude and a fake budget-sheet web app on loopback.
 Every clock is pinned: `today` is passed in, the worker's now_utc() is monkeypatched. Fixture numbers are fictional."""
 import json
+import os
 import threading
 from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -409,7 +410,7 @@ def test_e2e_logged_then_duplicate(world):
     assert s['state'] == 'logged' and s['posted']['row'] == 15 and st['lastPostAt'] == '2026-12-19T17:00:00Z'
     row = world.sheet.rows[0]
     assert row['total'] == 0 and row['litres'] == 44.076 and 'paid by someone else' in row['notes']
-    assert len(world.calls) == 1 and 'private/car-photos/car-' in world.calls[0] and 'Read tool' in world.calls[0]
+    assert len(world.calls) == 1 and os.path.join(str(world.d), 'private', 'car-photos', 'car-') in world.calls[0] and 'Read tool' in world.calls[0]
     assert st['cfg'] == {'oilSoonKm': 1000} and st['scriptV'] == 2
     # the phone re-confirms the same entry (say after a lost answer): the sheet dedups by Id, Claude is not asked again
     world.push(dict(e, confirmed={'date': e['date'], 'pumpTotal': 58.14, 'paid': 0, 'litres': 44.076, 'centsPerL': 131.9,

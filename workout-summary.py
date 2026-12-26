@@ -70,7 +70,7 @@ def write_state(result, error=None, queued=None, backoff=None, done=None, last_n
 
 def run_claude(prompt, model):
     """One headless call, no tools at all (the context is in the prompt). A thin wrapper tests stand in."""
-    return food_common.run_claude(APP_DIR, prompt, model, (), CLAUDE_TIMEOUT, log)
+    return food_common.run_claude(APP_DIR, prompt, model, food_common.CLAUDE_TOOLS['summary'], CLAUDE_TIMEOUT, log)
 
 
 def wait_for_meal_count(clock=time.time, sleep=time.sleep):

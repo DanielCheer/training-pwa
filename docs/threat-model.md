@@ -82,15 +82,34 @@ goes back to the owner instead of being written, the script plans every row befo
 refuses a row older than the last fill and reports a hand-typed match instead of copying it; `dryRun` checks the
 path without writing. `/upload-car` takes only `c-<digits>-<lowercase>` ids and a one-digit index.
 
-**6. Prompt injection into the meal estimator.** Meal text and photos go into a headless Claude call.
-The call can only use `Read`, `WebSearch` and `WebFetch` (`Bash`, `Edit`, `Write` and `NotebookEdit` are
-disallowed), it runs with no saved session, and it never writes files: Python parses its answer, accepts
-only numbers in range plus an optional name string, and does every write. Residual risk, accepted: an
-instruction hidden in a photo (a menu, a label) could in principle make the model `Read` a local file and
-put its contents into a `WebFetch` URL. The inputs come from the owner's own camera and typing, which keeps
-the likelihood low; restricting `Read` to the photo folder would remove it, and is on the roadmap. v150's car
-read is narrower: `Read` is its only tool (no web tools, so nothing read can leave), and its answer is accepted only
-in the fixed JSON shape, numbers in range.
+**6. Prompt injection into the headless Claude calls.** Meal text and photos go into a headless Claude call (the
+meal count); so do workout logs (the summary) and car photos (the car read). Before v160 these calls set their
+built-in tools but inherited everything else from the owner's own Claude settings: a review's probe of the meal
+count's flags saw **76 connector tools** (Drive, Sheets, Docs, paid image generation) and `permissionMode: auto`, and
+`Read` could open any file the user can. A restaurant page fetched by the meal count is the realistic place for an
+injected instruction, and it could have used any of those.
+v160: every call is built by one function (`food_common.claude_command`), so no caller can leave the sandbox out:
+- `--strict-mcp-config` with no `--mcp-config`: zero MCP servers, zero `mcp__` tools.
+- `--restricted`: the user, project and local settings files are ignored (no inherited default mode, hooks or allow
+  rules), and the file tools are confined to the working directory.
+- `--permission-mode dontAsk`: explicit, never auto; anything not allowed is denied and nobody is asked.
+- `--tools` names the only built-in tools: the meal count `Read`, `WebSearch`, `WebFetch` (decision 10: the
+  restaurant-menu rule needs the web); the car read `Read`; the summary none (`--tools ""`). `Bash`, `PowerShell`,
+  `Edit`, `Write` and `NotebookEdit` are also disallowed by name.
+- `Read` is allowed only as `Read(./**)` and the call runs **in** the one folder it needs (`food-photos/` for the meal
+  count, `private/car-photos/` for the car read), with absolute photo paths in the prompt. It can open nothing else.
+- Fail closed: the call streams its events (`--output-format stream-json --verbose`) and `run_claude` checks the
+  session's init event (`sandbox_problems`). No init event, any MCP server, any `mcp__` tool, a tool it was not given
+  or a mode other than `dontAsk` discards the answer and logs `ERROR: claude sandbox check failed`.
+- It runs with no saved session and never writes files: Python parses the answer, accepts only numbers in range plus
+  an optional name string (the car read: the fixed JSON shape), and does every write.
+Live evidence (2026-12-25, `tools/check-claude-sandbox.py --scope`, cheapest model, no personal data): each of the
+three tool sets showed `mcp_servers: []`, only its own tools and `permissionMode: dontAsk`; a `Read` of a file one
+folder above the working folder was denied and one inside it was read. Re-run that tool after a Claude CLI upgrade.
+Residual, accepted: the meal count can still `WebFetch` a URL an injected instruction names, but with `Read` confined
+to the photos there is nothing private for it to send beyond the prompt itself (meal text, the food-defaults file,
+the already-counted rows). The CLI flags are the enforcement; if a future CLI changes their meaning, the init check
+catches tool and mode changes, not a widened file scope (the `--scope` probe does).
 
 **7. Escaping into the page (XSS).** Text the owner types or the inbox supplies is escaped (`escHtml`,
 `escAttr`) before it reaches `innerHTML`. Profile strings in `data/profile.js` may contain inline HTML by

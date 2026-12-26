@@ -178,8 +178,9 @@ failed). One lock (`autofill.lock`, with a `staleAfter` time) keeps the paths fr
    dates, so a re-dated member stays in its group) are counted together: while any pending member is
    `waiting-photo`, its ready siblings are skipped `waiting-group` (`group-photo-missing` when a member's photo
    is missing). Membership is what the snapshot holds: a deleted, counted or already-answered member never blocks.
-2. Send all of them in **one** headless call: `claude -p` with `Read,WebSearch,WebFetch` allowed and
-   `Bash,Edit,Write,NotebookEdit` disallowed, plus the owner's food-defaults file (shorthand → numbers),
+2. Send all of them in **one** headless call: `claude -p` with `Read,WebSearch,WebFetch` allowed (`Read` only
+   inside `food-photos/`, where the call runs; v160 sandbox: no MCP server, user settings ignored, permission mode
+   `dontAsk` - `docs/threat-model.md` §6) and `Bash,PowerShell,Edit,Write,NotebookEdit` disallowed, plus the owner's food-defaults file (shorthand → numbers),
    which lives in `private/` and is required (missing → `config-error`). Nutrient keys come from
    `NUTRIENTS` in `app/config.js`, never a hand-kept copy. A group is one block: the shared description once,
    then each member's id, food day and photo. The rules: match each part of the description to the photo that
@@ -359,7 +360,7 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
   backed off. `serve.py` checks after every push and spawns `workout-summary.py` (`summary.lock`, never
   `autofill.lock`); otherwise it arms ONE re-armable timer for the next moment that could change the answer
   (`lastSetAt + idleMin`, or a backoff's `autoRetryAt`), also at server start from `device-logs.json`. No polling.
-- **The call.** One `claude -p` with no tools (`--tools ""`), the brief, generic rules (no diagnosis; rehab
+- **The call.** One `claude -p` with no tools (`--tools ""`; v160: and no MCP server, threat model §6), the brief, generic rules (no diagnosis; rehab
   stays within the program's own rx and says stop + see a professional if pain rises; no RIR/RPE terms; an
   incomplete food day is never a shortfall) and the context: today's sets with drops (v152: a warm-up row is marked
   `warmUp: true`, never has drops, and brings one "Warm-ups" rule — not a working set, not a top set or a missed
@@ -421,8 +422,8 @@ before the sheet's last fill is never appended.
   same inputs (`sig`) is left alone. After every push and every `/upload-car`, `serve.py` spawns `car-log.py`
   (`car.lock`; a live run gets `car.poke` and re-scans before it exits). Reads wait while a Claude backoff runs (this
   one's or the meal count's); posts never do.
-- **The read.** One `claude -p` per entry with only the `Read` tool, the photos passed as `private/car-photos/…`
-  paths. Answer (JSON only): `{id, photos:[{i, kind:'pump'|'receipt'|'odometer'|'trip'|'other'}], pump:{total,
+- **The read.** One `claude -p` per entry with only the `Read` tool, run in `private/car-photos/` and allowed to
+  Read only there (v160 sandbox, threat model §6), the photos passed as absolute paths in that folder. Answer (JSON only): `{id, photos:[{i, kind:'pump'|'receipt'|'odometer'|'trip'|'other'}], pump:{total,
   litres, centsPerL, grade, otherPricesSeen[], confidence}|null, odometer:{km (whole), unit:'km'|'mi',
   confidence}|null, trip:{km, label, confidence}|null, gauge:{level 0-1, confidence}|null, receiptDate|null}`. Only
   what the photos show, never a computed number; other grades' prices go in `otherPricesSeen`. Shape-checked

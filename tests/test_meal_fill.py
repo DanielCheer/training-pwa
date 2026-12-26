@@ -14,7 +14,7 @@ from datetime import datetime, timezone, timedelta
 
 import pytest
 
-from conftest import load_script, REPO, write_server_json
+from conftest import load_script, REPO, write_server_json, claude_stream
 import food_common as fc
 
 D = '2026-12-08'
@@ -208,7 +208,7 @@ def test_the_model_comes_from_config_and_the_env_overrides_it(tmp_path, monkeypa
 
     class P:
         returncode, stderr = 0, ''
-        stdout = json.dumps({'type': 'result', 'result': '[]', 'is_error': False})
+        stdout = claude_stream('[]', tools=fc.CLAUDE_TOOLS['meal'])
     monkeypatch.setattr(af.subprocess, 'run', lambda cmd, **k: seen.append(cmd) or P())
     monkeypatch.delenv('AUTOFILL_MODEL', raising=False)
     af.run_claude('x')

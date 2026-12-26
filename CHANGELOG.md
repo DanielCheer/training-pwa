@@ -2,6 +2,31 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v160
+PC only (no restart: each worker is spawned fresh and imports `food_common`):
+- Headless Claude calls are sandboxed. Root cause: `run_claude` set the built-in tools but inherited everything
+  else from the owner's own Claude settings - a reviewer's probe saw 76 connector tools (Drive, Sheets, Docs, paid
+  image generation) and `permissionMode: auto` in the meal count, and `Read` could open any file. One builder,
+  `food_common.claude_command`, now adds to every call: `--strict-mcp-config` (no `--mcp-config`: zero MCP servers),
+  `--restricted` (user, project and local settings files ignored; file tools confined to the working directory) and
+  `--permission-mode dontAsk`. `Read` is allowed only as `Read(./**)` and the call runs in its one folder: the meal
+  count in `food-photos/`, the car read in `private/car-photos/` (its photo paths are now absolute); the summary has
+  no tools. `PowerShell` joins the disallowed list. `CLAUDE_TOOLS` names each call's tools (decision 10: the meal
+  count keeps WebSearch and WebFetch).
+- Fail closed: calls stream their events (`--output-format stream-json --verbose`); an answer whose init event shows
+  an MCP server, an `mcp__` tool, a tool the call was not given, a mode other than `dontAsk`, or no init event at all
+  is discarded (`ERROR: claude sandbox check failed`) and counts as a failed call.
+- `tools/check-claude-sandbox.py [--scope]`: runs the exact argv once per tool set with "Say ok." on the cheapest
+  model (and, with `--scope`, a canary Read outside and inside the folder). Run 2026-12-25: all three clean, the
+  outside read denied.
+Docs: `threat-model.md` §6 rewritten, `operations.md` (The headless Claude sandbox), `agent-contracts.md`,
+`architecture.md`, README.
+Tests: `tests/test_claude_sandbox.py` (new, 12): each caller's argv carries the sandbox, its tools, the scoped
+`Read(./**)` allow rule and runs in its folder; `claude_command` refuses Read without a folder; an answer from a
+session with an mcp__ tool, an MCP server, auto mode, an extra tool or no init event is discarded; error results and
+plain-text limits stay errors. Existing `subprocess.run` stand-ins now emit the stream (`conftest.claude_stream`). No
+harness baseline change.
+
 ## v159
 Server (restart `serve.py`) + app:
 - Restore the phone from the PC. Root cause: data flowed phone → PC only, so since v156 a wiped phone could be
