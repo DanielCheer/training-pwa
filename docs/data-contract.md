@@ -39,7 +39,7 @@ same rule (`node harness/harness.js`, or `--private DIR`, or `--demo` to ignore 
 
 | Global | Shape | Used for |
 |---|---|---|
-| `GOAL` | `{bw, bfPct}` | goal text in the phase descriptions (`GOAL_STR` is derived from it here) and the Goal card's targets (lean-mass goal = `bw × (1 − bfPct/100)`) |
+| `GOAL`, `GOAL_STR` | `{bw, bfPct}`, text | goal text in the phase descriptions (`GOAL_STR` is the goal as words, in the contract since v186) and the Goal card's targets (lean-mass goal = `bw × (1 − bfPct/100)`) |
 | `STACK` | `[[icon, name, text], …]` | Fuel section (Home): supplement stack |
 | `APT` | `[[heading, text], …]` | Fuel section: weekly protocol card (title = `PROFILE.aptTitle`) |
 | `DAY_TARGETS` | `{kcal:[lo,hi], p:[lo,hi], c:[lo,hi], f:[lo,hi]}` | Meals bars, day verdict, Fuel targets |
@@ -54,7 +54,11 @@ same rule (`node harness/harness.js`, or `--private DIR`, or `--demo` to ignore 
 Meal History roll-over line), `mealPlaceholder`, `goal:{title, bfNote?, note}`,
 `scan:{date, bw, bfPct, lean, rows:[[label, value, [flagText, 'lo'|'ok'|'hi']?]], note}`, `aptTitle`, `mealTiming`,
 `sampleDay:{title, intro, items:[{n,d,kcal,p,c,f}], note}`, `shakes:{title, paras:[…], warn}`,
-`cardioRules`.
+`cardioRules`. v186, the routine copy and tolerances the engine shows (each checked at load, a config error if
+missing): `finisher` (a day's "finish:" line when the day has no `fin`), `weighInDay` (the morning the empty
+Bodyweight card asks for), `cardio:{title, rulesTitle, activities:[plain names]}` (the Cardio tab's buttons),
+`verdict:{proteinShortG, kcalOver, kcalUnder, proteinFix, overFix}` (the day review's slack around `DAY_TARGETS`
+and its advice).
 
 The Goal card's bars are derived, never typed in: bodyweight from the latest `dj-bw-log` weigh-in (the scan's
 `bw` until there is one), lean mass and body fat from the scan's numbers, all measured against `GOAL`
@@ -76,19 +80,19 @@ demo works offline.
 |---|---|---|
 | `START`, `SEASON` | `Date` | block start; the date the block builds toward (countdown, "Realistic by") |
 | `fmtMD`, `SEASON_STR` | function, string | date formatting used by the phase/why text |
-| `PHASES` | `[{n, d, c, bg, bd, t, heavy?}]` | `d` is filled by the date generator (keep it). `c`/`bg`/`bd` are `var(--token)` strings naming `styles.css` `:root` tokens, never colour literals (v168, harness section 62) |
+| `PHASES` | `[{n, role?, d, c, bg, bd, t, heavy?}]` | v186: `role:'build'` marks the Build phase (the 🎯 targets ramp there), at most one phase per role; `d` is filled by the engine's date generator (`app/schedule.js`). `c`/`bg`/`bd` are `var(--token)` strings naming `styles.css` `:root` tokens, never colour literals (v168, harness section 62) |
 | `PHW` | `[weeks per phase]` | same length as `PHASES` (cfgFail otherwise) |
-| `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE`, `HOLD_END_WEEK` | derived | keep the derivation lines as in the demo; `HOLD_AT_PHASE` = a phase index to hold at, or `null` |
+| `HOLD_AT_ROLE` | a phase `role`, or `null` | v186: the phase the programme holds in until the goal is met; `null` = follow the calendar. `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE` and `HOLD_END_WEEK` are derived by the engine; a data file declares none of them (harness P76) |
 | `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js` (each type has a `pick` label, v142: the custom-exercise form lists them; checked by `sanityCheck`); a type with `effort:'sec'` (`hold`, `dbhold`) makes the exercise a timed hold: its sets log seconds; a plate type's `entry:'total'` (the `ez` bar) makes it default to a typed total instead of the plate picker (either way `weight` is the total); v176: **every program exercise must have one** (sanityCheck): `LD_BY_NAME` plus the custom exercises is the library a set is checked against, on the phone and by `inbox.py` |
 | `MUSCLE_GROUPS` | `{region: [tag, …]}` | body-map regions (`RG` in `app/diagrams.js`) → the exercise `t` tags that work them; the exercise-swap picker (v137) offers exercises sharing the swapped one's primary region (its first tag that maps). Regions must be `RG` keys, and (v153) every `RG` key needs an entry, so the new-exercise form can tag any region (cfgFail otherwise); a tag may sit in several regions. v153: "Rear delts" has its own back-view region, `deltR` |
 | `TARGETS` | `{exerciseName: {t0?, inc?, hold?, noRamp?}}` | Build-phase 🎯 seeds; `hold` = never ramp (a string is the reason shown); every key needs a load type. v180: `inc` = this lift's step when `REP_CAP` reps earn one (else its load type's `inc`; not allowed on a type that never ramps); `noRamp: true` = "beat the reps" at the same weight, never "go up", and the seed does not ramp |
-| `MON_VARIANTS` | `[[exercise…], …]` | Monday's main block rotates weekly through these (`DAYS` Monday) |
+| `MON_VARIANTS` | `[[exercise…], …]` | the main block of the `DAYS` day with `rotate:true` rotates weekly through these (v186: a field on the day, first epoch only) |
 | `DAYS` | 7 day objects, keys `mon`…`sun` | the first base week |
-| `BASE_EPOCHS` | `[{from, days, why, sessionPicker?}]`; a day may carry `sess` (a default `GYM_SESSIONS` id) | ascending; the first has `from:''`; history resolves through the epoch of its own date |
+| `BASE_EPOCHS` | `[{from, days, why, sessionPicker?}]`; a day may carry `sess` (a default `GYM_SESSIONS` id); a `why` entry's `b` may be a function, called at render, when it names a value the engine derives (`TOTAL_WEEKS`) | ascending; the first has `from:''`; history resolves through the epoch of its own date |
 | `GYM_SESSIONS`, `GYM_SESSIONS_LEGACY` | `[{id, lbl, focus, …, avoid?, accessory?, secs}]` | flexible-session picker (epochs with `sessionPicker`); legacy ids stay resolvable forever; the id `custom` (`CUSTOM_SESSION_ID`, v146) is reserved for the custom workout and no session may use it, nor define `secs.cust` (the custom section) — `sanityCheck` fails loud; `avoid` lists weekday keys the session is never suggested for; `accessory:true` marks a short add-on session that is pickable but outside the rotation (never suggested, and a day it was picked on does not count as the last session trained) |
 | `GYM_REST` | `{id, lbl, focus, …, secs}` with every section empty | the stored "No gym" pick; on a weekday with a default session it records the skip |
 
-Day object: `{k, l, time, focus, map:[muscle keys], fin?, note, secs:{warm, power, main, core, prep?, str}}`.
+Day object: `{k, l, time, focus, map:[muscle keys], fin?, rotate?, note, secs:{warm, power, main, core, prep?, str}}`.
 Every day needs `secs.power` (may be empty). Exercise: `{n, d?, v?, rx:[1 or PHASES.length entries],
 t:[tags], y:why, c:cue}`; `d` is a diagram key from the engine's diagram library.
 

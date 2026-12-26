@@ -3,7 +3,7 @@
    app is opened, so the demo always sits mid-block with history behind it. */
 
 /* Block dates. The block starts on the Monday four weeks before this week's Monday and runs
-   TOTAL_WEEKS; SEASON is the date the block builds toward (the countdown + "Realistic by"). */
+   PHW's weeks; SEASON is the date the block builds toward (the countdown + "Realistic by"). */
 const START=(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()-((d.getDay()+6)%7)-28)})();
 const SEASON=new Date(START.getFullYear(),START.getMonth(),START.getDate()+12*7);
 const fmtMD=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
@@ -11,27 +11,14 @@ const SEASON_STR=fmtMD(SEASON);
 
 const PHASES=[
 {n:"P1 · Foundation",d:"",c:"var(--cy)",bg:"var(--cy-tint)",bd:"var(--cy-line)",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
-{n:"P2 · Build",d:"",c:"var(--info)",bg:"var(--info-tint)",bd:"var(--info-line)",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
+{n:"P2 · Build",role:"build",d:"",c:"var(--info)",bg:"var(--info-tint)",bd:"var(--info-line)",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
 {n:"P3 · Peak",d:"",heavy:true,c:"var(--or)",bg:"var(--or-tint)",bd:"var(--or-line)",t:"Heavier sets of fewer reps on the main lifts; accessories hold steady. Recovery is the limiter now — protect sleep and don't add volume."},
 {n:"P4 · Deload",d:"",heavy:true,c:"var(--ye)",bg:"var(--ye-tint)",bd:"var(--ye-line)",t:"Cut volume roughly in half and keep the weights moderate. You finish on "+SEASON_STR+" fresh, ready to test new 5-rep maxes."}];
 const PHW=[2,4,4,2]; // weeks per phase
-const TOTAL_WEEKS=PHW.reduce((a,b)=>a+b,0);
-/* Derived, never literal: the Build phase (where the 🎯 targets ramp) and its first program week. */
-const BUILD_PHASE=PHASES.findIndex(p=>/build/i.test(p.n));
-const BUILD_START=PHW.slice(0,BUILD_PHASE<0?0:BUILD_PHASE).reduce((a,b)=>a+b,0);
-const HOLD_AT_PHASE=null; // null = follow the calendar through every phase (an index here would hold the program in that phase)
-const HOLD_END_WEEK=HOLD_AT_PHASE==null?null:PHW.slice(0,HOLD_AT_PHASE+1).reduce((a,b)=>a+b,0)-1;
-/* Phase date ranges + week labels, generated from START + PHW. */
-(function(){let w=0;const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n); // calendar days: a fixed 864e5-ms day lands on the previous date across a DST change
- PHASES.forEach((p,i)=>{
- const s=addDays(START,w*7);
- let e=addDays(START,(w+PHW[i])*7-1);
- if(i==PHASES.length-1&&e>=SEASON)e=addDays(SEASON,-1);
- const range=s.getMonth()==e.getMonth()?fmtMD(s)+'–'+e.getDate():fmtMD(s)+' – '+fmtMD(e);
- p.d=range+' (Wk '+(w+1)+(PHW[i]>1?'–'+(w+PHW[i]):'')+')';
- if(i===HOLD_AT_PHASE)p.d='from '+fmtMD(s)+' · HOLDING until '+GOAL_STR;
- else if(HOLD_AT_PHASE!=null&&i>HOLD_AT_PHASE)p.d='on hold — for a real peaking event';
- w+=PHW[i]})})();
+/* The phase the programme holds in until the goal is met, by role (null = follow the calendar through every phase).
+   TOTAL_WEEKS, BUILD_PHASE (the phase with role "build"), BUILD_START, the hold and each phase's date range are
+   derived by the engine (app/schedule.js, v186). */
+const HOLD_AT_ROLE=null;
 
 /* How each exercise is loaded (LOAD_TYPES in app/config.js) — keyed by exact exercise name. */
 const LD_BY_NAME={
@@ -97,7 +84,7 @@ const MON_VARIANTS=[
  {n:"Cable Pushdown",d:"pushdown",rx:["3×12"],t:["Triceps"],y:"Triceps finish every press; extra direct volume helps the lockout.",c:"Elbows pinned to the sides, full extension, controlled return."}]];
 
 const DAYS=[
-{k:"mon",l:"MON",time:"6 PM",focus:"Upper A — Press Focus",fin:"10 min easy cardio (optional)",map:["chest","deltF","tri","upback"],
+{k:"mon",l:"MON",rotate:true,time:"6 PM",focus:"Upper A — Press Focus",fin:"10 min easy cardio (optional)",map:["chest","deltF","tri","upback"],
  note:"Bench leads while you're fresh. Rest 2–3 min on the first two lifts, 60–90 s on the rest.",
  secs:{warm:[{n:"5 min easy bike",d:"run"},{n:"Band pull-aparts — 2×15",d:"pullapart"},{n:"Push-ups — 2×10",d:"pushup"}],
   power:[],
@@ -163,7 +150,7 @@ const GYM_SESSIONS=[
 
 /* Why section (Home) */
 const WHY=[
-{t:"How the program thinks",c:"var(--cy)",b:"Two upper and two lower days a week, each lift trained twice. Over "+TOTAL_WEEKS+" weeks the block moves from technique (P1) → volume (P2) → intensity (P3) → a deload, finishing on "+SEASON_STR+" ready to test new 5-rep maxes."},
+{t:"How the program thinks",c:"var(--cy)",b:()=>"Two upper and two lower days a week, each lift trained twice. Over "+TOTAL_WEEKS+" weeks the block moves from technique (P1) → volume (P2) → intensity (P3) → a deload, finishing on "+SEASON_STR+" ready to test new 5-rep maxes."},
 {t:"Upper A / Upper B",c:"var(--or)",b:"Pressing is the weak point, so both upper days lead with a press — flat bench on Monday, incline on Thursday — and pull-ups get two exposures a week."},
 {t:"Lower A / Lower B",c:"var(--gr)",b:"Tuesday is squat-led, Saturday is hinge-led with jumps first. Between them every big lower-body pattern is trained twice."},
 {t:"The rules that protect the whole thing",c:"var(--ye)",b:"1) Add weight only when every set hits the top of the rep range with clean form. 2) Weaker side first on single-leg work. 3) Sharp pain means stop that exercise, not push through. 4) Sleep 7–8 h — you grow between sessions, not during them."}];

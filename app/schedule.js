@@ -18,14 +18,37 @@ function localDayKey(){return fmtDayKey(new Date())}
    Everything below reads globals the data/*.js scripts must declare (docs/data-contract.md). A
    missing one would otherwise surface as a ReferenceError deep inside some render; name every
    missing global at once, show the config banner, and stop the engine here. */
-const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','SEASON_STR','PHASES','PHW','TOTAL_WEEKS',
- 'BUILD_PHASE','BUILD_START','HOLD_AT_PHASE','HOLD_END_WEEK','LD_BY_NAME','TARGETS','MON_VARIANTS','DAYS',
+const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','GOAL_STR','START','SEASON','fmtMD','SEASON_STR','PHASES','PHW',
+ 'HOLD_AT_ROLE','LD_BY_NAME','TARGETS','MON_VARIANTS','DAYS',
  'BASE_EPOCHS','GYM_SESSIONS','GYM_SESSIONS_LEGACY','GYM_REST','WEEK_OVERRIDES','DAY_TARGETS','TEE',
  'FOODS','STACK','APT','MUSCLE_GROUPS','SHAKE_PRESETS'];
 (function contractGuard(){
  const missing=DATA_CONTRACT.filter(n=>{try{return (0,eval)('typeof '+n)==='undefined'}catch(e){return true}});
  if(missing.length){cfgFail('data/*.js is missing required global'+(missing.length>1?'s':'')+': '+missing.join(', ')+' — see docs/data-contract.md');
   throw new Error('data contract: missing '+missing.join(', '))}})();
+
+/* v186: the programme's shape, DERIVED here from the data (PHW, each phase's `role`, HOLD_AT_ROLE) — a data file
+   declares none of it. The Build phase is the one with role 'build' (it was a regex on the display name, so renaming
+   "P2 · Build" silently turned the weight targets off). BUILD_PHASE < 0 (no Build phase) → the targets no-op;
+   HOLD_AT_ROLE names the phase the programme holds in until the goal is met (null = follow the calendar). */
+const TOTAL_WEEKS=PHW.reduce((a,b)=>a+b,0);
+const phaseByRole=role=>PHASES.findIndex(p=>p&&p.role===role);
+const BUILD_PHASE=phaseByRole('build');
+const BUILD_START=PHW.slice(0,BUILD_PHASE<0?0:BUILD_PHASE).reduce((a,b)=>a+b,0);
+const HOLD_AT_PHASE=HOLD_AT_ROLE==null||phaseByRole(HOLD_AT_ROLE)<0?null:phaseByRole(HOLD_AT_ROLE);
+const HOLD_END_WEEK=HOLD_AT_PHASE==null?null:PHW.slice(0,HOLD_AT_PHASE+1).reduce((a,b)=>a+b,0)-1; // last week of the held phase
+/* Phase date ranges + week labels, generated from START + PHW (never hand-typed): the last phase clamps to the day
+   before SEASON; a held phase gets an open-ended label instead of a stale past range. Fills each PHASES[i].d. */
+(function phaseRanges(){let w=0;const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n); // calendar days: a fixed 864e5-ms day lands on the previous date across a DST change
+ PHASES.forEach((p,i)=>{
+ const s=addDays(START,w*7);
+ let e=addDays(START,(w+PHW[i])*7-1);
+ if(i==PHASES.length-1&&e>=SEASON)e=addDays(SEASON,-1);
+ const range=s.getMonth()==e.getMonth()?fmtMD(s)+'–'+e.getDate():fmtMD(s)+' – '+fmtMD(e);
+ p.d=range+' (Wk '+(w+1)+(PHW[i]>1?'–'+(w+PHW[i]):'')+')';
+ if(i===HOLD_AT_PHASE)p.d='from '+fmtMD(s)+' · HOLDING until '+GOAL_STR;
+ else if(HOLD_AT_PHASE!=null&&i>HOLD_AT_PHASE)p.d='on hold — for a real peaking event';
+ w+=PHW[i]})})();
 
 /* The ONE load-type lookup: the program's LD_BY_NAME, else a custom exercise DJ created (v142, userEx). */
 function ldOf(name){return LD_BY_NAME[name]||(userEx(name)||{}).ld}
@@ -115,13 +138,13 @@ function activeOverride(dk){dk=dk||workoutDayKey();return WEEK_OVERRIDES.find(o=
    clamped to the block. wkNow is this for today. */
 function progWeekOf(dk){const p=String(dk||workoutDayKey()).split('-');
  return Math.min(TOTAL_WEEKS-1,Math.max(0,Math.floor((new Date(+p[0],+p[1]-1,+p[2],12)-START)/(7*864e5))))}
-/* The first base week's (DAYS) Monday main block rotates weekly through MON_VARIANTS. Resolved at
-   READ time for the date asked about: resolveWeek() used to write today's variant into DAYS, so
-   every past Monday read back as this week's variant. Later epochs' Mondays don't rotate. */
+/* A base day with rotate:true (v186: a field on the day, not a k==='mon' special case) has its main block
+   rotate weekly through MON_VARIANTS. Resolved at READ time for the date asked about: resolveWeek() used to
+   write today's variant into DAYS, so every past rotating day read back as this week's variant. */
 function monVariantDay(base,dk){return {...base,secs:{...base.secs,main:MON_VARIANTS[progWeekOf(dk)%MON_VARIANTS.length]}}}
 function dayObj(k,dk){dk=dk||tabDate(k);
  const days=baseDaysFor(dk);let base=days.find(d=>d.k==k);
- if(k==='mon'&&days===DAYS&&MON_VARIANTS.length)base=monVariantDay(base,dk);
+ if(base&&base.rotate&&MON_VARIANTS.length)base=monVariantDay(base,dk);
  const o=activeOverride(dk),ov=o&&o.days[k];
  let out=ov?{...base,...ov,secs:{...base.secs,...ov.secs},_ov:true}:base;
  /* v114: a gym session PICKED for this date wins over the weekday base (and over a dated override —
@@ -449,6 +472,19 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  (PROFILE.sampleDay.items||[]).forEach(i=>{if(!['kcal','p','c','f'].every(k=>typeof i[k]=='number'&&isFinite(i[k])))cfgFail('PROFILE.sampleDay item "'+i.n+'" needs numeric kcal, p, c and f — the Fuel section totals are computed from them.')});
  if(!(GOAL.bw>0&&GOAL.bfPct>0&&GOAL.bfPct<100))cfgFail('GOAL needs bw > 0 and 0 < bfPct < 100 — the Goal card bars read it.');
  if(PHW.length!==PHASES.length)cfgFail('PHW has '+PHW.length+' entries but PHASES has '+PHASES.length+' — every phase needs a week count.');
+ // v186: roles name a phase once; the hold names a real role; only a base day can rotate, and only with variants
+ const roles=PHASES.map(p=>p&&p.role).filter(r=>r!=null);
+ if(new Set(roles).size!==roles.length)cfgFail('PHASES: a role is given to more than one phase ('+roles.join(', ')+').');
+ if(HOLD_AT_ROLE!=null&&phaseByRole(HOLD_AT_ROLE)<0)cfgFail('HOLD_AT_ROLE "'+HOLD_AT_ROLE+'" is no phase\'s role — the programme follows the calendar instead.');
+ if(DAYS.some(d=>d.rotate)&&!MON_VARIANTS.length)cfgFail('A day has rotate:true but MON_VARIANTS is empty.');
+ BASE_EPOCHS.slice(1).forEach((ep,i)=>(ep.days||[]).forEach(d=>{if(d.rotate)cfgFail('BASE_EPOCHS['+(i+1)+'] '+d.k+': rotate is for the first epoch (MON_VARIANTS belongs to it).')}));
+ // v186: the routine copy and tolerances the engine shows come from PROFILE
+ const str=k=>typeof PROFILE[k]=='string'&&PROFILE[k].length>0;
+ ['finisher','weighInDay'].forEach(k=>{if(!str(k))cfgFail('PROFILE.'+k+' must be non-empty text.')});
+ const C=PROFILE.cardio||{};
+ if(!(typeof C.title=='string'&&typeof C.rulesTitle=='string'&&Array.isArray(C.activities)&&C.activities.length&&C.activities.every(a=>typeof a=='string'&&a&&!/['"<>&]/.test(a))))cfgFail('PROFILE.cardio needs title, rulesTitle and activities (plain names, no quotes or markup).');
+ const V=PROFILE.verdict||{};
+ if(!(['proteinShortG','kcalOver','kcalUnder'].every(k=>typeof V[k]=='number'&&V[k]>=0)&&typeof V.proteinFix=='string'&&typeof V.overFix=='string'))cfgFail('PROFILE.verdict needs proteinShortG, kcalOver, kcalUnder (numbers ≥ 0), proteinFix and overFix (text).');
  const chk=(list,where)=>(list||[]).forEach(e=>{if(e&&Array.isArray(e.rx)&&e.rx.length!==1&&e.rx.length!==PHASES.length)cfgFail('"'+e.n+'" ('+where+'): '+e.rx.length+' rx entries — needs 1 or '+PHASES.length+'.')});
  const dRx=/^\d{4}-\d{2}-\d{2}$/;
  if(DAYS.length!==7||new Set(DAYS.map(d=>d.k)).size!==7||DAYS.some(d=>!WD_KEYS.includes(d.k)))cfgFail('DAYS must list the 7 weekday keys once each — tabDate() derives the week from DAYS[0].k.');
@@ -515,7 +551,8 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  });
 })();
 
-function whyList(){return epochFor().why}
+/* v186: a Why body that names a value the engine derives (TOTAL_WEEKS…) is a function, called at render. */
+function whyList(){return epochFor().why.map(w=>typeof w.b==='function'?{...w,b:w.b()}:w)}
 
 
 
@@ -617,7 +654,7 @@ function setDay(k){day=k;sec=defaultSec(dayObj(k));
 function renderDay(){
  const D=dayObj(day);
  $("dfocus").textContent=D.focus;
- $("dmeta").textContent="⏰ "+D.time+" · finish: "+(D.fin||"stairmaster 10–20 min → sauna 15–20 min");
+ $("dmeta").textContent="⏰ "+D.time+" · finish: "+(D.fin||PROFILE.finisher); // v186: the default finisher is PROFILE copy
  $("mmap").innerHTML=bodyMapHtml(D.map,mapAlso(D));
  const tt=$("sessRow");
  /* v114: on TODAY's tab, in an epoch with sessionPicker, this row is the gym-session picker — tap

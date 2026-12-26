@@ -1,5 +1,5 @@
 /* app/food.js — bodyweight + cardio logs, the food log, meal capture (pending meals, photos queued in IndexedDB), local drafts, the auto-fill status strip, Meal History and the food CSV. */
-/* Weekly bodyweight log — Home, Sunday-morning weigh-ins, localStorage only, this phone. */
+/* Weekly bodyweight log — Home, weigh-ins on PROFILE.weighInDay morning, localStorage only, this phone. */
 function loadBW(){return readList('dj-bw-log')}
 /* v176: the one weigh-in check (the Home box, the row edit, the inbox; inbox.py mirrors it): a real day, not after
    today, and a weight above 0 and at most BW_MAX lb. raw = what was typed, for the message. -> the problems ([] = fine). */
@@ -53,7 +53,7 @@ function renderBW(){
   const dcol=delta==null?"var(--mu)":delta<0?"var(--info)":delta>0.75?"var(--or)":"var(--gr)";
   if(e.d===_bwEditD)return `<div class="logentry">${bwEditForm(e)}</div>`;
   return `<div class="logentry"><div style="flex:1"><div class="logdate" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" onclick="editBW(${escAttr(JSON.stringify(e.d))})">${e.d}</div><div class="logtxt"><b style="font-size:16px">${e.w}</b> lb${delta!=null?` <span style="color:${dcol};font-weight:700;font-size:12.5px">${dtxt} lb</span>`:""}</div></div><button class="del" aria-label="Delete weigh-in" onclick="delBW(${escAttr(JSON.stringify(e.d))})">×</button></div>`
- }).join(""):`<div class="small" style="margin-top:2px">No weigh-ins yet — log Sunday morning's number here.</div>`}
+ }).join(""):`<div class="small" style="margin-top:2px">No weigh-ins yet — log ${PROFILE.weighInDay} morning's number here.</div>`}
 
 /* Cardio & sauna log — stairmaster/bike/sauna minutes, localStorage only, this phone.
    Uses localDayKey (done in-session with the workout), rides device-logs via the dj- prefix. */

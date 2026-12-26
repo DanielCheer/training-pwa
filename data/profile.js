@@ -80,6 +80,12 @@ const PROFILE={
  shakes:{title:"Shakes",
   paras:["<b style=\"color:var(--tx)\">Post-workout:</b> 1 scoop whey + 1 cup milk ≈ <b style=\"color:var(--tx)\">32g protein · ~242 kcal</b>. Have it within an hour of training if dinner is far off."],
   warn:""},
+ /* v186: routine copy and tolerances the engine shows (they were literals in app/*.js) */
+ finisher:"stairmaster 10–20 min → sauna 15–20 min",   // a day's "finish:" line when the day names none
+ weighInDay:"Sunday",                                  // the weigh-in morning the empty Bodyweight card asks for
+ cardio:{title:"Cardio &amp; Sauna",rulesTitle:"Sauna + Stairmaster Rules",activities:["Stairmaster","Sauna","Bike","Run"]},
+ verdict:{proteinShortG:5,kcalOver:150,kcalUnder:200,  // the day review's slack around DAY_TARGETS
+  proteinFix:"a shake would fix it",overFix:"ease off tomorrow to keep the slow-bulk clean"},
  cardioRules:"Optional: 10–20 min easy cardio after lifting, or a sauna session if your gym has one. Drink an extra glass or two of water afterwards."
 };
 

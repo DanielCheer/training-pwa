@@ -199,19 +199,16 @@ function dragEnd(){if(!_drag)return;const d=_drag;_drag=null;clearTimeout(d.time
    bottom of the Plan page. renderContent() drops it into #content when the cardio tab is active,
    then renderCardio() fills #cardioList (a no-op on other tabs, where #cardioList doesn't exist). */
 function cardioSectionHtml(){return `<div class="card">
- <div class="stitle" style="color:var(--or)">Cardio &amp; Sauna</div>
+ <div class="stitle" style="color:var(--or)">${PROFILE.cardio.title}</div>
  <div class="small" style="margin-bottom:8px">Enter minutes, then tap the activity.</div>
  <label class="vh" for="cardioMin">Minutes</label><input id="cardioMin" type="number" inputmode="numeric" placeholder="minutes" class="inp" style="width:100%;margin-bottom:8px">
  <div style="display:flex;flex-wrap:wrap;gap:6px">
-  <button class="btn sec grow" onclick="addCardio('Stairmaster')">Stairmaster</button>
-  <button class="btn sec grow" onclick="addCardio('Sauna')">Sauna</button>
-  <button class="btn sec grow" onclick="addCardio('Bike')">Bike</button>
-  <button class="btn sec grow" onclick="addCardio('Run')">Run</button>
- </div>
+${PROFILE.cardio.activities.map(a=>`  <button class="btn sec grow" onclick="addCardio('${a}')">${a}</button>
+`).join('')} </div>
  <div id="cardioList"></div>
 </div>
 <div class="card">
- <div class="stitle" style="color:var(--pu)">Sauna + Stairmaster Rules</div>
+ <div class="stitle" style="color:var(--pu)">${PROFILE.cardio.rulesTitle}</div>
  <div class="small">${PROFILE.cardioRules}</div>
 </div>`}
 
@@ -1131,14 +1128,14 @@ function dayVerdict(t){
  if(!t.n)return "No meals logged for today yet — nothing to review.";
  const P=t.prov,ap=t.draft.n?'≈':'',unk=t.unknown.length,en=t.draft.n;
  const kcal=Math.round(P.kcal),p=Math.round(P.p),kl=DAY_TARGETS.kcal[0],kh=DAY_TARGETS.kcal[1],pl=DAY_TARGETS.p[0],ph=DAY_TARGETS.p[1];
- const bits=[];
- if(p<pl-5){if(!unk)bits.push("**"+ap+(pl-p)+"g short on protein** — a shake would fix it")}
+ const V=PROFILE.verdict,bits=[]; // v186: the tolerances and the advice are PROFILE's
+ if(p<pl-V.proteinShortG){if(!unk)bits.push("**"+ap+(pl-p)+"g short on protein** — "+V.proteinFix)}
  else if(p>ph)bits.push(ap+"protein above target");
  else bits.push(ap+"protein on point");
- if(kcal>kh+150)bits.push("**"+ap+(kcal-kh)+" kcal over** — ease off tomorrow to keep the slow-bulk clean");
- else if(kcal<kl-200){if(!unk)bits.push(ap+(kl-kcal)+" kcal under — a bit light")}
+ if(kcal>kh+V.kcalOver)bits.push("**"+ap+(kcal-kh)+" kcal over** — "+V.overFix);
+ else if(kcal<kl-V.kcalUnder){if(!unk)bits.push(ap+(kl-kcal)+" kcal under — a bit light")}
  else bits.push(ap+"calories in range");
- const good=!unk&&p>=pl-5&&kcal>=kl-200&&kcal<=kh+150;
+ const good=!unk&&p>=pl-V.proteinShortG&&kcal>=kl-V.kcalUnder&&kcal<=kh+V.kcalOver;
  const incomplete=unk?"**"+unk+" meal"+(unk==1?"":"s")+" not counted yet** ("+mealNames(t.unknown)+") — no under-target call until "+(unk==1?"it is":"they are")+" counted. ":"";
  const est=en?"Includes "+en+" local estimate"+(en==1?"":"s")+" ("+mealNames(t.est)+") — ≈ until Claude counts "+(en==1?"it":"them")+". ":"";
  return incomplete+est+(bits.length?(good?"Solid day — ":"Heads up — ")+bits.join(", ")+".":"");

@@ -1,5 +1,5 @@
 /* Public harness section — the Home hero status line (heroStatus() in app/main.js) is derived from
-   START/SEASON/HOLD_AT_PHASE/GOAL, never a literal: a countdown while the calendar runs toward SEASON,
+   START/SEASON/HOLD_AT_PHASE (v186: derived from the data's HOLD_AT_ROLE)/GOAL, never a literal: a countdown while the calendar runs toward SEASON,
    and a "week N · holding at <phase> until <goal>" / "in-season · week N" line once the program holds
    or the season has started. It must never read "0 days to …". The words around SEASON come from
    PROFILE.seasonWords (default "to the season" / "in-season"). Patches flip the demo program into each
@@ -10,13 +10,14 @@ const probe='({cd:document.getElementById("cd").textContent,season:+SEASON,start
  'holdName:HOLD_AT_PHASE==null?null:PHASES[HOLD_AT_PHASE].n.split(" · ").pop(),goal:GOAL_STR,wk:wkNow,'+
  'to:(PROFILE.seasonWords||{}).to||"to the season",during:(PROFILE.seasonWords||{}).during||"in-season",'+
  'edge:[heroStatus(new Date(SEASON.getTime()-1)),heroStatus(new Date(SEASON.getTime())),heroStatus(new Date(SEASON.getTime()+7*864e5))]})';
-const HOLD=s=>s.replace(/const HOLD_AT_PHASE=null;/,'const HOLD_AT_PHASE=BUILD_PHASE;');
-const NOHOLD=s=>s.replace(/const HOLD_AT_PHASE=BUILD_PHASE;/,'const HOLD_AT_PHASE=null;');
-const cases=[['calendar running',NOHOLD],['held at Build',HOLD]];
-for(const [label,patch] of cases){
+const HOLD=s=>s.replace(/const HOLD_AT_ROLE=null;/,'const HOLD_AT_ROLE="build";');
+const NOHOLD=s=>s.replace(/const HOLD_AT_ROLE="build";/,'const HOLD_AT_ROLE=null;');
+const cases=[['calendar running',NOHOLD,false],['held at Build',HOLD,true]];
+for(const [label,patch,held] of cases){
  const n=run(MOD,2026,9,26,{probe,patch});
  if(n.fatal){ok(false,label+': threw '+n.fatal.split('\n')[0]);continue}
  const P=n.probe,days=Math.ceil((P.season-P.now)/864e5);
+ ok((P.hold!=null)===held,label+': the patch put the programme in that state (HOLD_AT_PHASE '+P.hold+')'); // a patch that no longer matches the data can't pass silently
  ok(!/\b0 days/.test(P.cd)&&!P.edge.some(t=>/\b0 days/.test(t)),label+': never "0 days '+P.to+'" (now: "'+P.cd+'"; around SEASON: '+P.edge.map(t=>'"'+t+'"').join(', ')+')');
  const inSeason=P.now>=P.season,seasonWk=Math.floor((P.now-P.season)/(7*864e5))+1;
  if(P.hold==null){

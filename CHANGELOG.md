@@ -2,6 +2,19 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v186
+- The data files hold data; the engine derives. `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE`,
+  `HOLD_END_WEEK` and every phase's date range moved from `data/program.js` to `app/schedule.js`. The Build phase is
+  the one with `role:'build'` (it was `/build/i` on the display name, so a rename turned the targets off); the hold is
+  named by role (`HOLD_AT_ROLE`). A day rotates through `MON_VARIANTS` because it says `rotate:true` (it was
+  `k==='mon'` on the first epoch). A Why body that names a derived value is a function, called at render.
+- Routine copy and tolerances that were literals in `app/*.js` are `PROFILE`'s: the default finisher, the weigh-in
+  day, the Cardio tab's title, activities and rules title, and the day verdict's slack (5 g protein, +150 / −200 kcal)
+  and advice. Each is checked at load (a config error if missing). `GOAL_STR` joins the data contract.
+- No visible change: both render snapshots are byte-identical.
+- Tests: harness P76; P6 checks its patches still change the hold; private sections 01, 08, 26, 40, 41 follow the
+  new names.
+
 ## v185
 - The phone's Google Sheet sync is removed (plan decision 2): `syncToSheet`, the Sheet URL field and its Home
   section, `apps-script.gs`, and the `server-synced.json` channel (no longer served). It was not configured on the
