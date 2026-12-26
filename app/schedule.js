@@ -74,6 +74,13 @@ const CUSTOM_SEC=(SECTIONS.find(s=>s.custom)||{}).k;
    program (not a check-only list, not the cardio logger, not the custom workout's own section). */
 const EDIT_SECS=SECTIONS.filter(x=>!x.chkOnly&&!x.special&&!x.custom).map(x=>x.k);
 const EXLOG_SLOT_RX=new RegExp('^('+DAYS.map(d=>d.k).join('|')+')('+SECTIONS.map(s=>s.k).join('|')+')(\\d+)$');
+/* v189: an exercise card's id is its tab's day key + section key + programmed index — built and read only here. */
+function cardId(dk,sk,i){return dk+sk+i}
+function parseCardId(id){const m=EXLOG_SLOT_RX.exec(id);return m?{day:m[1],sec:m[2],idx:+m[3]}:null}
+/* v189: the session a resolved day shows (its pick, else the base day's default), or null. */
+function sessOf(D){return D._sess||D.sess||null}
+/* v189: is the open tab today's weekday? (only today's tab can log, swap, add or remove) */
+function isTodayTab(){return day===wdKeyOf(workoutDayKey())}
 
 /* sanityCheck() runs below, AFTER WEEK_OVERRIDES is defined, so it can validate override days too. */
 
@@ -88,7 +95,7 @@ function baseDaysFor(dk){return epochFor(dk).days}
 const WD_KEYS=["sun","mon","tue","wed","thu","fri","sat"];
 function wdKeyOf(dk){const p=String(dk||'').split('-');return WD_KEYS[new Date(+p[0],+p[1]-1,+p[2],12).getDay()]}
 /* v176: a real calendar day YYYY-MM-DD (2026-02-30 is not). The one check: sets, weigh-ins, the inbox. */
-function isRealDay(d){return typeof d=='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&fmtDayKey(new Date(d+'T12:00:00'))===d}
+function isRealDay(d){return typeof d=='string'&&DATE_RX.test(d)&&fmtDayKey(new Date(d+'T12:00:00'))===d}
 /* The real date of weekday k in the DAYS week (it starts at DAYS[0].k) that contains refDk (default
    today). The day tabs ARE that week, so a tab other than today's resolves epochs, overrides and picks
    on the date it stands for — Friday's tab on a Thursday shows Friday's program, not Thursday's era. */
@@ -103,7 +110,7 @@ function pickedSession(dk){try{return localStorage.getItem(sessKey(dk))}catch(e)
 function sessionById(id){return id?(GYM_SESSIONS.find(x=>x.id===id)||(GYM_REST.id===id?GYM_REST:null)||GYM_SESSIONS_LEGACY.find(x=>x.id===id)||null):null}
 /* What a date actually resolved to: its pick, else its weekday's default session (a base day can name
    one with `sess`). null on a day with neither. */
-function effectiveSession(dk){const D=dayObj(wdKeyOf(dk),dk);return D._sess||D.sess||null}
+function effectiveSession(dk){return sessOf(dayObj(wdKeyOf(dk),dk))}
 /* Suggest the session after the last one trained (a pick or a weekday default, skipping a rest pick),
    looking back no further than the first epoch with a picker — so the suggestion is always "the one
    you haven't done", with no manual bookkeeping. A session whose `avoid` lists today's weekday is never
@@ -264,11 +271,6 @@ function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(na
    region ranking; the body map of a custom workout lights primary regions only (applyCustom), for both kinds. */
 function regionsOf(name){const e=exLibrary().get(name)||{};if(e.region)return [e.region,...(e.regions||[])];
  const tags=e.t||[];return Object.keys(MUSCLE_GROUPS).filter(r=>MUSCLE_GROUPS[r].some(t=>tags.includes(t)))}
-/* v172 (decision 4): the body map's "also works" step — the other muscles (`regions`, v153) of the custom exercises on
-   the day, minus the day's main regions. Program exercises carry no secondary data, so a programme day stays two-step. */
-function mapAlso(D){const lib=exLibrary(),main=D.map||[],out=new Set();
- Object.values(D.secs||{}).forEach(list=>(list||[]).forEach(e=>{const u=e&&lib.get(e.n);if(u&&u._user)(u.regions||[]).forEach(r=>{if(!main.includes(r))out.add(r)})}));
- return [...out]}
 function primaryRegion(name){const e=exLibrary().get(name)||{};if(e.region)return e.region;
  for(const t of e.t||[]){const r=Object.keys(MUSCLE_GROUPS).find(r=>MUSCLE_GROUPS[r].includes(t));if(r)return r}return null}
 /* Same-muscle options: every exercise that works NAME's primary region; those whose own primary region it
@@ -287,7 +289,7 @@ const ORDER_KEY=LS_NS+'order';
 /* v146: the custom section's list belongs to one date, so its order is kept per date ("<date>|cust"). v147: so is the
    order of a section that gained exercises for the day ("<date>|<section>"): a move there never rewrites the session's
    own order, which the next date of that session uses. */
-function sessionOrderKey(D,sk,dk){dk=dk||tabDate(D.k);return (D._sess||D.sess||D.k)+'|'+epochFor(dk).from+'|'+sk}
+function sessionOrderKey(D,sk,dk){dk=dk||tabDate(D.k);return (sessOf(D)||D.k)+'|'+epochFor(dk).from+'|'+sk}
 function dateOrderKey(dk,sk){return dk+'|'+sk}
 function customOrderKey(dk){return dateOrderKey(dk,CUSTOM_SEC)}
 function hasDayAdds(list){return (list||[]).some(e=>e&&e._add)}
@@ -469,7 +471,7 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
    activates — both should shout, not slip. */
 (function sanityCheck(){
  ['bw','bfPct','lean'].forEach(k=>{if(!(typeof (PROFILE.scan||{})[k]=='number'&&isFinite(PROFILE.scan[k])))cfgFail('PROFILE.scan.'+k+' must be a number — the Goal card bars read it.')});
- (PROFILE.sampleDay.items||[]).forEach(i=>{if(!['kcal','p','c','f'].every(k=>typeof i[k]=='number'&&isFinite(i[k])))cfgFail('PROFILE.sampleDay item "'+i.n+'" needs numeric kcal, p, c and f — the Fuel section totals are computed from them.')});
+ (PROFILE.sampleDay.items||[]).forEach(i=>{if(!MACROS.every(k=>typeof i[k]=='number'&&isFinite(i[k])))cfgFail('PROFILE.sampleDay item "'+i.n+'" needs numeric kcal, p, c and f — the Fuel section totals are computed from them.')});
  if(!(GOAL.bw>0&&GOAL.bfPct>0&&GOAL.bfPct<100))cfgFail('GOAL needs bw > 0 and 0 < bfPct < 100 — the Goal card bars read it.');
  if(PHW.length!==PHASES.length)cfgFail('PHW has '+PHW.length+' entries but PHASES has '+PHASES.length+' — every phase needs a week count.');
  // v186: roles name a phase once; the hold names a real role; only a base day can rotate, and only with variants
@@ -486,11 +488,10 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  const V=PROFILE.verdict||{};
  if(!(['proteinShortG','kcalOver','kcalUnder'].every(k=>typeof V[k]=='number'&&V[k]>=0)&&typeof V.proteinFix=='string'&&typeof V.overFix=='string'))cfgFail('PROFILE.verdict needs proteinShortG, kcalOver, kcalUnder (numbers ≥ 0), proteinFix and overFix (text).');
  const chk=(list,where)=>(list||[]).forEach(e=>{if(e&&Array.isArray(e.rx)&&e.rx.length!==1&&e.rx.length!==PHASES.length)cfgFail('"'+e.n+'" ('+where+'): '+e.rx.length+' rx entries — needs 1 or '+PHASES.length+'.')});
- const dRx=/^\d{4}-\d{2}-\d{2}$/;
  if(DAYS.length!==7||new Set(DAYS.map(d=>d.k)).size!==7||DAYS.some(d=>!WD_KEYS.includes(d.k)))cfgFail('DAYS must list the 7 weekday keys once each — tabDate() derives the week from DAYS[0].k.');
  if(!Array.isArray(BASE_EPOCHS)||!BASE_EPOCHS.length||BASE_EPOCHS[0].from!=='')cfgFail('BASE_EPOCHS must be a non-empty list whose first epoch has from:"".');
  (BASE_EPOCHS||[]).forEach((ep,i)=>{
-  if(i&&(!dRx.test(ep.from||'')||ep.from<=BASE_EPOCHS[i-1].from))cfgFail('BASE_EPOCHS['+i+'].from "'+ep.from+'" must be YYYY-MM-DD and after the previous epoch.');
+  if(i&&(!DATE_RX.test(ep.from||'')||ep.from<=BASE_EPOCHS[i-1].from))cfgFail('BASE_EPOCHS['+i+'].from "'+ep.from+'" must be YYYY-MM-DD and after the previous epoch.');
   if(!Array.isArray(ep.days)||!Array.isArray(ep.why))cfgFail('BASE_EPOCHS['+i+'] needs days[] and why[].');
   (ep.days||[]).forEach(d=>Object.entries(d.secs).forEach(([sname,l])=>chk(l,(i?'v'+(i+1)+' ':'')+d.k+'/'+sname)));
   // a weekday that names a default session must BE that session: same secs object, a live id, a picker to change it
@@ -546,7 +547,7 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
   if(tg.inc!==undefined&&!(typeof tg.inc=='number'&&isFinite(tg.inc)&&tg.inc>0))cfgFail('TARGETS "'+n+'".inc must be a positive step.');
   if(tg.inc!==undefined&&c.inc===null)cfgFail('TARGETS "'+n+'" sets inc, but its load type ('+ldOf(n)+') never auto-ramps — drop the inc.');});
  WEEK_OVERRIDES.forEach((o,i)=>{
-  if(!dRx.test(o.from||'')||!dRx.test(o.to||''))cfgFail('WEEK_OVERRIDES['+i+'] bad date range "'+o.from+'".."'+o.to+'" — need YYYY-MM-DD or it never activates.');
+  if(!DATE_RX.test(o.from||'')||!DATE_RX.test(o.to||''))cfgFail('WEEK_OVERRIDES['+i+'] bad date range "'+o.from+'".."'+o.to+'" — need YYYY-MM-DD or it never activates.');
   Object.entries(o.days||{}).forEach(([dk,dv])=>Object.entries((dv&&dv.secs)||{}).forEach(([sname,l])=>chk(l,'override '+dk+'/'+sname)));
  });
 })();
@@ -605,7 +606,6 @@ function dayRoll(){const t=workoutDayKey();if(t===doneDay)return false;
  const nowToday=wdKeyOf(t);
  if(day===wasToday&&DAYS.some(d=>d.k===nowToday)){day=nowToday;sec=defaultSec(dayObj(day));saveView()}
  return true}
-const $=id=>document.getElementById(id);
 
 /* Current program week (0-based) + phase, derived from START/PHW. Global on purpose (targets, hero,
    timeline). resolveWeek() so the day-roll hook can re-run it without a reload; called at
@@ -662,7 +662,7 @@ function renderDay(){
     session (`sess`) lights it; on a day without one, the un-picked state marks nextSession() so the
     rotation self-advances. GYM_REST's chip on a default day STORES the skip (history shows it); on a
     day without a default it just clears the pick. Hidden everywhere else. */
- if(day===wdKeyOf(workoutDayKey())&&epochFor().sessionPicker){
+ if(isTodayTab()&&epochFor().sessionPicker){
   const eff=pickedSession()||D.sess||null,sug=eff?null:nextSession();
   tt.style.display="flex";
   tt.innerHTML=GYM_SESSIONS.map(s=>`<button class="${eff===s.id?'on':''}" onclick="setGymSession('${s.id}')">${s.lbl}${s.id===sug?' ·next':''}</button>`).join('')

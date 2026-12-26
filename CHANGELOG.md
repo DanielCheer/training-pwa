@@ -2,6 +2,19 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v189
+- Module split (pure moves, no behaviour change; snapshots identical on both data sets): `app/util.js` (`$`,
+  `escHtml`, `escAttr`, `DATE_RX`, `validPlates`), `app/server.js` (`HAS_SERVER`, `serverHas`, from `food.js`),
+  `app/body.js` (the muscle map, from `diagrams.js`, and `mapAlso`, from `schedule.js`), `app/nutrition.js`
+  (`dayFoodTotals`, `rngTag`, `dayVerdict`, from `plan.js`). index.html and the sw.js SHELL load them.
+- One helper each: `cardId` / `parseCardId` (every card id is built and read by them; `exAt` returns null for a
+  picker's pseudo id), `sessOf`, `isTodayTab`, `topSet` (the two top-set reducers), `validPlates` (the two inbox
+  copies), `DATE_RX` (eight copies), and `MACROS` in the shared block (four JS copies; `inbox.MACROS` is
+  `food_common.MACROS`, pinned to it).
+- A13: `SERVER_FEATURES` is the one list of server features. A `SERVER` key off it, a non-boolean flag, or
+  `serverHas()` asked about a non-feature is a CONFIG ERROR (a typo used to switch a feature off silently).
+- Tests: harness P77; pytest: every `app/*.js` is loaded by index.html and in SHELL; the MACROS pin.
+
 ## v188 (serve.py restart; the watchdog's port change takes effect at its next restart)
 - `worker_common.py`: the worker registry (`WORKERS`, one line per background worker) and `WorkerPaths` (script,
   state file, lock, poke, off switch and log by one naming rule), one log maker (`make_log`), one `spawn_if_work`, and

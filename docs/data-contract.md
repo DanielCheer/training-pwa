@@ -71,7 +71,8 @@ numbers into the prose: they go stale the day the targets move).
 
 `SERVER=null` is a static checkout (the public demo): no phone→PC push, no shared-log inbox, no
 auto-fill, no drafts, no photo upload; the Meals tab's status strip says so. Network paths additionally need
-an http(s) origin (`HAS_SERVER`). The service worker registers on any http(s) origin regardless, so the
+an http(s) origin (`HAS_SERVER`). v189: the keys are `SERVER_FEATURES` (`app/server.js`); any other key, or a flag
+that is not `true`/`false`, is a CONFIG ERROR (a typo used to switch a feature off without a word). The service worker registers on any http(s) origin regardless, so the
 demo works offline.
 
 ## `data/program.js`

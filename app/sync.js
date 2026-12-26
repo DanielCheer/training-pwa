@@ -84,7 +84,7 @@ function loadImportedLedger(){
  if(isQuarantined(IMPORTED_KEY))return null;
  const m=new Map(),t=localDayKey();
  if(Array.isArray(v)){v.forEach(id=>{if(typeof id=='string')m.set(id,t)});m.legacy=true}
- else for(const id of Object.keys(v))m.set(id,typeof v[id]=='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v[id])?v[id]:t);
+ else for(const id of Object.keys(v))m.set(id,typeof v[id]=='string'&&DATE_RX.test(v[id])?v[id]:t);
  return m}
 function saveImportedLedger(m){return lsSet(IMPORTED_KEY,JSON.stringify(Object.fromEntries(m)))}
 function importedIds(){const m=loadImportedLedger();return m?[...m.keys()]:[]}
@@ -131,7 +131,7 @@ function applySharedEntries(entries){
  for(const e of todo){
   if(!e||typeof e.id!='string'||imported.has(e.id))continue;
   if(e.type!==undefined&&!Object.prototype.hasOwnProperty.call(INBOX_HANDLERS,e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);status.push([e.id,'waiting','unknown type '+e.type+' (needs a newer app)']);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
-  if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');status.push([e.id,'rejected','no valid date']);continue}
+  if(typeof e.date!='string'||!DATE_RX.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');status.push([e.id,'rejected','no valid date']);continue}
   let res;
   try{res=(e.type===undefined?inboxMeal:INBOX_HANDLERS[e.type])(e)}
   catch(err){
@@ -161,7 +161,7 @@ function inboxWorkout(e){ // Claude-reported sets (e.g. told in chat) merge into
  if(unknown)return inRetry('"'+e.exercise+'" is not in the exercise library yet (a custom-session or day-edit entry defines it)'); // it may be defined by a later entry
  if(problems.length){console.error('shared-log: workout '+e.id+' refused: '+problems.join('; '));return inRejected(problems.join('; '))}
  const wu=e.wu===true; // v152: a warm-up / hold set — logged, never a working set (isWorkSet)
- if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))rec.plates={base:e.plates.base,side:e.plates.side};
+ if(validPlates(e.plates))rec.plates={base:e.plates.base,side:e.plates.side};
  if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one, nor a warm-up (v152)
   if(d&&rec.sec==null&&!wu)rec.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(!d?'malformed':rec.sec!=null?'on a timed set':'on a warm-up set')+' — the set is logged without them')}
  wlog.push({...rec,...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...(wu?{wu:true}:{}),src:'c'});
@@ -182,7 +182,7 @@ function inboxWorkoutUpdate(e){ // correct an existing logged set in place, by e
  if(typeof e.unit=='string')tgt.unit=e.unit;
  if(typeof e.ld=='string')tgt.ld=e.ld;
  if(typeof e.note=='string')tgt.note=e.note;
- if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))tgt.plates={base:e.plates.base,side:e.plates.side};
+ if(validPlates(e.plates))tgt.plates={base:e.plates.base,side:e.plates.side};
  return inboxSave('dj-workout-log',wlog,{workout:true})}
 function inboxWorkoutDrops(e){ // v136: add drop sets to an existing logged set, by entry id (appended to any it has)
  const d=validDrops(e.drops);
@@ -217,7 +217,7 @@ function inboxWeigh(e){ // Sunday fasted weigh-in reported by Claude (bodyweight
  blog.push({d:e.date,w:e.w});blog.sort((a,b)=>b.d.localeCompare(a.d));
  return inboxSave('dj-bw-log',blog,{bw:true})}
 function inboxFoodMove(e){ // v118: re-date a meal logged under the wrong food day. e.date = destination, e.from = where it sits now; the entry moves whole (id, photo, macros, pending). v151: moveFoodEntry (app/food.js) does it; the meal keeps moved {from, why?} for its row
- if(typeof e.target!='string'||typeof e.from!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.from)||e.from===e.date){console.error('food-move malformed, ignored: '+e.id);return inRejected('malformed')}
+ if(typeof e.target!='string'||typeof e.from!='string'||!DATE_RX.test(e.from)||e.from===e.date){console.error('food-move malformed, ignored: '+e.id);return inRejected('malformed')}
  if(!inboxList('dj-foodlog-'+e.from)||!inboxList('dj-foodlog-'+e.date))return inRetry('food day unreadable');
  const r=moveFoodEntry(e.target,e.from,e.date,{why:e.why});
  if(r==='missing'){
@@ -236,10 +236,10 @@ function inboxFoodUpdate(e){ // patch an existing meal in place (macros/photo), 
  const tgt=flog[idx];
  if(e.ifPending===true&&!tgt.pending)return inSuperseded('counted on the phone'); // v177: the meal count's numbers never overwrite a meal DJ counted himself
  if(typeof e.n=='string')tgt.n=e.n;
- ['kcal','p','c','f',...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
+ [...MACROS,...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
  if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
  if(typeof e.dateNote=='string'&&e.dateNote)tgt.dateNote=e.dateNote.slice(0,200); // v151: the PC refused a day the description stated (the row says why)
- if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
+ if(MACROS.every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
  return inboxSave(fk,flog,{today:e.date==todayKey()||fk==='dj-foodlog-'+todayKey()})}
 /* v177 correction types. Each patches or deletes ONE record by `target`. An optional `expect` {field: value} must
    match the record as it is now (the PC saw that version), else the entry is rejected and the record left alone: an
@@ -377,7 +377,7 @@ function importDayEdit(e){
    if(!slot)return bad('"'+x.n+'" is not in '+e.date+'\'s workout')}
   const m=SWAP_SLOT_RX.exec(slot);
   if(D.secs[m[1]][+m[2]]._rm||rm.some(r=>r.slot===slot))continue; // already removed
-  rm.push({slot,n:x.n,sess:D._sess||D.sess||null,at,src:'c'})}
+  rm.push({slot,n:x.n,sess:sessOf(D),at,src:'c'})}
  if(add.length===rec.add.length&&rm.length===rec.rm.length)return inNoop('nothing new'); // already applied
  const r={...rec,add,rm},why=validDayEdit(r);if(why)return bad(why);
  if(!saveUserExercises(def.newEx)||!saveDayEdit(e.date,r))return inRetry('store full');

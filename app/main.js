@@ -35,7 +35,7 @@ function withTargets(s){return String(s||'').replace(/\{(kcal|p|c|f)\}/g,(m,k)=>
    last scan (PROFILE.scan), each labelled with where its number came from. Progress = the nearer of
    now/goal over the farther one, so it reads right for a gain and a cut alike. Re-rendered by
    renderBW() whenever the weigh-in log changes. */
-function latestWeighIn(){return loadBW().filter(e=>e&&/^\d{4}-\d{2}-\d{2}$/.test(e.d)&&typeof e.w=='number'&&isFinite(e.w)&&e.w>0).reduce((b,e)=>!b||e.d>b.d?e:b,null)}
+function latestWeighIn(){return loadBW().filter(e=>e&&DATE_RX.test(e.d)&&typeof e.w=='number'&&isFinite(e.w)&&e.w>0).reduce((b,e)=>!b||e.d>b.d?e:b,null)}
 function goalBars(){
  const S=PROFILE.scan,bw=latestWeighIn(),w=bw?bw.w:S.bw,leanGoal=rnd1(GOAL.bw*(1-GOAL.bfPct/100));
  const pct=(a,b)=>Math.round(Math.min(a,b)/Math.max(a,b)*100),scan='scan '+S.date;

@@ -14,10 +14,9 @@
 function carEsc(v){return escHtml(String(v==null?'':v)).replace(/"/g,'&quot;')}
 function carNum(v,dp){return v==null||!isFinite(v)?'—':Number(v).toLocaleString('en-CA',{minimumFractionDigits:dp||0,maximumFractionDigits:dp||0})}
 function carDayDate(d){return new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))}
-const CAR_DATE_RX=/^\d{4}-\d{2}-\d{2}$/;
 /* 'YYYY-MM-DD' → "Dec 18" (the year only when it is not today's). */
 function carDate(d,today){
- if(typeof d!=='string'||!CAR_DATE_RX.test(d))return '—';
+ if(typeof d!=='string'||!DATE_RX.test(d))return '—';
  const o={month:'short',day:'numeric'};if(today&&d.slice(0,4)!==today.slice(0,4))o.year='numeric';
  return carDayDate(d).toLocaleDateString('en-US',o)}
 function carAddDays(d,n){const x=carDayDate(d);x.setDate(x.getDate()+n);return fmtDayKey(x)}
@@ -225,7 +224,7 @@ function carReadForm(pre,kind){
  const val=k=>String($(pre+'-'+k).value==null?'':$(pre+'-'+k).value).trim();
  const num=(k,label,whole)=>{const raw=val(k).replace(/[$,\s]/g,'');if(!raw){c[k]=null;return}
   const n=Number(raw);if(isFinite(n)&&n>=0&&(!whole||Number.isInteger(n)))c[k]=n;else bad.push(label)};
- const d=val('date');if(CAR_DATE_RX.test(d))c.date=d;else bad.push('date');
+ const d=val('date');if(DATE_RX.test(d))c.date=d;else bad.push('date');
  num('odometer','odometer km',true);
  if(kind==='fill'){
   num('pumpTotal','pump total');num('paid','you paid');num('litres','litres');num('centsPerL','¢/L');
@@ -233,7 +232,7 @@ function carReadForm(pre,kind){
   const f=val('full');c.full=f==='yes'?true:f==='no'?false:null;
   const g=val('gauge'),t=val('to');c.gaugeBefore=g===''?null:+g;c.filledTo=t===''?null:+t;
   const lc=val('lcalc');c.litresCalc=lc!==''&&c.litres!=null&&Number(lc)===c.litres}
- else{const fd=val('fillDate');c.fillDate=CAR_DATE_RX.test(fd)?fd:null}
+ else{const fd=val('fillDate');c.fillDate=DATE_RX.test(fd)?fd:null}
  return bad.length?{err:'Check: '+bad.join(', ')}:{c}}
 
 /* ── pending entries: what the PC made of each one ── */
@@ -242,7 +241,7 @@ const CAR_SUGGEST_FIELDS=['litres','centsPerL','date'];
 function carProblemHTML(id,p){
  let btn='';
  if(p.code==='full-hint')btn=` <button type="button" class="efno" onclick="carSetSelect('${id}','full','yes')">Yes, full</button> <button type="button" class="efno" onclick="carSetSelect('${id}','full','no')">No</button>`;
- else if(CAR_SUGGEST_FIELDS.includes(p.field)&&p.suggest!=null&&(typeof p.suggest==='number'?isFinite(p.suggest):CAR_DATE_RX.test(p.suggest)))
+ else if(CAR_SUGGEST_FIELDS.includes(p.field)&&p.suggest!=null&&(typeof p.suggest==='number'?isFinite(p.suggest):DATE_RX.test(p.suggest)))
   btn=` <button type="button" class="efno" onclick="carUseSuggest('${id}','${p.field}','${carEsc(p.suggest)}')">Use ${carEsc(p.field==='date'?carDate(p.suggest):p.suggest)}</button>`;
  return `<div class="small" style="color:${p.hard?'var(--rd)':'var(--ye)'};margin-top:4px">${p.hard?'✕':'?'} ${carEsc(p.msg)}${btn}</div>`}
 function carUseSuggest(id,field,v){const el=$('cf-'+id+'-'+field);if(el)el.value=v;if(field==='litres'){const lc=$('cf-'+id+'-lcalc');if(lc)lc.value=v}}

@@ -4,6 +4,8 @@ A file added to one and not the others is an offline page that can't find its sc
 import json
 import re
 
+import pytest
+
 from conftest import REPO
 
 import serve
@@ -45,6 +47,14 @@ def test_sw_shell_equals_what_index_and_manifest_load():
     assert shell == expected, 'sw.js SHELL vs index.html tags + manifest icons: missing %s, extra %s' % (
         sorted(expected - shell), sorted(shell - expected))
     assert len(sw_shell()) == len(shell), 'no duplicate SHELL entries'
+
+
+@pytest.mark.parametrize('name', sorted(p.name for p in (REPO / 'app').glob('*.js')))
+def test_every_app_module_is_loaded_by_the_index_and_cached_by_the_shell(name):
+    """v189: a module file the index forgot would never run; one the shell forgot would not work offline."""
+    scripts, _ = index_refs()
+    assert 'app/' + name in scripts, '%s is not loaded by index.html' % name
+    assert 'app/' + name in {rel(p) for p in sw_shell()}, '%s is not in sw.js SHELL' % name
 
 
 def test_every_shell_file_is_served_and_exists():

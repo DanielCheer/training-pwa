@@ -31,7 +31,7 @@ function lastTopSetByName(name){
  if(!prior.length)return null;
  const d=prior.reduce((m,e)=>e.date>m?e.date:m,prior[0].date); // latest prior session
  return prior.filter(e=>e.date===d)
-   .reduce((b,s)=>(((s.weight||0)>(b.weight||0))||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b);
+   .reduce(topSet);
 }
 /* v144: targetFor(name, sk) is the target as DATA — {kind, weight, unit, text, html, col} or null — so the PC's
    workout summary reads the same rule the card shows (writeWorkoutCtx). kind: 'beat-reps' | 'go-up' | 'hold' |
@@ -76,7 +76,7 @@ function targetFor(name,sk){
 }
 function targetLine(name,sk){const t=targetFor(name,sk);return t?`<div class="r" style="color:${t.col};font-weight:700;margin-top:2px">🎯 ${t.html}</div>`:''}
 function exRow(e,idx){
- const id=day+sec+idx,isOn=!!done[id];
+ const id=cardId(day,sec,idx),isOn=!!done[id];
  if(e&&e._rm)return removedRowHtml(e,id); // v147: removed for today — a slim row with ↩ undo
  const rx=Array.isArray(e.rx)?(e.rx[viewPhase]||e.rx[0]):(e.rx||''); // v163: the prescription follows the phase being looked at // warmups carry their sets/reps in the name and have no rx array → render an empty prescription line, not "undefined"
  const swap=canSwap(e); // v137: today's tab only, a programmed exercise
@@ -108,7 +108,7 @@ function exRow(e,idx){
    chk() keeps in sync, named after the exercise. */
 function chkBtn(id,isOn,name){return `<button type="button" class="chk ${isOn?'on':''}" role="checkbox" aria-checked="${isOn}" aria-label="${escAttr(name)} done" onclick="event.stopPropagation();chk('${id}')">${isOn?"✓":""}</button>`}
 function chkRow(x,idx,sc,vsuffix){
- const id=day+sc+idx,isOn=!!done[id],dk=diaKey(x);
+ const id=cardId(day,sc,idx),isOn=!!done[id],dk=diaKey(x);
  return `<div class="ex" id="ex-${id}">
  <div class="exh" onclick="${dk?`tog('${id}')`:`chk('${id}')`}">
   ${chkBtn(id,isOn,x.n)}
@@ -135,7 +135,7 @@ function renderContent(){
  if(sd&&sd.special=="cardio"){$("content").innerHTML=cardioSectionHtml();renderCardio();renderReorderBar();renderAddBar();return} // its own tab, not a day exercise list (the bars clear: they belong to the tab left)
  const list=S[sec]||[],ord=sectionOrder(D,sec); // v143: the display order (ids stay day+sec+programmed index)
  if(sd&&sd.chkOnly)h=ord.map(i=>chkRow(list[i],i,sec,sd.vsuffix)).join("");
- else if(sd&&sd.custom){const today=day===wdKeyOf(workoutDayKey()); // v146: the date's custom workout, then (today) its add picker
+ else if(sd&&sd.custom){const today=isTodayTab(); // v146: the date's custom workout, then (today) its add picker
   h=(list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">No exercises in this custom workout yet${today?' — add the first one below.':'.'}</div>`)+(today?customAddHtml():'')}
  else h=list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">Hip + glute work is built into today's main block.</div>`;
  if(sd&&sd.notes)h+=sectionNotesHtml(day,sec);
@@ -154,7 +154,7 @@ function renderReorderBar(){const el=$("reorderBar");if(!el)return;
 function moveBtnsHtml(id,name){const n=escAttr(name);
  return `<span class="mvbtns"><button type="button" class="mvbtn" aria-label="Move ${n} up" onclick="event.stopPropagation();moveCard('${id}',-1)">▲</button><button type="button" class="mvbtn" aria-label="Move ${n} down" onclick="event.stopPropagation();moveCard('${id}',1)">▼</button></span>`}
 function toggleReorder(){const k=day+sec;if(_reorderOn[k])delete _reorderOn[k];else _reorderOn[k]=true;renderContent()}
-function cardIdx(id){return +id.slice((day+sec).length)}
+function cardIdx(id){return parseCardId(id).idx} // an exercise card's id only (exAt() also takes the pickers' pseudo ids)
 /* Move card `id` by `delta` places in the section's display order. Returns the new order, or null (no move). */
 function moveCard(id,delta){const D=dayObj(day),ord=sectionOrder(D,sec),from=ord.indexOf(cardIdx(id));
  if(from<0||!delta)return null;const to=Math.max(0,Math.min(ord.length-1,from+delta));if(to===from)return null;
@@ -167,7 +167,7 @@ function resetCardOrder(){if(!resetOrder(dayObj(day),sec))return;renderContent()
 /* Put the section's card nodes in `order` (programmed indexes), in place: every card goes before whatever
    followed the last card (the Stretch notes box), so nothing else in #content moves. */
 function placeCards(order){const c=$("content");if(!c)return;
- const els=order.map(i=>$("ex-"+day+sec+i)).filter(Boolean);if(!els.length)return;
+ const els=order.map(i=>$("ex-"+cardId(day,sec,i))).filter(Boolean);if(!els.length)return;
  const all=Array.from(c.querySelectorAll(':scope > .ex')),ref=all.length?all[all.length-1].nextSibling:null;
  els.forEach(el=>c.insertBefore(el,ref))}
 /* Long-press drag. One set of listeners on #content (delegated), added once. */
@@ -228,10 +228,10 @@ function chk(id){if(dayRoll()){renderAfterRoll();if(id.indexOf(day)!==0)return} 
    sessions happen, so late sessions were getting stamped with the next day's date. Food-log day keys
    stay UTC — contract-locked with the shared-log inbox; changing them would orphan history. */
 function loadWorkoutLog(){return readList('dj-workout-log')} // memoized per render (app/store.js)
-function exAt(id){
- const idx=+id.slice((day+sec).length);
+function exAt(id){ // the open tab's exercise for card `id`; null for a picker's pseudo id (…add) or a gone card
+ const c=parseCardId(id);if(!c)return null;
  const list=dayObj(day).secs[sec];
- return list&&list[idx]?list[idx]:null}
+ return list&&list[c.idx]?list[c.idx]:null}
 function exName(id){const e=exAt(id);return e?e.n:null}
 /* ── Exercise swap UI (v137; storage + resolution in app/schedule.js) ──────
    ⇄ on a card on today's tab opens the picker under its header: "Same as last time" (what this slot was
@@ -239,13 +239,13 @@ function exName(id){const e=exAt(id);return e?e.n:null}
    then a search over every exercise in the program. Exercises already in today's workout are disabled.
    Picking or undoing re-renders only that card, so unsaved notes in other cards survive. */
 const _swapOpen={},_swapOpts={};
-function canSwap(e){return day===wdKeyOf(workoutDayKey())&&!!e&&!e._cust&&!e._add&&!e._rm&&exLibrary().has(e.n)} // v146: a custom card is added or removed, never swapped; v147: nor is a card added for the day (remove it, add another), nor a removed one
+function canSwap(e){return isTodayTab()&&!!e&&!e._cust&&!e._add&&!e._rm&&exLibrary().has(e.n)} // v146: a custom card is added or removed, never swapped; v147: nor is a card added for the day (remove it, add another), nor a removed one
 function swapSlot(id){return id.slice(day.length)}
 function swappedLine(id,e){return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">swapped from ${escHtml(e._swapFor)} · <span role="button" onclick="event.stopPropagation();undoSwap('${id}')" style="color:var(--cy);cursor:pointer">↩ undo</span></div>`}
 function todaysNames(){return dayNames(dayObj(day))} // v147: a card removed for today still counts (it comes back with ↩ undo)
 /* What this slot was swapped to the last time this session was trained (an earlier date, same session +
    slot, starting from the same exercise). null if never, or if it would pick what is already there. */
-function lastSwapFor(id){const D=dayObj(day),sess=D._sess||D.sess||null,slot=swapSlot(id),today=workoutDayKey(),orig=(exAt(id)||{})._swapFor||exName(id);
+function lastSwapFor(id){const D=dayObj(day),sess=sessOf(D),slot=swapSlot(id),today=workoutDayKey(),orig=(exAt(id)||{})._swapFor||exName(id);
  const keys=keysWithPrefix(swapKey('')).map(k=>k.slice(swapKey('').length)).filter(dk=>dk<today);
  keys.sort().reverse();
  for(const dk of keys){const mine=loadSwaps(dk).filter(x=>x.slot===slot&&(x.sess||null)===sess);
@@ -321,7 +321,7 @@ function swapPickerHtml(id){const name=exName(id);if(!name)return '';
 function swapSearch(id,all){const q=$("swq-"+id),el=$("swl-"+id);if(!el||!_swapOpts[id])return;
  const v=q?q.value:'';el.innerHTML=(all||v.trim())?swapListHtml(id,all?'':v):''}
 function toggleSwap(id){if(_swapOpen[id])delete _swapOpen[id];else _swapOpen[id]=true;const el=$("swap-"+id);if(el)el.innerHTML=_swapOpen[id]?swapPickerHtml(id):''}
-function rerenderCard(id){const idx=+id.slice((day+sec).length),e=exAt(id),el=$("ex-"+id);if(!e||!el)return;
+function rerenderCard(id){const e=exAt(id),el=$("ex-"+id);if(!e||!el)return;const idx=cardIdx(id);
  const open=el.classList.contains('open');el.outerHTML=exRow(e,idx);const n=$("ex-"+id);if(open&&n)n.classList.add('open');bindDias()}
 function pickSwap(id,list,i){
  const as=addPickSec(id);
@@ -329,7 +329,7 @@ function pickSwap(id,list,i){
  const to=((_swapOpts[id]||{})[list]||[])[i],from=exName(id);
  if(!to||!from||to===from||todaysNames().has(to))return;
  const D=dayObj(day),dk=workoutDayKey(),arr=readList(swapKey(dk));
- arr.push({slot:swapSlot(id),from,to,sess:D._sess||D.sess||null,at:new Date().toISOString()});
+ arr.push({slot:swapSlot(id),from,to,sess:sessOf(D),at:new Date().toISOString()});
  if(!lsSet(swapKey(dk),JSON.stringify(arr)))return;
  delete _swapOpen[id];rerenderCard(id);schedulePush()}
 /* Undo the slot's latest swap: the card goes back to what it showed before. Sets already logged stay. */
@@ -401,7 +401,7 @@ function toggleAddPicker(id){if(_swapOpen[id])delete _swapOpen[id];else _swapOpe
  const el=$("addpk-"+id);if(el)el.innerHTML=addPickerInner(id,addPickerTitle(id))}
 /* #addBar, under the cards: "＋ Add exercise" on today's tab, in an editable section that has at least one card (v147). */
 function renderAddBar(){const el=$("addBar");if(!el)return;
- if(day!==wdKeyOf(workoutDayKey())||!EDIT_SECS.includes(sec)||!(dayObj(day).secs[sec]||[]).length){el.innerHTML='';return}
+ if(!isTodayTab()||!EDIT_SECS.includes(sec)||!(dayObj(day).secs[sec]||[]).length){el.innerHTML='';return}
  const id=addPickId();el.innerHTML=addPickerHtml(id,addPickerTitle(id))}
 /* Append NAME (an exercise in the library, not already in today's workout) to today's custom workout. A stored
    custom order is extended with the new card at the end, so a reorder survives the add. */
@@ -415,7 +415,7 @@ function addCustomExercise(name){const dk=workoutDayKey(),rec=loadCustom(dk),id=
  delete _userExForm[id];_swapOpen[id]=true;
  keepCardState(renderDay);schedulePush();return true}
 function customRemovable(id){const e=exAt(id);
- return !!(e&&e._cust)&&day===wdKeyOf(workoutDayKey())&&!todaySets(id).length&&!loadExLog(id).length}
+ return !!(e&&e._cust)&&isTodayTab()&&!todaySets(id).length&&!loadExLog(id).length}
 /* ✕: the cards after the removed one move up an index, so their checkmark, plate pick and live note keys move with
    them; the date's stored order is dropped (it indexed the old list). Sets are keyed by name: nothing to move. */
 function removeCustomExercise(id){
@@ -445,7 +445,7 @@ function lastAddsFor(sess,sk){const p=dayEditKey(''),today=workoutDayKey(),keys=
   const names=rec?rec.add.filter(a=>a.sec===sk).map(a=>a.n):[];
   if(names.length)return names.filter(n=>lib.has(n)&&!lib.get(n).hidden)}
  return []}
-function canRemove(e){return day===wdKeyOf(workoutDayKey())&&EDIT_SECS.includes(sec)&&!!e&&!e._rm&&!e._cust}
+function canRemove(e){return isTodayTab()&&EDIT_SECS.includes(sec)&&!!e&&!e._rm&&!e._cust}
 /* v179: one re-render that keeps what the person is in the middle of. Before, a swap or day edit from the inbox re-rendered
    the day (open cards closed, typed text gone) and a set sent from the PC never reached an open card; only notes were
    kept, and only by three of the local callers. keepCardState(render) captures, for the section shown: which cards are
@@ -454,7 +454,7 @@ function canRemove(e){return day===wdKeyOf(workoutDayKey())&&EDIT_SECS.includes(
    not restored: a weight typed for the old lift must not be logged against the new one. Its note is (text is never
    lost). Focus goes back to the field that had it. */
 const KEEP_SKIP_TYPES=new Set(['checkbox','radio','button','submit','reset','hidden','file','range','color']);
-function cardIdsShown(){return (dayObj(day).secs[sec]||[]).map((_,i)=>day+sec+i)}
+function cardIdsShown(){return (dayObj(day).secs[sec]||[]).map((_,i)=>cardId(day,sec,i))}
 function captureCardState(){
  const cards={},typed=[],c=$("content"),a=document.activeElement;
  cardIdsShown().forEach(id=>{const el=$("ex-"+id);if(el)cards[id]={open:el.classList.contains('open'),n:el.dataset?el.dataset.n:undefined}});
@@ -507,7 +507,7 @@ function removeExercise(id){const dk=workoutDayKey(),e=exAt(id);
   delete done[id];delete plateState[id];saveDone();savePlates();
   keepCardState(renderDay)}
  else{
-  const r={...rec,rm:[...rec.rm,{slot:swapSlot(id),n:e.n,sess:D._sess||D.sess||null,at:new Date().toISOString()}]},why=validDayEdit(r);
+  const r={...rec,rm:[...rec.rm,{slot:swapSlot(id),n:e.n,sess:sessOf(D),at:new Date().toISOString()}]},why=validDayEdit(r);
   if(why)return dayEditSay("setlist-"+id,why[0].toUpperCase()+why.slice(1)+'.');
   if(!saveDayEdit(dk,r))return false;
   delete _swapOpen[id];rerenderCard(id);renderSegRow()}
@@ -639,8 +639,7 @@ function lastSessionSets(id){ // the working sets only (v152): a session with no
 function lastLine(id){
  const sets=lastSessionSets(id);if(!sets.length)return'';
  const withW=sets.filter(s=>s.weight!=null);
- // top working set: max weight, tie-break max reps; all-bodyweight → max reps
- const top=(withW.length?withW:sets).reduce((b,s)=>((s.weight||0)>(b.weight||0)||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b);
+ const top=(withW.length?withW:sets).reduce(topSet);
  return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort({...top,drops:undefined})}</div>`; // the working set only: its drops are in the history
 }
 function setListHtml(id){let k=0; // v152: only working sets are numbered; a warm-up reads "Warm-up"
@@ -720,6 +719,8 @@ function setCountText(list,tail){const n=list.filter(isWorkSet).length,u=list.le
    Rendered from the same dj-workout-log the plan cards and CSV export read. */
 /* A set's effort: seconds for a timed hold (`sec`), reps otherwise. A warm-up's short form starts "warm-up" (v152). */
 function effVal(s){return s.sec!=null?s.sec:(s.reps||0)}
+/* v189: the reducer for a session's top working set: max weight, tie-break max reps (or seconds); all-bodyweight → max reps. */
+function topSet(b,s){return ((s.weight||0)>(b.weight||0)||((s.weight||0)===(b.weight||0)&&effVal(s)>effVal(b)))?s:b}
 function fmtEffort(s){return s.sec!=null?s.sec+' s':(s.reps??'?')+' reps'}
 function fmtSetShort(s){return (isWorkSet(s)?'':'warm-up ')+fmtSetShortW(s)}
 function fmtSetShortW(s){
@@ -903,11 +904,11 @@ function plateSub(e){if(!e.plates)return "";return `<div style="font-size:10px;c
    ("each side", "not lbs", "inches", "miscalc"…) so a Fri-07-24-style mistake
    can't slip past on the phone or in the CSV. */
 function exNameFromExlogKey(slot,date){
- const m=slot.match(EXLOG_SLOT_RX);
- if(!m)return null;
- const D=dayObj(m[1],date?tabDate(m[1],date):undefined);if(!D)return null; // the slot's tab in the note's week — what the tab showed when it was written
- const list=D.secs[m[2]]; // dayObj resolves the Monday rotation for that date
- const idx=+m[3];return list&&list[idx]?list[idx].n:null;
+ const c=parseCardId(slot);
+ if(!c)return null;
+ const D=dayObj(c.day,date?tabDate(c.day,date):undefined);if(!D)return null; // the slot's tab in the note's week — what the tab showed when it was written
+ const list=D.secs[c.sec]; // dayObj resolves the Monday rotation for that date
+ return list&&list[c.idx]?list[c.idx].n:null;
 }
 function correctionNotes(){
  const out=[];
@@ -1098,48 +1099,6 @@ function renderFuelTargets(){
   `<div class="mini"><div class="l">4 meals/day</div><div class="v" style="font-size:14px">${split(4)}</div></div>`+
   `<div class="mini"><div class="l">5 meals/day</div><div class="v" style="font-size:14px">${split(5)}</div></div>`;
 }
-/* v132/v145: a day's food in layers, with NO flat kcal/p/c/f, so every consumer names the one it means:
-   final = counted meals only — the record (Meal History, CSV macros);
-   draft = pending meals whose local draft is countable (draftCountable, app/food.js), n = how many;
-   prov  = final + draft — what the Today card, Meal History and the verdict/review show, marked ≈ whenever
-           draft.n > 0, until the final count replaces each draft (the food-update merge clears `pending`,
-           so a meal is never in both);
-   est   = v145: the meals behind draft, by name [{id,label,kcal,p}] — so every ≈ can say WHICH meal it is;
-   unknown = v145: pending meals with nothing countable [{id,label}] — "not counted yet", never shown as 0.
-   pend = pending meals; waiting = unknown.length; unsure = held/duplicate drafts. */
-function dayFoodTotals(date){
- const all=foodLogFor(date);
- const sum=list=>list.reduce((a,m)=>({kcal:a.kcal+(+m.kcal||0),p:a.p+(+m.p||0),c:a.c+(+m.c||0),f:a.f+(+m.f||0)}),{kcal:0,p:0,c:0,f:0});
- const fin=all.filter(e=>!e.pending),pend=all.filter(e=>e.pending),counted=pend.filter(draftCountable);
- const final=sum(fin);
- NUTRIENTS.forEach(nu=>{let s=0,cnt=0;for(const e of fin)if(typeof e[nu.k]=='number'){s+=e[nu.k];cnt++;}final[nu.k]=s;final[nu.k+'N']=cnt;});
- const draft={...sum(counted.map(e=>e.draft)),n:counted.length};
- const prov={kcal:final.kcal+draft.kcal,p:final.p+draft.p,c:final.c+draft.c,f:final.f+draft.f};
- const est=counted.map(e=>({id:e.id,label:mealLabel(e),kcal:e.draft.kcal,p:e.draft.p}));
- const unknown=pend.filter(e=>!draftCountable(e)).map(e=>({id:e.id,label:mealLabel(e)}));
- return {n:all.length,pend:pend.length,final,draft,prov,est,unknown,
-  unsure:pend.filter(e=>sameDraftInputs(e)&&!draftCountable(e)).length,waiting:unknown.length};
-}
-function rngTag(v,r,u){v=Math.round(v);if(v<r[0])return{cls:'under',s:(r[0]-v)+u+' under'};if(v>r[1])return{cls:'over',s:(v-r[1])+u+' over'};return{cls:'in',s:'on target'};}
-/* v145: the verdict judges prov (final + countable local estimates), marks it ≈ and names the estimated
-   meals; while any meal is not counted at all (t.unknown) it makes no "under" call — the day isn't known yet. */
-const mealNames=list=>list.map(x=>x.label).join(', ');
-function dayVerdict(t){
- if(!t.n)return "No meals logged for today yet — nothing to review.";
- const P=t.prov,ap=t.draft.n?'≈':'',unk=t.unknown.length,en=t.draft.n;
- const kcal=Math.round(P.kcal),p=Math.round(P.p),kl=DAY_TARGETS.kcal[0],kh=DAY_TARGETS.kcal[1],pl=DAY_TARGETS.p[0],ph=DAY_TARGETS.p[1];
- const V=PROFILE.verdict,bits=[]; // v186: the tolerances and the advice are PROFILE's
- if(p<pl-V.proteinShortG){if(!unk)bits.push("**"+ap+(pl-p)+"g short on protein** — "+V.proteinFix)}
- else if(p>ph)bits.push(ap+"protein above target");
- else bits.push(ap+"protein on point");
- if(kcal>kh+V.kcalOver)bits.push("**"+ap+(kcal-kh)+" kcal over** — "+V.overFix);
- else if(kcal<kl-V.kcalUnder){if(!unk)bits.push(ap+(kl-kcal)+" kcal under — a bit light")}
- else bits.push(ap+"calories in range");
- const good=!unk&&p>=pl-V.proteinShortG&&kcal>=kl-V.kcalUnder&&kcal<=kh+V.kcalOver;
- const incomplete=unk?"**"+unk+" meal"+(unk==1?"":"s")+" not counted yet** ("+mealNames(t.unknown)+") — no under-target call until "+(unk==1?"it is":"they are")+" counted. ":"";
- const est=en?"Includes "+en+" local estimate"+(en==1?"":"s")+" ("+mealNames(t.est)+") — ≈ until Claude counts "+(en==1?"it":"them")+". ":"";
- return incomplete+est+(bits.length?(good?"Solid day — ":"Heads up — ")+bits.join(", ")+".":"");
-}
 function renderDayReview(){
  const el=$("dayReview");if(!el)return;
  const date=todayKey();
@@ -1189,8 +1148,6 @@ function endMeals(){
  pushDeviceLogs()}
 
 /* Per-exercise log — persisted per day+section+slot (weight/reps you actually did), localStorage only, this phone. */
-function escHtml(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function escAttr(s){return escHtml(String(s)).replace(/"/g,'&quot;')}
 /* Inline edit forms (meal, weigh-in, bar base) parse numbers with this — never parseFloat(x)||0, which
    turned a typo into a 0 that then counted. Returns the number, or null for empty / not a plain decimal /
    outside [min, max); the caller keeps the old value and shows the error. */

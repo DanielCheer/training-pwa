@@ -32,6 +32,7 @@ const SHARED=/*SHARED-BEGIN*/{
  ],
  "FOOD_DAY_ROLL_HOUR":4,
  "FOOD_BACKDATE_DAYS":7,
+ "MACROS":["kcal","p","c","f"],
  "NUTRIENTS":[
   {"k":"sugar","label":"Sugar","ti":5,"tgt":[0,100],"kind":"ceil","col":"var(--pk)"},
   {"k":"fiber","label":"Fiber","ti":6,"tgt":[35,45],"kind":"floor","col":"var(--lm)"},
@@ -135,6 +136,7 @@ if(!(Number.isInteger(FOOD_BACKDATE_DAYS)&&FOOD_BACKDATE_DAYS>=1))cfgFail('FOOD_
 /* Optional quality nutrients — Claude-estimated ONLY (DJ never enters these); pre-filled on
    FOODS staples, filled on logged meals via chat + the autofill task. Each line is independently
    removable. ti = its slot index in a FOODS tuple. kind: 'ceil' = target is a max, 'floor' = min. */
+const MACROS=SHARED.MACROS;   // v189: the four macros every meal carries, in record order (food_common.MACROS is pinned to it)
 const NUTRIENTS=SHARED.NUTRIENTS;
 
 /* Freshness monitors for the phone→PC push and the PC auto-fill run (status strip on the Meals tab). */

@@ -26,7 +26,7 @@ import summary_common  # noqa: E402
 
 DATE_RX = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 PHOTO_RX = re.compile(r'^food-photos/[A-Za-z0-9._-]+$')
-MACROS = ('kcal', 'p', 'c', 'f')
+MACROS = food_common.MACROS   # v189: one Python copy (pinned to app/config.js SHARED.MACROS)
 
 
 def _num(v):

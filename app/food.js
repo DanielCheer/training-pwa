@@ -220,11 +220,6 @@ function renderMealHistory(){
    `photoQueued:true` on the entry until /upload-food succeeds — so nothing is lost offline.
    v119: within about a minute a local-model DRAFT (≈ numbers, entry.draft) appears on the row; v132: it
    counts provisionally on the Today card only — see applyDrafts() / draftCountable(). */
-/* Companion server (D2) — SERVER (data/profile.js) lists the server features this profile has
-   ({push,inbox,autofill,drafts,photos}); null = a static checkout (the public demo) with none. The
-   network paths also need an http(s) origin: file:// has no server behind it. Computed once. */
-const HAS_SERVER=!!SERVER&&location.protocol.startsWith('http');
-function serverHas(f){return HAS_SERVER&&!!SERVER[f]}
 /* v124: object URLs for photos picked this session, keyed by entry id, so a row shows its own photo
    the moment it is picked (before the downscale + IndexedDB write mark it photoQueued). In-memory only. */
 const _localThumbs=new Map();
@@ -249,7 +244,7 @@ function takeMealText(){const ta=$("mealText"),t=(ta&&ta.value||'').trim();if(ta
 /* v139: one-tap shake presets (SHAKE_PRESETS, data/profile.js) — a FINAL meal on today's food day, macros
    computed from FOODS, never pending, so never sent to Claude or the draft; pushed at once. Undo = the row's ×. */
 function shakeMacros(sp){
- const by=new Map(FOODS.map(f=>[f[0],f])),keys=['kcal','p','c','f'],out={};
+ const by=new Map(FOODS.map(f=>[f[0],f])),keys=MACROS,out={};
  keys.forEach((k,i)=>{out[k]=sp.items.reduce((a,[n,q])=>a+by.get(n)[1+i]*q,0)});
  NUTRIENTS.forEach(nu=>{out[nu.k]=sp.items.reduce((a,[n,q])=>a+(+by.get(n)[nu.ti]||0)*q,0)});
  Object.keys(out).forEach(k=>{out[k]=k==='kcal'?Math.round(out[k]):Math.round(out[k]*10)/10});
@@ -529,7 +524,7 @@ function applyDrafts(st){
  for(const id of Object.keys(drafts)){
   const d=drafts[id],loc=findFoodEntry(id);
   if(!loc)continue; // not on this phone (yet) — silent
-  if(!d||!['kcal','p','c','f'].every(k=>typeof d[k]=='number'&&isFinite(d[k]))||!d.of){console.error('draft-state: malformed draft ignored: '+id);continue}
+  if(!d||!MACROS.every(k=>typeof d[k]=='number'&&isFinite(d[k]))||!d.of){console.error('draft-state: malformed draft ignored: '+id);continue}
   const e=loc.log[loc.idx];
   if(e.draft&&String(e.draft.at||'')>=String(d.at||''))continue; // already have this (or a newer) one
   e.draft={kcal:d.kcal,p:d.p,c:d.c,f:d.f,of:{n:d.of.n||'',photo:d.of.photo||''},src:d.src||'',basis:String(d.basis||'').slice(0,120),at:d.at||'',model:d.model||'',

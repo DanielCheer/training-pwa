@@ -22,7 +22,7 @@ function writeWorkoutCtx(opts){opts=opts||{};
  const same=prev&&prev.date===date;
  /* v146: a custom workout that replaced the program says so (its name, or true): the PC then treats the session as
     off-program (no "next time this session" carry-over). One kept beside the program changes nothing here. */
- const ctx={v:1,date,day:wd,sess:D._sess||D.sess||null,focus:D.focus||'',note:String(D.note||'').replace(/<[^>]*>/g,''),
+ const ctx={v:1,date,day:wd,sess:sessOf(D),focus:D.focus||'',note:String(D.note||'').replace(/<[^>]*>/g,''),
   ...(D._sess===CUSTOM_SESSION_ID?{custom:D._custom.name||true}:{}),
   name:PROFILE.name,phase:{i:progPhase,n:(PHASES[progPhase]||{}).n||'',held:HOLD_AT_PHASE!=null},week:wkNow,goal:GOAL,repCap:REP_CAP,
   dayTargets:DAY_TARGETS,nutrients:NUTRIENTS.map(nu=>({k:nu.k,label:nu.label,tgt:nu.tgt,kind:nu.kind})),

@@ -20,7 +20,7 @@ import pin_common   # noqa: E402
 
 CFG = REPO / 'app' / 'config.js'
 SRC = CFG.read_text(encoding='utf-8')
-SHARED_KEYS = {'LOAD_TYPES', 'BW_MAX', 'SECTIONS', 'FOOD_DAY_ROLL_HOUR', 'FOOD_BACKDATE_DAYS', 'NUTRIENTS',
+SHARED_KEYS = {'LOAD_TYPES', 'BW_MAX', 'SECTIONS', 'FOOD_DAY_ROLL_HOUR', 'FOOD_BACKDATE_DAYS', 'MACROS', 'NUTRIENTS',
                'DRAFT_BIAS_MIN_N', 'IMPORTED_KEY', 'INBOX_STATUS_KEY', 'SUMMARY_LIMITS'}
 
 
@@ -103,3 +103,13 @@ def test_every_autofill_ok_state_is_one_the_counter_writes():
     src = (REPO / 'autofill-food.py').read_text(encoding='utf-8') + (REPO / 'food_common.py').read_text(encoding='utf-8')
     written = set(re.findall(r"write_state\('([\w-]+)'", src))
     assert set(js_list('AUTOFILL_OK')) <= written
+
+
+def test_the_macros_are_the_phones():
+    """v189: one MACROS registry. The phone's is SHARED.MACROS; food_common.MACROS (an import-time constant every
+    worker uses) is pinned to it, and inbox.MACROS is food_common's."""
+    import inbox
+    assert list(fc.MACROS) == fc.load_shared(str(CFG))['MACROS']
+    assert inbox.MACROS is fc.MACROS
+    js = [p for p in (REPO / 'app').glob('*.js') if p.name != 'config.js']
+    assert [p.name for p in js if "'kcal','p','c','f'" in p.read_text(encoding='utf-8')] == [], 'no second JS copy'
