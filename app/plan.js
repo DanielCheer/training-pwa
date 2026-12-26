@@ -25,7 +25,7 @@ function incFor(name){const tg=TARGETS[name]||{},c=LOAD_TYPES[ldOf(name)]||{};
    such read uses; summary_common.is_work_set is the PC's copy of it. */
 function isWorkSet(e){return !!e&&e.wu!==true}
 function lastTopSetByName(name){
- const today=localDayKey(),timed=isTimed(name);
+ const today=workoutDayKey(),timed=isTimed(name);
  // a hold's history is its TIMED rows (old reps-logged holds stay history, not a target); a lift's is its weighted rows; never a warm-up (v152)
  const prior=loadWorkoutLog().filter(e=>isWorkSet(e)&&e.exercise===name&&e.date<today&&(timed?e.sec!=null:e.weight!=null));
  if(!prior.length)return null;
@@ -135,7 +135,7 @@ function renderContent(){
  if(sd&&sd.special=="cardio"){$("content").innerHTML=cardioSectionHtml();renderCardio();renderReorderBar();renderAddBar();return} // its own tab, not a day exercise list (the bars clear: they belong to the tab left)
  const list=S[sec]||[],ord=sectionOrder(D,sec); // v143: the display order (ids stay day+sec+programmed index)
  if(sd&&sd.chkOnly)h=ord.map(i=>chkRow(list[i],i,sec,sd.vsuffix)).join("");
- else if(sd&&sd.custom){const today=day===wdKeyOf(localDayKey()); // v146: the date's custom workout, then (today) its add picker
+ else if(sd&&sd.custom){const today=day===wdKeyOf(workoutDayKey()); // v146: the date's custom workout, then (today) its add picker
   h=(list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">No exercises in this custom workout yet${today?' — add the first one below.':'.'}</div>`)+(today?customAddHtml():'')}
  else h=list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">Hip + glute work is built into today's main block.</div>`;
  if(sd&&sd.notes)h+=sectionNotesHtml(day,sec);
@@ -218,7 +218,7 @@ function cardioSectionHtml(){return `<div class="card">
 function tog(id){const el=$("ex-"+id);if(el){el.classList.toggle("open");startDiaLoop()}}
 /* Surgical update, not a full renderContent() — a full re-render would wipe unsaved text
    sitting in any other exercise's log textarea just because you checked a different box. */
-function chk(id){if(dayRoll()){renderAfterRoll();if(id.indexOf(day)!==0)return} // v166: a tap on yesterday's card after midnight: the tab moved to today (card ids start with their tab's day key), that card is gone
+function chk(id){if(dayRoll()){renderAfterRoll();if(id.indexOf(day)!==0)return} // v166: a tap on yesterday's card after the day roll (v182: WORKOUT_DAY_ROLL_HOUR): the tab moved to today (card ids start with their tab's day key), that card is gone
  done[id]=!done[id];saveDone();const row=$("ex-"+id);if(!row)return;
  const c=row.querySelector(".chk");if(c){c.classList.toggle("on",!!done[id]);c.textContent=done[id]?"✓":"";c.setAttribute("aria-checked",String(!!done[id]))}
  schedulePush()}
@@ -242,13 +242,13 @@ function exName(id){const e=exAt(id);return e?e.n:null}
    then a search over every exercise in the program. Exercises already in today's workout are disabled.
    Picking or undoing re-renders only that card, so unsaved notes in other cards survive. */
 const _swapOpen={},_swapOpts={};
-function canSwap(e){return day===wdKeyOf(localDayKey())&&!!e&&!e._cust&&!e._add&&!e._rm&&exLibrary().has(e.n)} // v146: a custom card is added or removed, never swapped; v147: nor is a card added for the day (remove it, add another), nor a removed one
+function canSwap(e){return day===wdKeyOf(workoutDayKey())&&!!e&&!e._cust&&!e._add&&!e._rm&&exLibrary().has(e.n)} // v146: a custom card is added or removed, never swapped; v147: nor is a card added for the day (remove it, add another), nor a removed one
 function swapSlot(id){return id.slice(day.length)}
 function swappedLine(id,e){return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">swapped from ${escHtml(e._swapFor)} · <span role="button" onclick="event.stopPropagation();undoSwap('${id}')" style="color:var(--cy);cursor:pointer">↩ undo</span></div>`}
 function todaysNames(){return dayNames(dayObj(day))} // v147: a card removed for today still counts (it comes back with ↩ undo)
 /* What this slot was swapped to the last time this session was trained (an earlier date, same session +
    slot, starting from the same exercise). null if never, or if it would pick what is already there. */
-function lastSwapFor(id){const D=dayObj(day),sess=D._sess||D.sess||null,slot=swapSlot(id),today=localDayKey(),orig=(exAt(id)||{})._swapFor||exName(id);
+function lastSwapFor(id){const D=dayObj(day),sess=D._sess||D.sess||null,slot=swapSlot(id),today=workoutDayKey(),orig=(exAt(id)||{})._swapFor||exName(id);
  const keys=keysWithPrefix(swapKey('')).map(k=>k.slice(swapKey('').length)).filter(dk=>dk<today);
  keys.sort().reverse();
  for(const dk of keys){const mine=loadSwaps(dk).filter(x=>x.slot===slot&&(x.sess||null)===sess);
@@ -331,12 +331,12 @@ function pickSwap(id,list,i){
  if(as){const n=((_swapOpts[id]||{})[list]||[])[i];if(n){if(as===CUSTOM_SEC)addCustomExercise(n);else addDayExercise(n,as)}return} // v146/v147: an add picker (custom workout, or a section of the day) reuses this list
  const to=((_swapOpts[id]||{})[list]||[])[i],from=exName(id);
  if(!to||!from||to===from||todaysNames().has(to))return;
- const D=dayObj(day),dk=localDayKey(),arr=readList(swapKey(dk));
+ const D=dayObj(day),dk=workoutDayKey(),arr=readList(swapKey(dk));
  arr.push({slot:swapSlot(id),from,to,sess:D._sess||D.sess||null,at:new Date().toISOString()});
  if(!lsSet(swapKey(dk),JSON.stringify(arr)))return;
  delete _swapOpen[id];rerenderCard(id);schedulePush()}
 /* Undo the slot's latest swap: the card goes back to what it showed before. Sets already logged stay. */
-function undoSwap(id){const dk=localDayKey(),slot=swapSlot(id),cur=exName(id),sw=readList(swapKey(dk));
+function undoSwap(id){const dk=workoutDayKey(),slot=swapSlot(id),cur=exName(id),sw=readList(swapKey(dk));
  let i=sw.length-1;while(i>=0&&!(sw[i]&&sw[i].slot===slot&&sw[i].to===cur))i--;
  if(i<0)return;sw.splice(i,1);
  if(sw.length?!lsSet(swapKey(dk),JSON.stringify(sw)):(localStorage.removeItem(swapKey(dk)),false))return;
@@ -350,7 +350,7 @@ function undoSwap(id){const dk=localDayKey(),slot=swapSlot(id),cur=exName(id),sw
    Exercises are appended (indexes never shift on add); ✕ removes one only while it has no set and no note today. */
 function custAddId(){return day+CUSTOM_SEC+'add'}
 function renderCustomBar(){const el=$("customBar");if(!el)return;
- const dk=localDayKey();if(day!==wdKeyOf(dk)){el.innerHTML='';return}
+ const dk=workoutDayKey();if(day!==wdKeyOf(dk)){el.innerHTML='';return}
  const rec=loadCustom(dk);
  if(!rec){el.innerHTML=`<div class="reobar"><button type="button" class="efno" onclick="startCustom()">＋ Custom workout</button><span class="small">your own exercises, e.g. a friend's routine</span></div>`;return}
  const n=rec.ex.length;
@@ -360,19 +360,19 @@ function renderCustomBar(){const el=$("customBar");if(!el)return;
   <label class="efl" for="custName">Custom workout name (optional)</label><input id="custName" type="text" maxlength="40" value="${escAttr(rec.name||'')}" placeholder="e.g. Friends routine" autocomplete="off" onchange="saveCustomName()">
   <div class="eferr" id="custErr" role="alert"></div>
   <div class="reobar" style="margin-top:6px"><button type="button" class="efno" aria-pressed="${keep}" onclick="toggleCustomKeep()">${keep?'✓ ':''}Keep today's program too</button>${n?'':`<button type="button" class="efno" onclick="cancelCustom()">Cancel</button>`}</div></form>`}
-function startCustom(){const dk=localDayKey();if(day!==wdKeyOf(dk)||loadCustom(dk))return;
+function startCustom(){const dk=workoutDayKey();if(day!==wdKeyOf(dk)||loadCustom(dk))return;
  const prev=pickedSession(dk),rec={v:1,ex:[],mode:'replace',...(prev&&prev!==CUSTOM_SESSION_ID?{was:prev}:{}),at:new Date().toISOString()};
  if(!saveCustom(dk,rec)||!lsSet(sessKey(dk),CUSTOM_SESSION_ID))return;
  sec=CUSTOM_SEC;_swapOpen[custAddId()]=true;renderDay();saveView();schedulePush()}
-function cancelCustom(){const dk=localDayKey(),rec=loadCustom(dk);if(!rec||rec.ex.length)return;
+function cancelCustom(){const dk=workoutDayKey(),rec=loadCustom(dk);if(!rec||rec.ex.length)return;
  if(!clearCustom(dk))return;
  delete _swapOpen[custAddId()];delete _userExForm[custAddId()];sec=defaultSec(dayObj(day));renderDay();saveView();schedulePush()}
-function toggleCustomKeep(){const dk=localDayKey();
+function toggleCustomKeep(){const dk=workoutDayKey();
  if(!setCustomMode(dk,pickedSession(dk)===CUSTOM_SESSION_ID?'add':'replace'))return;
  renderDay();schedulePush()}
 /* The name only changes the day's title and note, so those two are updated in place (no re-render: unsaved note
    text in a card survives). */
-function saveCustomName(){const dk=localDayKey(),rec=loadCustom(dk),el=$("custName"),er=$("custErr");if(!rec||!el)return;
+function saveCustomName(){const dk=workoutDayKey(),rec=loadCustom(dk),el=$("custName"),er=$("custErr");if(!rec||!el)return;
  const v=String(el.value||'').trim().replace(/\s+/g,' '),r={...rec};if(v)r.name=v;else delete r.name;
  const why=validCustomSession(r);
  if(why){if(er)er.textContent=why[0].toUpperCase()+why.slice(1)+'.';return}
@@ -390,7 +390,7 @@ function addPickSec(id){const s=String(id||'').slice(day.length,-3);return Strin
 function addPickerHtml(id,title){return `<div id="addpk-${id}">${addPickerInner(id,title)}</div>`}
 function addPickerInner(id,title){const sk=addPickSec(id);
  if(!_swapOpen[id])return `<button type="button" class="efno" style="width:100%;margin-top:2px" onclick="toggleAddPicker('${id}')">＋ Add exercise</button>`;
- const prev=sk===CUSTOM_SEC?[]:lastAddsFor(sessionOfDay(localDayKey()),sk),taken=todaysNames();
+ const prev=sk===CUSTOM_SEC?[]:lastAddsFor(sessionOfDay(workoutDayKey()),sk),taken=todaysNames();
  _swapOpts[id]={prev,same:[],list:[]};
  return `<div class="swbox" style="margin:2px 0 8px">
   <div class="exlogt">${escHtml(title)}</div>
@@ -404,11 +404,11 @@ function toggleAddPicker(id){if(_swapOpen[id])delete _swapOpen[id];else _swapOpe
  const el=$("addpk-"+id);if(el)el.innerHTML=addPickerInner(id,addPickerTitle(id))}
 /* #addBar, under the cards: "＋ Add exercise" on today's tab, in an editable section that has at least one card (v147). */
 function renderAddBar(){const el=$("addBar");if(!el)return;
- if(day!==wdKeyOf(localDayKey())||!EDIT_SECS.includes(sec)||!(dayObj(day).secs[sec]||[]).length){el.innerHTML='';return}
+ if(day!==wdKeyOf(workoutDayKey())||!EDIT_SECS.includes(sec)||!(dayObj(day).secs[sec]||[]).length){el.innerHTML='';return}
  const id=addPickId();el.innerHTML=addPickerHtml(id,addPickerTitle(id))}
 /* Append NAME (an exercise in the library, not already in today's workout) to today's custom workout. A stored
    custom order is extended with the new card at the end, so a reorder survives the add. */
-function addCustomExercise(name){const dk=localDayKey(),rec=loadCustom(dk),id=custAddId();
+function addCustomExercise(name){const dk=workoutDayKey(),rec=loadCustom(dk),id=custAddId();
  if(!rec||day!==wdKeyOf(dk)||!exLibrary().has(name)||todaysNames().has(name))return false;
  const r={...rec,ex:[...rec.ex,name]},why=validCustomSession(r);
  if(why){const el=$("swl-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">${escHtml(why[0].toUpperCase()+why.slice(1))}.</div>`;return false}
@@ -418,12 +418,12 @@ function addCustomExercise(name){const dk=localDayKey(),rec=loadCustom(dk),id=cu
  delete _userExForm[id];_swapOpen[id]=true;
  keepCardState(renderDay);schedulePush();return true}
 function customRemovable(id){const e=exAt(id);
- return !!(e&&e._cust)&&day===wdKeyOf(localDayKey())&&!todaySets(id).length&&!loadExLog(id).length}
+ return !!(e&&e._cust)&&day===wdKeyOf(workoutDayKey())&&!todaySets(id).length&&!loadExLog(id).length}
 /* ✕: the cards after the removed one move up an index, so their checkmark, plate pick and live note keys move with
    them; the date's stored order is dropped (it indexed the old list). Sets are keyed by name: nothing to move. */
 function removeCustomExercise(id){
  if(!customRemovable(id)){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Delete its sets and notes from today first — then it can be removed.</div>`+setListHtml(id);return false}
- const dk=localDayKey(),rec=loadCustom(dk),p=day+CUSTOM_SEC,i=+id.slice(p.length);
+ const dk=workoutDayKey(),rec=loadCustom(dk),p=day+CUSTOM_SEC,i=+id.slice(p.length);
  if(!saveCustom(dk,{...rec,ex:rec.ex.filter((_,j)=>j!==i)}))return false;
  delete done[p+i];delete plateState[p+i];
  for(let j=i+1;j<rec.ex.length;j++){const a=p+j,b=p+(j-1);
@@ -441,14 +441,14 @@ function removeCustomExercise(id){
 function sessionOfDay(dk){return effectiveSession(dk)||wdKeyOf(dk)}
 /* "Added last time": the exercises added to section SK on the latest earlier date of the same session, when they are
    still in the library (and not hidden). */
-function lastAddsFor(sess,sk){const p=dayEditKey(''),today=localDayKey(),keys=[];
+function lastAddsFor(sess,sk){const p=dayEditKey(''),today=workoutDayKey(),keys=[];
  for(const k of keysWithPrefix(p))if(k.slice(p.length)<today)keys.push(k.slice(p.length));
  keys.sort().reverse();const lib=exLibrary();
  for(const dk of keys){if(sessionOfDay(dk)!==sess)continue;const rec=loadDayEdit(dk);
   const names=rec?rec.add.filter(a=>a.sec===sk).map(a=>a.n):[];
   if(names.length)return names.filter(n=>lib.has(n)&&!lib.get(n).hidden)}
  return []}
-function canRemove(e){return day===wdKeyOf(localDayKey())&&EDIT_SECS.includes(sec)&&!!e&&!e._rm&&!e._cust}
+function canRemove(e){return day===wdKeyOf(workoutDayKey())&&EDIT_SECS.includes(sec)&&!!e&&!e._rm&&!e._cust}
 /* v179: one re-render that keeps what the person is in the middle of. Before, a swap or day edit from the inbox re-rendered
    the day (open cards closed, typed text gone) and a set sent from the PC never reached an open card; only notes were
    kept, and only by three of the local callers. keepCardState(render) captures, for the section shown: which cards are
@@ -483,7 +483,7 @@ function refreshSetLists(){keepCardState(()=>cardIdsShown().forEach(renderSetLis
 function dayEditSay(id,msg){const el=$(id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">${escHtml(msg)}</div>`;return false}
 /* Append NAME to section SK today (an exercise in the library, not already in today's workout — a removed card counts,
    it comes back with ↩ undo). A per-date order of the section is extended with the new card at the end. */
-function addDayExercise(name,sk){sk=sk||sec;const dk=localDayKey(),id=day+sk+'add';
+function addDayExercise(name,sk){sk=sk||sec;const dk=workoutDayKey(),id=day+sk+'add';
  if(day!==wdKeyOf(dk)||!EDIT_SECS.includes(sk)||!exLibrary().has(name))return false;
  if(todaysNames().has(name))return dayEditSay("swl-"+id,'"'+name+'" is already in today\'s workout.');
  if(swappedOutNames(dayObj(day)).has(name))return dayEditSay("swl-"+id,'"'+name+'" was swapped out today: ↩ undo that swap to bring it back.');
@@ -498,7 +498,7 @@ function addDayExercise(name,sk){sk=sk||sec;const dk=localDayKey(),id=day+sk+'ad
  keepCardState(renderDay);writeWorkoutCtx();schedulePush();return true}
 /* ✕ on a card: removed for today. The one exception is the mis-tap case: the LAST card added to the section, with no
    set, note or checkmark yet, is simply un-added (the add is dropped, no row is left). */
-function removeExercise(id){const dk=localDayKey(),e=exAt(id);
+function removeExercise(id){const dk=workoutDayKey(),e=exAt(id);
  if(!e||!canRemove(e))return false;
  const D=dayObj(day),list=D.secs[sec],i=cardIdx(id),rec=loadDayEdit(dk)||{v:1,add:[],rm:[]};
  const ai=e._add&&i===list.length-1&&!todaySets(id).length&&!loadExLog(id).length&&!done[id]?rec.add.map(a=>a.sec===sec&&a.n===e.n).lastIndexOf(true):-1;
@@ -515,7 +515,7 @@ function removeExercise(id){const dk=localDayKey(),e=exAt(id);
   if(!saveDayEdit(dk,r))return false;
   delete _swapOpen[id];rerenderCard(id);renderSegRow()}
  writeWorkoutCtx();schedulePush();return true}
-function undoRemove(id){const dk=localDayKey(),rec=loadDayEdit(dk),slot=swapSlot(id);if(!rec||day!==wdKeyOf(dk))return false;
+function undoRemove(id){const dk=workoutDayKey(),rec=loadDayEdit(dk),slot=swapSlot(id);if(!rec||day!==wdKeyOf(dk))return false;
  const r={...rec,rm:rec.rm.filter(x=>x.slot!==slot)};if(r.rm.length===rec.rm.length)return false;
  if(!saveDayEdit(dk,r))return false;
  rerenderCard(id);renderSegRow();writeWorkoutCtx();schedulePush();return true}
@@ -527,7 +527,7 @@ function removedRowHtml(e,id){const n=todaySets(id).length;
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}<button type="button" class="efno" aria-label="Undo removing ${escAttr(e.n)}" onclick="event.stopPropagation();undoRemove('${id}')">↩ undo</button>
  </div></div>`}
 /* Sets logged in this slot today under another name (before a swap, or before an undo) stay visible. */
-function alsoInSlotHtml(id){const e=exAt(id);if(!e)return '';const slot=swapSlot(id),today=localDayKey(),cur=e.n;
+function alsoInSlotHtml(id){const e=exAt(id);if(!e)return '';const slot=swapSlot(id),today=workoutDayKey(),cur=e.n;
  const names=new Set();loadSwaps(today).forEach(x=>{if(x.slot===slot){names.add(x.from);names.add(x.to)}});names.delete(cur);
  const sets=loadWorkoutLog().filter(s=>s&&s.date===today&&s.day===day&&s.exercise!==cur&&(names.has(s.exercise)||s.slot===slot));
  return sets.length?`<div class="small" style="color:var(--mu);padding:2px 2px 4px">also in this slot today: ${sets.map(s=>escHtml(s.exercise)+' '+fmtSetShort(s)).join(', ')}</div>`:''}
@@ -581,7 +581,7 @@ function addSet(id){
  const rEl=$("setr-"+id);if(!rEl)return;
  /* A set is stamped with today's date, so it only belongs on today's tab: on another tab it would file
     under the wrong weekday. Training another day's session today is what the session chips are for. */
- const wd=wdKeyOf(localDayKey());
+ const wd=wdKeyOf(workoutDayKey());
  if(day!==wd){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Log sets on today's tab (${(DAYS.find(d=>d.k===wd)||{}).l||wd}) — pick this session there if you're training it today.</div>`;return}
  const raw=String(rEl.value).trim();if(!raw){rEl.focus();return}
  const n=/^\d+$/.test(raw)?Number(raw):NaN; // reps, or seconds for a timed hold (or a warm-up hold, v152); v176: a fraction or text is refused by validSetInput, never truncated
@@ -600,7 +600,7 @@ function addSet(id){
  else if(wEl){
   weight=wEl.value.trim()!==''?parseFloat(wEl.value):null;
  }
- const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:localDayKey(),day,exercise:name,weight,sets:1,reps:bySec?null:n};
+ const entry={id:'w-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),date:workoutDayKey(),day,exercise:name,weight,sets:1,reps:bySec?null:n};
  const ex=exAt(id);if(ex&&ex._swapFor){entry.slot=id.slice(day.length);entry.swapFor=ex._swapFor} // v137: a set logged in a swapped slot says what it replaced
  if(bySec)entry.sec=n;
  if(wu)entry.wu=true; // v152: logged and shown, never a working set (isWorkSet)
@@ -617,13 +617,13 @@ function addSet(id){
  renderSetList(id);schedulePush()}
 function todaySets(id){
  const name=exName(id);if(!name)return[];
- return loadWorkoutLog().map((e,i)=>({e,i})).filter(x=>x.e.exercise===name&&x.e.date===localDayKey())}
+ return loadWorkoutLog().map((e,i)=>({e,i})).filter(x=>x.e.exercise===name&&x.e.date===workoutDayKey())}
 /* Most-recent PRIOR session for an exercise (strictly before today), so the card can show
    "last: W×R" next to the 🎯 target — tells you whether to push or hold. Date strings are
    zero-padded YYYY-MM-DD, so string compare == chronological (same assumption as the history sort). */
 function lastSessionSets(id){ // the working sets only (v152): a session with nothing but a warm-up is not the last session
  const name=exName(id);if(!name)return[];
- const today=localDayKey();
+ const today=workoutDayKey();
  const prior=loadWorkoutLog().filter(e=>isWorkSet(e)&&e.exercise===name&&e.date<today);
  if(!prior.length)return[];
  const d=prior.reduce((m,e)=>e.date>m?e.date:m,prior[0].date); // latest prior date
@@ -804,7 +804,7 @@ function wuMode(id){const name=exName(id);if(!name)return;const on=wuOn(id),k=$(
  if(r)r.placeholder=wuEffort(id,name)==='sec'?'seconds':'reps'}
 function resetWarmup(id){const el=$("setwu-"+id),k=$("setwuk-"+id);if(el)el.checked=false;if(k)k.value='reps';wuMode(id)}
 const plateState={}; // id -> {side:[...]}; persisted per-day so a reload mid-exercise (e.g. after a reel) keeps the loaded plates
-function plateKey(){return 'dj-plates-'+localDayKey()}
+function plateKey(){return 'dj-plates-'+workoutDayKey()}
 function savePlates(){lsSet(plateKey(),JSON.stringify(plateState))}
 (function(){keysWithPrefix('dj-plates-').forEach(k=>{if(k!==plateKey())localStorage.removeItem(k)});Object.assign(plateState,readObj(plateKey()))})(); // earlier days' plate picks are dropped: a pick is for one session
 function plateSide(id){return (plateState[id]&&plateState[id].side)||[]}
@@ -960,7 +960,7 @@ function clearWorkoutNotes(days){
    to be the only path, so a skipped tap, a tap after midnight or a note on a tab with no sets left
    the note in its slot for every later session. Runs from renderContent(); today's notes stay. */
 let _notesRolledDay=null;
-function rollNotes(){const today=localDayKey();if(_notesRolledDay===today)return;_notesRolledDay=today;
+function rollNotes(){const today=workoutDayKey();if(_notesRolledDay===today)return;_notesRolledDay=today;
  if(archiveNotes((slot,en)=>en.d!==today)>0)schedulePush()}
 /* The workout CSV's rows (sets, then the archived notes) — split from the download so it can be read. */
 function workoutCSVRows(){
@@ -1129,7 +1129,7 @@ function renderDayReview(){
  const el=$("dayReview");if(!el)return;
  const date=todayKey();
  if(!localStorage.getItem('dj-day-confirmed-'+date)){el.innerHTML='';return;}
- const t=dayFoodTotals(date),sets=loadWorkoutLog().filter(e=>e&&e.date===localDayKey()); // v152: counted by setCountText (working sets, warm-ups named apart)
+ const t=dayFoodTotals(date),sets=loadWorkoutLog().filter(e=>e&&e.date===workoutDayKey()); // v152: counted by setCountText (working sets, warm-ups named apart)
  const ap=t.draft.n?'≈':'',unk=t.unknown.length; // v145: prov, marked ≈; no "under" while a meal is uncounted
  const line=(lbl,val,r,u,col,a)=>{let tag=rngTag(val,r,u);if(tag.cls=='under'&&unk)tag={cls:'unk',s:'not final yet'};const c=tag.cls=='in'?'var(--gr)':tag.cls=='over'?'var(--or)':tag.cls=='unk'?'var(--mu)':'var(--ye)';return `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0"><span style="color:var(--mu)">${lbl}</span><span><b style="color:${col}">${a||''}${Math.round(val)}</b><span style="color:var(--dim)"> / ${r[0]}–${r[1]}${u}</span> · <span style="color:${c};font-weight:700">${tag.s}</span></span></div>`;};
  el.innerHTML=`<div class="callout ok" style="margin:0">
@@ -1149,7 +1149,7 @@ function endDay(){
  const wLog=loadWorkoutLog(),btn=$("endWorkoutBtn");if(!btn)return;
  const orig=btn.textContent;
  if(!wLog.length){btn.textContent="No sets logged yet";setTimeout(()=>{btn.textContent=orig},2500);return}
- const todaysLog=wLog.filter(e=>e.date===localDayKey());
+ const todaysLog=wLog.filter(e=>e.date===workoutDayKey());
  const todaySets=todaysLog.filter(isWorkSet).length; // v152: warm-ups are logged, never counted (nor do they make a summary due)
  const trainedDays=[...new Set(todaysLog.map(e=>e.day))]; // v89: the day tab(s) sets were logged under TODAY — clear THOSE notes, not whatever tab happens to be open
  if(todaySets)writeWorkoutCtx({ended:true}); // v144: End Workout = the summary is due (endedAt rides the push below)
@@ -1201,7 +1201,7 @@ function saveExLog(id){
  const t=inp.value.trim();if(!t)return;
  const entries=loadExLog(id);
  const ex=EXLOG_SLOT_RX.test(id)?exName(id):null; // v181: the exercise this card shows now, kept with the note
- entries.unshift({d:localDayKey(),t,...(ex?{ex}:{})}); // local date — matches the app-wide day contract (rolls at local midnight; since v73 the food log does too)
+ entries.unshift({d:workoutDayKey(),t,...(ex?{ex}:{})}); // the workout day (v182: rolls at WORKOUT_DAY_ROLL_HOUR, with the food day)
  lsSet(exLogKey(id),JSON.stringify(entries));
  inp.value="";renderExLog(id);schedulePush()}
 function delExLog(id,i){const entries=loadExLog(id);entries.splice(i,1);lsSet(exLogKey(id),JSON.stringify(entries));renderExLog(id);schedulePush()}

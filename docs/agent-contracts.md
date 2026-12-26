@@ -11,7 +11,9 @@ Shared ground rules:
 - **Errors never become data.** A failed or uncertain estimate is a skip with a reason, never a zero or a
   guess. Unreadable input files abort the run without touching anything.
 - **Dates are local days.** Food entries use the *food day* (it rolls at `FOOD_DAY_ROLL_HOUR`, 4 AM, so a
-  meal eaten at 01:00 belongs to the previous day). Workout entries use the calendar day.
+  meal eaten at 01:00 belongs to the previous day). v182: workout entries use the *workout day*, which rolls at
+  `WORKOUT_DAY_ROLL_HOUR` (the same 4 AM), so a set done at 00:10 after a late session belongs to the session's date
+  and its weekday (`day`). Before v182 they used the calendar day.
 - **The phone owns its data.** Agents add entries or patch specific ones by id. They never rewrite the
   phone's state wholesale, and they cannot delete what is already on the phone.
 

@@ -203,7 +203,7 @@ function inboxSwap(e){ // v137: swap an exercise on that date, as the card's ⇄
  const arr=inboxList(swapKey(e.date));if(!arr)return inRetry('swaps unreadable');
  if(arr.some(x=>x&&(x.srcId===e.id||(x.slot===e.slot&&x.from===e.from&&x.to===e.to))))return inNoop('already swapped'); // v157
  arr.push({slot:e.slot,from:e.from,to:e.to,sess:typeof e.sess=='string'?e.sess:null,at:new Date().toISOString(),src:'c',srcId:e.id});
- return inboxSave(swapKey(e.date),arr,{workout:true,swap:e.date===localDayKey()})}
+ return inboxSave(swapKey(e.date),arr,{workout:true,swap:e.date===workoutDayKey()})}
 function inboxCardio(e){ // stairmaster/sauna minutes reported by Claude
  if(typeof e.activity!='string'||typeof e.min!='number'||!isFinite(e.min))return inRejected('malformed');
  const clog=inboxList('dj-cardio-log');if(!clog)return inRetry('cardio log unreadable');
@@ -330,7 +330,7 @@ function importCustomSession(e){
  if(e.name!==undefined){const nm=e.name.trim();if(nm)rec.name=nm;else delete rec.name}
  const why=validCustomSession(rec);if(why)return bad(why);
  if(!saveUserExercises(newEx)||!saveCustom(e.date,rec)||!setCustomMode(e.date,mode))return inRetry('store full');
- return inApplied({workout:true,swap:e.date===localDayKey()})}
+ return inApplied({workout:true,swap:e.date===workoutDayKey()})}
 
 /* The exercises an inbox entry names, [{n, ld?, region?, regions?, rx?}]: every one needs a name; one the library lacks
    must define itself with ld + region, optionally the other muscles it works (regions, v153; validUserExercise). A
@@ -381,7 +381,7 @@ function importDayEdit(e){
  if(add.length===rec.add.length&&rm.length===rec.rm.length)return inNoop('nothing new'); // already applied
  const r={...rec,add,rm},why=validDayEdit(r);if(why)return bad(why);
  if(!saveUserExercises(def.newEx)||!saveDayEdit(e.date,r))return inRetry('store full');
- return inApplied({workout:true,swap:e.date===localDayKey()})}
+ return inApplied({workout:true,swap:e.date===workoutDayKey()})}
 
 /* server-synced.json — Claude's back-channel for "I already sent these ids to the Sheet
    server-side." Union-merged into the phone's synced sets (monotone, so re-merging is

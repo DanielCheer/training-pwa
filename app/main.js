@@ -174,7 +174,7 @@ renderPhaseRow();renderDayRow();renderDay();
 const weekSig=()=>DAYS.map(d=>{const dk=tabDate(d.k);return ((activeOverride(dk)||{}).from||'')+'/'+epochFor(dk).from}).join(); // every tab resolves on its own date
 let ovSig=weekSig();
 /* Everything that depends on the date or the week window, re-rendered after a day roll (dayRoll may have moved the
-   Workout tab to today) or an override window change. chk() calls it too when a tap is the first thing after midnight. */
+   Workout tab to today) or an override window change. chk() calls it too when a tap is the first thing after the workout day rolls (WORKOUT_DAY_ROLL_HOUR, v182). */
 function renderAfterRoll(){ovSig=weekSig();renderHero();renderPhaseRow();renderWk();renderDayRow();renderDay();
  renderFoodLog();renderMealHistory();renderDayReview();renderCardio()}
 function onForeground(){

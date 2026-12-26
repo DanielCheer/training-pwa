@@ -1,12 +1,17 @@
 /* app/schedule.js — data contract guard, base epochs, overrides + sessions (dayObj), config sanity check, app state, week/phase resolution, navigation and the Workout tab's day/phase rows. */
-/* Day keys. localDayKey() = local calendar day (workout side, checkmarks, exlog). todayKey() = the
-   FOOD day: local time shifted back FOOD_DAY_ROLL_HOUR hours, so 00:00–03:59 still files under the
-   previous day (v116; v73 had made both local-midnight, fixing the old UTC/8 PM roll).
+/* Day keys. localDayKey() = local calendar day (dates that are not a training day: the car, money, weigh-ins, the
+   inbox ledger, file names). todayKey() = the FOOD day: local time shifted back FOOD_DAY_ROLL_HOUR hours, so
+   00:00–03:59 still files under the previous day (v116; v73 had made both local-midnight, fixing the old UTC/8 PM
+   roll). v182: workoutDayKey() = the WORKOUT day, shifted back WORKOUT_DAY_ROLL_HOUR the same way: every workout-side
+   date (sets, targets, checkmarks, swaps, day edits, custom workouts, sessions, plates, notes, the week and phase,
+   End Workout, the day review, cardio) reads it, so a session that runs past midnight stays one day.
    They live here, ahead of their first load-time caller (the state init below): a function
    declared in a LATER script doesn't exist yet when this one runs. */
 function fmtHour(h){return (h%12||12)+(h<12?' AM':' PM')}
 function fmtDayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function todayKey(){return fmtDayKey(new Date(Date.now()-FOOD_DAY_ROLL_HOUR*36e5))}
+function rolledDayKey(h){return fmtDayKey(new Date(Date.now()-h*36e5))}
+function todayKey(){return rolledDayKey(FOOD_DAY_ROLL_HOUR)}
+function workoutDayKey(){return rolledDayKey(WORKOUT_DAY_ROLL_HOUR)}
 function localDayKey(){return fmtDayKey(new Date())}
 
 /* ───────── DATA CONTRACT ─────────
@@ -54,7 +59,7 @@ const EXLOG_SLOT_RX=new RegExp('^('+DAYS.map(d=>d.k).join('|')+')('+SECTIONS.map
    a local day (defaults to today). dayObj + exNameFromExlogKey both route through this, so today's
    render AND historical note resolution pick the right era. Epochs are ascending by `from`; the
    first has from:'' (validated in sanityCheck). */
-function epochFor(dk){dk=dk||localDayKey();let ep=BASE_EPOCHS[0];for(const e of BASE_EPOCHS)if(e.from&&dk>=e.from)ep=e;return ep}
+function epochFor(dk){dk=dk||workoutDayKey();let ep=BASE_EPOCHS[0];for(const e of BASE_EPOCHS)if(e.from&&dk>=e.from)ep=e;return ep}
 function baseDaysFor(dk){return epochFor(dk).days}
 
 const WD_KEYS=["sun","mon","tue","wed","thu","fri","sat"];
@@ -64,12 +69,12 @@ function isRealDay(d){return typeof d=='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&
 /* The real date of weekday k in the DAYS week (it starts at DAYS[0].k) that contains refDk (default
    today). The day tabs ARE that week, so a tab other than today's resolves epochs, overrides and picks
    on the date it stands for — Friday's tab on a Thursday shows Friday's program, not Thursday's era. */
-function tabDate(k,refDk){refDk=refDk||localDayKey();
+function tabDate(k,refDk){refDk=refDk||workoutDayKey();
  const i=WD_KEYS.indexOf(k),w0=WD_KEYS.indexOf(DAYS[0].k);
  if(i<0||w0<0){cfgFail('tabDate: "'+k+'" / DAYS[0].k "'+DAYS[0].k+'" is not a weekday key');return refDk}
  const p=refDk.split('-'),d=new Date(+p[0],+p[1]-1,+p[2],12);
  d.setDate(d.getDate()+((i-w0+7)%7)-((d.getDay()-w0+7)%7));return fmtDayKey(d)}
-function sessKey(dk){return 'dj-session-'+(dk||localDayKey())}
+function sessKey(dk){return 'dj-session-'+(dk||workoutDayKey())}
 function pickedSession(dk){try{return localStorage.getItem(sessKey(dk))}catch(e){return null}}
 /* A stored pick's session: a live one, the rest pick (GYM_REST), or a retired id (GYM_SESSIONS_LEGACY). */
 function sessionById(id){return id?(GYM_SESSIONS.find(x=>x.id===id)||(GYM_REST.id===id?GYM_REST:null)||GYM_SESSIONS_LEGACY.find(x=>x.id===id)||null):null}
@@ -83,7 +88,7 @@ function effectiveSession(dk){const D=dayObj(wdKeyOf(dk),dk);return D._sess||D.s
    core circuit) is pickable but outside the rotation: never suggested, and a day it was picked on does
    not count as the last session trained. */
 function nextSession(){
- const today=localDayKey(),wd=wdKeyOf(today),ep=BASE_EPOCHS.find(e=>e.sessionPicker),floor=ep&&ep.from?ep.from:fmtDayKey(START);
+ const today=workoutDayKey(),wd=wdKeyOf(today),ep=BASE_EPOCHS.find(e=>e.sessionPicker),floor=ep&&ep.from?ep.from:fmtDayKey(START);
  const p=today.split('-'),d=new Date(+p[0],+p[1]-1,+p[2],12);let lid=null;
  for(;;){d.setDate(d.getDate()-1);const dk=fmtDayKey(d);if(dk<floor)break;
   const s=effectiveSession(dk);if(s&&s!==GYM_REST.id&&s!==CUSTOM_SESSION_ID&&!(sessionById(s)||{}).accessory){lid=s;break}} // v146: a day the custom workout replaced does not advance the rotation
@@ -93,7 +98,7 @@ function nextSession(){
 /* v146: a session chip tapped while the custom workout replaces today's program leaves replace mode: the custom
    exercises stay, alongside the session picked ("keep the program too"). Nothing is deleted. */
 function setGymSession(id){
- const dk=localDayKey(),rec=loadCustom(dk);
+ const dk=workoutDayKey(),rec=loadCustom(dk);
  if(rec&&rec.mode==='replace')setCustomMode(dk,'add');
  if(id)lsSet(sessKey(),id);else localStorage.removeItem(sessKey());
  sec=defaultSec(dayObj(day));
@@ -104,11 +109,11 @@ function defaultSec(D){const S=D.secs;
  return (SECTIONS.find(s=>liveCount(S[s.k])||(s.custom&&D._sess===CUSTOM_SESSION_ID))||SECTIONS[SECTIONS.length-1]).k}
 
 
-function activeOverride(dk){dk=dk||localDayKey();return WEEK_OVERRIDES.find(o=>o.from<=dk&&dk<=o.to)||null}
+function activeOverride(dk){dk=dk||workoutDayKey();return WEEK_OVERRIDES.find(o=>o.from<=dk&&dk<=o.to)||null}
 /* Program week (0-based) of a local day: whole weeks from START to that day's NOON (a DST change
    between START and the day can't pull the first hour of a week back into the previous one),
    clamped to the block. wkNow is this for today. */
-function progWeekOf(dk){const p=String(dk||localDayKey()).split('-');
+function progWeekOf(dk){const p=String(dk||workoutDayKey()).split('-');
  return Math.min(TOTAL_WEEKS-1,Math.max(0,Math.floor((new Date(+p[0],+p[1]-1,+p[2],12)-START)/(7*864e5))))}
 /* The first base week's (DAYS) Monday main block rotates weekly through MON_VARIANTS. Resolved at
    READ time for the date asked about: resolveWeek() used to write today's variant into DAYS, so
@@ -536,20 +541,20 @@ function diaKey(e){return (e&&e.d)||diaFor(e&&e.n);}
 let day="tue",progPhase=0,viewPhase=0,sec="warm";
 /* Reopen where you left off TODAY (survives the reload iOS forces on returning from a reel /
    backgrounding), else default to today's actual weekday instead of always Tuesday. */
-function saveView(){lsSet('dj-view',JSON.stringify({day,sec,dayKey:localDayKey()}))}
+function saveView(){lsSet('dj-view',JSON.stringify({day,sec,dayKey:workoutDayKey()}))}
 (function(){const v=readObj('dj-view');
- if(v.dayKey===localDayKey()&&DAYS.some(d=>d.k===v.day)){day=v.day;if(v.sec)sec=v.sec}
+ if(v.dayKey===workoutDayKey()&&DAYS.some(d=>d.k===v.day)){day=v.day;if(v.sec)sec=v.sec}
  else{const wd=["sun","mon","tue","wed","thu","fri","sat"][new Date().getDay()];if(DAYS.some(d=>d.k===wd))day=wd}})();
 const done={};
 /* Checkmarks persist for the DAY (keyed by local date) so they survive a reload or iOS
    suspending the PWA in the background — they used to be memory-only and cleared on every
    reload. A new day starts fresh; stale prior-day keys are pruned on load. Logged sets were
    always persisted separately (dj-workout-log); this only covers the visual ✓ circles. */
-function doneKey(){return 'dj-done-'+localDayKey()}
+function doneKey(){return 'dj-done-'+workoutDayKey()}
 function loadDone(){return readObj(doneKey())}
 function saveDone(){lsSet(doneKey(),JSON.stringify(done))}
 function pruneDone(){keysWithPrefix('dj-done-').forEach(k=>{if(k!==doneKey())localStorage.removeItem(k)})}
-let doneDay=localDayKey();
+let doneDay=workoutDayKey();
 (function(){pruneDone();Object.assign(done,loadDone())})();
 /* If the local day rolled over while the app stayed open/backgrounded (iOS keeps PWAs alive for
    days), the in-memory checks belong to YESTERDAY — clear them, re-prune, and re-resolve the
@@ -557,7 +562,7 @@ let doneDay=localDayKey();
    v166: the roll also moves the view. If the Workout tab was on the old today, it moves to the new today (its default
    section) and is saved, so the app open overnight shows today, not yesterday; a tab picked on purpose (not the old
    today) stays where it is. The caller re-renders (renderAfterRoll in main.js). */
-function dayRoll(){const t=localDayKey();if(t===doneDay)return false;
+function dayRoll(){const t=workoutDayKey();if(t===doneDay)return false;
  const wasToday=wdKeyOf(doneDay);
  doneDay=t;for(const k in done)delete done[k];for(const k in plateState)delete plateState[k];pruneDone();resolveWeek();
  const nowToday=wdKeyOf(t);
@@ -566,12 +571,12 @@ function dayRoll(){const t=localDayKey();if(t===doneDay)return false;
 const $=id=>document.getElementById(id);
 
 /* Current program week (0-based) + phase, derived from START/PHW. Global on purpose (targets, hero,
-   timeline). resolveWeek() so the midnight day-roll hook can re-run it without a reload; called at
+   timeline). resolveWeek() so the day-roll hook can re-run it without a reload; called at
    init so it's set before the first renderWorkoutStats(). It writes no program data: the Monday
    rotation resolves per date in dayObj(). */
 let wkNow=0;
 function resolveWeek(){
- wkNow=progWeekOf(localDayKey());
+ wkNow=progWeekOf(workoutDayKey());
  progPhase=(()=>{let c=0;for(let i=0;i<PHW.length;i++){c+=PHW[i];if(wkNow<c)return i}return PHW.length-1})();
  if(progPhase>=PHASES.length)progPhase=PHASES.length-1; // clamp if PHW/PHASES mismatch (cfgFail already fired)
  if(HOLD_AT_PHASE!=null&&progPhase>HOLD_AT_PHASE)progPhase=HOLD_AT_PHASE; // goal-gated hold — never ramp past Build into Peak/Taper while the goal is open
@@ -620,7 +625,7 @@ function renderDay(){
     session (`sess`) lights it; on a day without one, the un-picked state marks nextSession() so the
     rotation self-advances. GYM_REST's chip on a default day STORES the skip (history shows it); on a
     day without a default it just clears the pick. Hidden everywhere else. */
- if(day===wdKeyOf(localDayKey())&&epochFor().sessionPicker){
+ if(day===wdKeyOf(workoutDayKey())&&epochFor().sessionPicker){
   const eff=pickedSession()||D.sess||null,sug=eff?null:nextSession();
   tt.style.display="flex";
   tt.innerHTML=GYM_SESSIONS.map(s=>`<button class="${eff===s.id?'on':''}" onclick="setGymSession('${s.id}')">${s.lbl}${s.id===sug?' ·next':''}</button>`).join('')

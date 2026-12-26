@@ -162,7 +162,9 @@ restore, or the banner's "Start it fresh", which needs the copy saved and a conf
 are read with `readCache`: unreadable is `null`, and the next fetch or write replaces them.
 
 The **food day** rolls at `FOOD_DAY_ROLL_HOUR` (4 AM), so a meal eaten after midnight counts toward the
-previous day (`todayKey()`); the workout side uses the calendar day (`localDayKey()`). v151: a meal can be logged for
+previous day (`todayKey()`); v182: the workout side rolls the same way at `WORKOUT_DAY_ROLL_HOUR`
+(`workoutDayKey()`), so a session that runs past midnight stays one day (sets, cards, checkmarks, swaps, notes, the
+week and phase, End Workout and the day review). `localDayKey()` is left for dates that are not a training day. v151: a meal can be logged for
 an earlier food day (the Log a Meal day picker: today and the `FOOD_BACKDATE_DAYS` before it, back on today after
 every add and on the roll) and re-dated from its row (the edit form's Day select, Meal History's "↔ day"), never while
 its photo is still queued. Every re-date, the inbox's `food-move` included, goes through `moveFoodEntry`

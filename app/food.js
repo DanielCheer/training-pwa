@@ -60,7 +60,7 @@ function addCardio(activity){
  const inp=$("cardioMin"),min=parseInt(inp?inp.value:0);
  if(!min||min<=0){if(inp)inp.focus();return}
  const log=loadCardioLog();
- log.push({id:'cd-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),date:localDayKey(),activity,min});
+ log.push({id:'cd-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),date:workoutDayKey(),activity,min});
  lsSet('dj-cardio-log',JSON.stringify(log));
  if(inp)inp.value='';
  renderCardio();schedulePush()}

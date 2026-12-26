@@ -2,6 +2,17 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v182
+- One workout day with a roll hour: `workoutDayKey()` rolls at `WORKOUT_DAY_ROLL_HOUR` (decision 9: the food day's,
+  4 AM). Every workout-side date reads it: sets (`addSet`), the targets' "before today", checkmarks, swaps, day edits,
+  custom workouts, session picks, plates, notes and their daily roll, the week and phase, End Workout, the day review,
+  the workout summary context and cardio. Before, the workout side rolled at midnight: a set at 00:10 after a late
+  session went to the next date and weekday, and the review counted half the session.
+- Old rows are not re-dated. `localDayKey()` stays for the car, money, weigh-ins, the inbox ledger and file names.
+- Tests: harness P72 (at 00:00 a set files under the session's date and weekday; the review counts both sets; at
+  04:00 the day rolls).
+Docs: agent-contracts (dates), architecture.
+
 ## v181
 - A note remembers its exercise: `saveExLog` stores `ex` (what the card showed when the note was written) and
   `noteExercise` prefers it everywhere a note is named (the archive, the CSV NOTES block, the CHECK UNITS flags, the

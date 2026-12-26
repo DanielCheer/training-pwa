@@ -17,7 +17,7 @@ function workoutCtxLifts(D){const out=[];
    timed:isTimed(e.n),hold:holdReason(e.n),target:t?{kind:t.kind,weight:t.weight,unit:t.unit,text:t.text}:null})}));
  return out}
 function writeWorkoutCtx(opts){opts=opts||{};
- const date=localDayKey(),wd=wdKeyOf(date),D=dayObj(wd,date);
+ const date=workoutDayKey(),wd=wdKeyOf(date),D=dayObj(wd,date);
  const prev=readCache(WORKOUT_CTX_KEY); // derived, rewritten on every set: a cache (app/store.js)
  const same=prev&&prev.date===date;
  /* v146: a custom workout that replaced the program says so (its name, or true): the PC then treats the session as

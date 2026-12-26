@@ -96,8 +96,12 @@ const REP_RANGE=[5,6];                 // v180: the working range every set is t
 /* Correction backstop: a set note that reads like a units correction gets surfaced (correctionNotes). */
 const CORRECTION_RX=/each side|per side|(^|[^\dx×])[x×]2(?=$|[^\d])|not lbs?|\binch(es)?\b|miscalc/i; // boundaries so "3x20" / "pinching" don't false-flag
 
-const FOOD_DAY_ROLL_HOUR=4; // v116: the FOOD day rolls at 4 AM local — a meal eaten after midnight counts toward the previous day (DJ's rule). todayKey() is the food day; the workout side keeps localDayKey() (midnight). autofill's nightly run is scheduled just after this hour.
+const FOOD_DAY_ROLL_HOUR=4; // v116: the FOOD day rolls at 4 AM local — a meal eaten after midnight counts toward the previous day (DJ's rule). todayKey() is the food day; v182: the workout day (workoutDayKey) rolls at WORKOUT_DAY_ROLL_HOUR, below. autofill's nightly run is scheduled just after this hour.
 if(!(Number.isInteger(FOOD_DAY_ROLL_HOUR)&&FOOD_DAY_ROLL_HOUR>=0&&FOOD_DAY_ROLL_HOUR<24))cfgFail('FOOD_DAY_ROLL_HOUR must be an integer 0–23');
+/* v182 (decision 9): the WORKOUT day rolls with the food day, so a set logged at 00:10 after a late session files
+   under the session's date (the day it started), with its cards, checkmarks, swaps and notes. workoutDayKey(). */
+const WORKOUT_DAY_ROLL_HOUR=FOOD_DAY_ROLL_HOUR;
+if(!(Number.isInteger(WORKOUT_DAY_ROLL_HOUR)&&WORKOUT_DAY_ROLL_HOUR>=0&&WORKOUT_DAY_ROLL_HOUR<24))cfgFail('WORKOUT_DAY_ROLL_HOUR must be an integer 0–23');
 /* v151: how many food days back a meal can be dated — the Log a Meal day picker (today + this many earlier days), the
    row re-date, and the PC's stated-day move (food_common.load_food_backdate_days reads this line). Since v158 the
    inbox prunes only entries the phone acknowledged, so a backdated count is never pruned before the phone merges it. */
