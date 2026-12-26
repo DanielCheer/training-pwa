@@ -10,24 +10,27 @@
    back to today's plain "weight (lb)" input (safety net, nothing breaks). */
 /* v142: `pick` = the label in the custom-exercise form's load-type list (checked in sanityCheck). */
 const LOAD_TYPES={
- bar:  {pick:'Barbell', lbl:"bar",       base:45, dbl:true,  plates:true, wMax:1000},
- trap: {pick:'Trap bar', lbl:"trap bar",  base:45, dbl:true,  plates:true, wMax:1000},
- ez:   {pick:'EZ bar', lbl:"EZ bar",    base:25, dbl:true,  plates:true, entry:'total', wMax:500}, // v135: typed total by default (DJ: "let me set the weight bro not plates")
- sled: {pick:'Plate machine / sled', lbl:"sled",      base:0,  dbl:true,  plates:true, wMax:2000},   // plate machine, plates per side, base set per-machine
- belt: {pick:'Belt / lever machine', lbl:"belt/lever",base:0,  dbl:true,  plates:true, wMax:1500},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
- db:   {pick:'Dumbbells (per hand)', ph:"per hand (lb)",  unit:"lb", perHand:true, wMax:250},
- stack:{pick:'Cable / stack machine', ph:"stack (lb)",     unit:"lb", wMax:1000},
- held: {pick:'Held implement (KB, plate)', ph:"implement (lb)", unit:"lb", wMax:250},
- box:  {pick:'Box (height)', ph:"box height (in)",unit:"in", wMax:72},
- bw:   {pick:'Bodyweight', optionalLoad:true, wMax:300},  // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
+ bar:  {pick:'Barbell', lbl:"bar",       base:45, dbl:true,  plates:true, wMax:1000, inc:5},
+ trap: {pick:'Trap bar', lbl:"trap bar",  base:45, dbl:true,  plates:true, wMax:1000, inc:5},
+ ez:   {pick:'EZ bar', lbl:"EZ bar",    base:25, dbl:true,  plates:true, entry:'total', wMax:500, inc:5}, // v135: typed total by default (DJ: "let me set the weight bro not plates")
+ sled: {pick:'Plate machine / sled', lbl:"sled",      base:0,  dbl:true,  plates:true, wMax:2000, inc:5},   // plate machine, plates per side, base set per-machine
+ belt: {pick:'Belt / lever machine', lbl:"belt/lever",base:0,  dbl:true,  plates:true, wMax:1500, inc:5},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
+ db:   {pick:'Dumbbells (per hand)', ph:"per hand (lb)",  unit:"lb", perHand:true, wMax:250, inc:5},
+ stack:{pick:'Cable / stack machine', ph:"stack (lb)",     unit:"lb", wMax:1000, inc:5},
+ held: {pick:'Held implement (KB, plate)', ph:"implement (lb)", unit:"lb", wMax:250, inc:5},
+ box:  {pick:'Box (height)', ph:"box height (in)",unit:"in", wMax:72, inc:null},  // v180: a box height never auto-ramps
+ bw:   {pick:'Bodyweight', optionalLoad:true, wMax:300, inc:5},  // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
  /* Timed holds (v127): `effort:'sec'` logs each set as SECONDS (`sec`, reps null) and the target says
     "beat N s" — a hold never earns the reps-based "+weight". Load axis = the base type's. */
- hold:  {pick:'Timed hold (bodyweight)', optionalLoad:true, effort:'sec', wMax:300},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
- dbhold:{pick:'Timed hold (dumbbells)', ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec', wMax:250} // loaded hold, weight per hand (KB split-squat iso)
+ hold:  {pick:'Timed hold (bodyweight)', optionalLoad:true, effort:'sec', wMax:300, inc:null},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
+ dbhold:{pick:'Timed hold (dumbbells)', ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec', wMax:250, inc:null} // loaded hold, weight per hand (KB split-squat iso)
 };
 /* v176: wMax = the most a set of that type can weigh, in its unit (a typo guard, far above any real lift: a set
    heavier is refused with a reason, on the card and in the inbox). A signed type (optionalLoad: assisted is negative)
-   allows -wMax..wMax, every other type 0..wMax. inbox.py reads these lines. BW_MAX: a weigh-in's upper bound (lb). */
+   allows -wMax..wMax, every other type 0..wMax. inbox.py reads these lines. BW_MAX: a weigh-in's upper bound (lb).
+   v180: inc = the step a lift of that type goes up by when REP_CAP reps earn it, in the type's unit (decision 12: +5 for
+   bars, machines and per-hand dumbbells, as before); null = never auto-ramps (a box height; a timed hold progresses in
+   time). TARGETS[name].inc overrides the step for one lift; TARGETS[name].noRamp:true turns its bump off (incFor). */
 const BW_MAX=1000;
 /* How a plate type's weight is entered (v135). Both store the TOTAL in `weight`; 'plates' also stores the
    stack. A plate type's `entry` is its default; each exercise then remembers the mode last used
@@ -88,6 +91,7 @@ const DIA_HINTS=[[/kb conditioning complex/i,"kbcx"],[/tibialis/i,"tibraise"],[/
 
 /* History-driven targets (targetLine): reps at the logged weight that earn the next increment. */
 const REP_CAP=7;                       // reps at a given load that earn the bump (DJ's rule: get 7 → go up)
+const REP_RANGE=[5,6];                 // v180: the working range every set is taken to failure in (the cards' wording)
 
 /* Correction backstop: a set note that reads like a units correction gets surfaced (correctionNotes). */
 const CORRECTION_RX=/each side|per side|(^|[^\dx×])[x×]2(?=$|[^\d])|not lbs?|\binch(es)?\b|miscalc/i; // boundaries so "3x20" / "pinching" don't false-flag

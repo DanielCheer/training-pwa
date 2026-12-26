@@ -474,7 +474,10 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.effort!=null&&c.effort!=='sec')cfgFail('LOAD_TYPES.'+k+'.effort must be "sec" or absent.');
   if(!(typeof c.pick=='string'&&c.pick))cfgFail('LOAD_TYPES.'+k+' needs a pick label (the custom-exercise form lists it).');
   if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.');
-  if(!(typeof c.wMax=='number'&&isFinite(c.wMax)&&c.wMax>0))cfgFail('LOAD_TYPES.'+k+' needs wMax, the heaviest set it allows (v176).')});
+  if(!(typeof c.wMax=='number'&&isFinite(c.wMax)&&c.wMax>0))cfgFail('LOAD_TYPES.'+k+' needs wMax, the heaviest set it allows (v176).');
+  if(!('inc' in c)||!(c.inc===null||(typeof c.inc=='number'&&isFinite(c.inc)&&c.inc>0)))cfgFail('LOAD_TYPES.'+k+' needs inc: its step when REP_CAP reps earn one, or null when it never auto-ramps (v180).')});
+ if(!(Number.isInteger(REP_CAP)&&REP_CAP>0&&Array.isArray(REP_RANGE)&&REP_RANGE.length===2&&REP_RANGE.every(Number.isInteger)&&REP_RANGE[0]>0&&REP_RANGE[0]<=REP_RANGE[1]&&REP_RANGE[1]<REP_CAP))cfgFail('REP_RANGE must be [low, high] whole reps with low ≤ high < REP_CAP (v180).');
+ if(!(Array.isArray(PLATE_SIZES)&&PLATE_SIZES.length&&PLATE_SIZES.every(w=>typeof w=='number'&&w>0)))cfgFail('PLATE_SIZES must list plate weights, the most used first (it is highlighted).');
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
  // v176: every program exercise has a load type, so LD_BY_NAME (+ the custom exercises) IS the library a set is checked
  // against, on the phone and by inbox.py (which reads LD_BY_NAME from the program file)
@@ -496,7 +499,11 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  Object.entries(MUSCLE_GROUPS).forEach(([r,tags])=>{if(!RG[r])cfgFail('MUSCLE_GROUPS region "'+r+'" is not a body-map region ('+Object.keys(RG).join('/')+').');
   if(!Array.isArray(tags)||!tags.length||tags.some(t=>typeof t!='string'||!t))cfgFail('MUSCLE_GROUPS.'+r+' must be a non-empty list of tag strings.')})}
  // every TARGETS key must resolve a load type, or fmtTarget can't derive its unit (rename footgun)
- Object.keys(TARGETS).forEach(n=>{if(!ldOf(n))cfgFail('TARGETS "'+n+'" has no load type in LD_BY_NAME — target unit can\'t be derived (renamed?).');});
+ Object.keys(TARGETS).forEach(n=>{if(!ldOf(n))cfgFail('TARGETS "'+n+'" has no load type in LD_BY_NAME — target unit can\'t be derived (renamed?).');
+  const tg=TARGETS[n],c=LOAD_TYPES[ldOf(n)]||{}; // v180: a lift's own step / no-ramp switch
+  if(tg.noRamp!==undefined&&typeof tg.noRamp!='boolean')cfgFail('TARGETS "'+n+'".noRamp must be true or false.');
+  if(tg.inc!==undefined&&!(typeof tg.inc=='number'&&isFinite(tg.inc)&&tg.inc>0))cfgFail('TARGETS "'+n+'".inc must be a positive step.');
+  if(tg.inc!==undefined&&c.inc===null)cfgFail('TARGETS "'+n+'" sets inc, but its load type ('+ldOf(n)+') never auto-ramps — drop the inc.');});
  WEEK_OVERRIDES.forEach((o,i)=>{
   if(!dRx.test(o.from||'')||!dRx.test(o.to||''))cfgFail('WEEK_OVERRIDES['+i+'] bad date range "'+o.from+'".."'+o.to+'" — need YYYY-MM-DD or it never activates.');
   Object.entries(o.days||{}).forEach(([dk,dv])=>Object.entries((dv&&dv.secs)||{}).forEach(([sname,l])=>chk(l,'override '+dk+'/'+sname)));

@@ -13,7 +13,12 @@
    weight + inc; otherwise repeat the weight and try to beat the reps. Seeds stay as the fallback
    for lifts with no history. A guardrail hold (TARGETS[name].hold) is not a seed: it wins over history (v161). Works on the signed bw axis too: assisted −25 × 12 → −20 (less
    assist), which is exactly the right direction. */
-function incFor(name){const t=TARGETS[name];return (t&&t.inc)||5}
+/* v180: the step NAME goes up by when REP_CAP reps earn it, in its unit: TARGETS[name].inc, else its load type's inc.
+   null = it never auto-ramps (TARGETS[name].noRamp, or a type without a step: a box height, a timed hold). Before,
+   every lift without its own inc went up 5 — a box jump at 8 reps was told "+5" (inches). */
+function incFor(name){const tg=TARGETS[name]||{},c=LOAD_TYPES[ldOf(name)]||{};
+ if(tg.noRamp===true||c.inc==null)return null;
+ return typeof tg.inc=='number'?tg.inc:c.inc}
 /* v152: a warm-up / hold set (`wu: true`, e.g. a 35 s hold with a 25 lb plate before the working sets) is logged and
    shown, but it is never a working set: never the top set, the target or the "last" line, never takes drops and never
    counts toward a set total. An entry without `wu` is a working set (no migration). This is the one predicate every
@@ -53,11 +58,11 @@ function targetFor(name,sk){
  if(hist){
   if(c.effort==='sec')return T('time',hist.weight,(hist.weight!=null?fmtTarget(name,hist.weight)+' · ':'')+'beat '+hist.sec+' s'
     +` <span style="color:${MU};font-weight:600">· hold longer before adding load</span>`,'var(--gr)'); // a hold progresses in TIME, never by the reps rule
-  const earned=(hist.reps||0)>=REP_CAP,val=hist.weight+(earned?incFor(name):0);
+  const inc=incFor(name),earned=inc!=null&&(hist.reps||0)>=REP_CAP,val=hist.weight+(earned?inc:0); // no step: beat the reps, never go up
   return T(earned?'go-up':'beat-reps',val,fmtTarget(name,val)+` <span style="color:${MU};font-weight:600">· ${earned?'you hit '+hist.reps+' last time — go up':'beat '+(hist.reps||'?')+' reps at this weight'}</span>`,'var(--gr)');
  }
  if(tg&&tg.t0!=null){                           // seeded → current-week ramped number
-  const val=tg.t0+(tg.inc||0)*w;
+  const val=tg.t0+(incFor(name)==null?0:(tg.inc||0))*w; // v180: a lift that never ramps keeps its seed every week
   // a NEGATIVE bw target is assistance (v106): progress is the assist shrinking, so say so instead of a week tag
   if(val<0&&c.optionalLoad)return T('seed',val,fmtTarget(name,val)+` <span style="color:${MU};font-weight:600">· drop the assist over time, then add load</span>`,'var(--gr)');
   return T('seed',val,'~'+fmtTarget(name,val)+wkTag,'var(--gr)');
@@ -66,8 +71,8 @@ function targetFor(name,sk){
  if(c.effort)return null;                       // a hold with no history or seed: the rx carries the time
  if(!(c.plates||c.perHand||t=='stack'))return null; // held/box/bw with no seed: load is secondary, rx carries it
  if(!inBuild)return null;                       // outside Build, an UNSEEDED loadable lift shows nothing — the "establish wk1" cue is Build-only (it's not week 1 in-season)
- // v108: no RPE anywhere DJ can see — his standard is every working set to FAILURE at 5–6 reps
- return T('establish',null,`establish the weight <span style="color:${MU};font-weight:600">· to failure at 5–6 reps, +weight when you get 7</span>`,MU);
+ // v108: no RPE anywhere DJ can see — his standard is every working set to FAILURE in REP_RANGE (v180: from config)
+ return T('establish',null,`establish the weight <span style="color:${MU};font-weight:600">· to failure at ${REP_RANGE[0]}–${REP_RANGE[1]} reps, +weight when you get ${REP_CAP}</span>`,MU);
 }
 function targetLine(name,sk){const t=targetFor(name,sk);return t?`<div class="r" style="color:${t.col};font-weight:700;margin-top:2px">🎯 ${t.html}</div>`:''}
 function exRow(e,idx){
@@ -809,7 +814,7 @@ function platePanel(id,name){return `<div id="pl-${id}">${platePanelInner(id,nam
 function platePanelInner(id,name){
  const t=ldOf(name),c=LOAD_TYPES[t];const base=baseFor(name);const side=plateSide(id);const total=plateTotal(id,name);
  const sum=side.reduce((a,b)=>a+b,0);
- const btns=PLATE_SIZES.map(w=>`<button class="btn sec grow${w==45?' hl':''}" style="padding:0 2px" onclick="tapPlate('${id}',${w})">${w}</button>`).join('');
+ const btns=PLATE_SIZES.map(w=>`<button class="btn sec grow${w===PLATE_SIZES[0]?' hl':''}" style="padding:0 2px" onclick="tapPlate('${id}',${w})">${w}</button>`).join('');
  const eq=side.length
   ? `${base} bar ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
   : (c.dbl?'tap the plates on <b style="color:var(--tx)">ONE side</b> — ×2 loads the other for you':`${base} + plates`);

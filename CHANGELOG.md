@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v180
+- Increments come from the load type: every `LOAD_TYPES` entry carries `inc` (decision 12: +5 for bars, machines and
+  per-hand dumbbells, as before; `null` for a box height and the timed holds = never auto-ramps). `TARGETS[name].inc`
+  still overrides it per lift. Before, every lift without its own inc went up 5 in its unit: a box jump at 8 reps was
+  told to go up 5 inches.
+- `TARGETS[name].noRamp: true`: "beat N reps" at the same weight, never "go up", and its seed does not ramp.
+- The establish text is built from `REP_CAP` and the new `REP_RANGE` ([5, 6]); the highlighted plate is
+  `PLATE_SIZES[0]`.
+- Config errors (banner): a type without `inc`, a TARGETS `inc` on a type that never ramps, a non-boolean `noRamp`,
+  a `REP_RANGE` that is not below `REP_CAP`, an empty `PLATE_SIZES`.
+- Snapshots unchanged on both data sets (no real lift changes its target on the pinned dates).
+- Tests: harness P70.
+Docs: data-contract (TARGETS).
+
 ## v179
 - Inbox changes reach open cards without wiping what is typed. A set sent from the PC now shows on the open card's set
   list (before, only the history re-rendered); a swap, day edit or custom workout for today re-renders the day through
