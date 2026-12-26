@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v179
+- Inbox changes reach open cards without wiping what is typed. A set sent from the PC now shows on the open card's set
+  list (before, only the history re-rendered); a swap, day edit or custom workout for today re-renders the day through
+  `keepCardState`, so open cards stay open, typed notes and weights stay, and focus returns. A set-entry field on a
+  card whose exercise changed is not restored (a weight typed for the old lift is never logged against the new one);
+  its note is.
+- `keepCardState(render)` replaces `unsavedNotes` / `restoreNotes` (notes only, three callers) for every local
+  re-render of the cards too (saving a user exercise, adding to the day or the custom workout, un-adding a card).
+- `renderAfterInbox(t)`: the merge's re-renders in one function.
+- Cards carry `data-n` (their exercise). Snapshots rebaselined (demo 44, private 109 `data-n` attributes; identical
+  once those are dropped); private §1 maps it away (`undoV179CardName`).
+- Tests: harness P69 (a modelled DOM rebuild: an inbox set on the open card; an inbox swap of another card keeps the
+  open card open, both notes and the unchanged card's weight, and drops the swapped card's weight).
+
 ## R1 (no version: nothing the phone loads changed)
 - Commit hook, tracked: `tools/hooks/pre-commit` (enable with `git config core.hooksPath tools/hooks`) runs
   `tools/precommit-pii.sh` and `tools/audit-public.sh --staged`, which refuses a staged file outside the expected list.

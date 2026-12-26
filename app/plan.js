@@ -77,7 +77,7 @@ function exRow(e,idx){
  const swap=canSwap(e); // v137: today's tab only, a programmed exercise
  const rm=!!(e&&e._cust)&&customRemovable(id); // v146: a custom workout's card, today, nothing logged on it yet
  const drop=canRemove(e); // v147: any card of an editable section on today's tab — one tap, undo on the row it leaves
- return `<div class="ex" id="ex-${id}">
+ return `<div class="ex" id="ex-${id}" data-n="${escAttr(e.n)}">
  <div class="exh" onclick="tog('${id}')">
   ${chkBtn(id,isOn,e.n)}
   <div class="exn"><div class="n">${e.n}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}</div>
@@ -296,7 +296,7 @@ function saveUserExercise(id){
  const f=_userExForm[id]||{},v=k=>{const el=$(k+id);return el?String(el.value||''):''},er=$("uxe-"+id),say=why=>{if(er)er.textContent=why[0].toUpperCase()+why.slice(1)+'.'};
  const region=v('uxr-'),regions=Object.keys(MUSCLE_GROUPS).filter(r=>r!==region&&!!($("uxs-"+id+"-"+r)||{}).checked),rx=v('uxx-').trim();
  if(f.edit){const why=updateUserExercise(f.n,{ld:v('uxl-'),region,regions,rx});if(why)return say(why);
-  delete _userExForm[id];const notes=unsavedNotes();renderDay();restoreNotes(notes);writeWorkoutCtx();schedulePush();
+  delete _userExForm[id];keepCardState(renderDay);writeWorkoutCtx();schedulePush();
   const el=$("uxf-"+id);if(el)el.innerHTML=`<div class="small" role="status" style="color:var(--gr);margin-top:6px">Saved ${escHtml(f.n)}: ${escHtml([region,...regions].map(r=>RG_LABELS[r]||r).join(' + '))}.</div>`;
   return}
  const row=userExRow({n:v('uxn-').trim().replace(/\s+/g,' '),ld:v('uxl-'),region,regions,rx,at:new Date().toISOString()});
@@ -411,7 +411,7 @@ function addCustomExercise(name){const dk=localDayKey(),rec=loadCustom(dk),id=cu
  if(!saveCustom(dk,r))return false;
  if(o&&Array.isArray(o.sig)&&o.sig.length===rec.ex.length&&isPermutation(o.order,o.sig.length)){all[k]={sig:[...o.sig,name],order:[...o.order,rec.ex.length]};lsSet(ORDER_KEY,JSON.stringify(all))}
  delete _userExForm[id];_swapOpen[id]=true;
- renderDay();schedulePush();return true}
+ keepCardState(renderDay);schedulePush();return true}
 function customRemovable(id){const e=exAt(id);
  return !!(e&&e._cust)&&day===wdKeyOf(localDayKey())&&!todaySets(id).length&&!loadExLog(id).length}
 /* ✕: the cards after the removed one move up an index, so their checkmark, plate pick and live note keys move with
@@ -444,9 +444,37 @@ function lastAddsFor(sess,sk){const p=dayEditKey(''),today=localDayKey(),keys=[]
   if(names.length)return names.filter(n=>lib.has(n)&&!lib.get(n).hidden)}
  return []}
 function canRemove(e){return day===wdKeyOf(localDayKey())&&EDIT_SECS.includes(sec)&&!!e&&!e._rm&&!e._cust}
-/* Note text typed into the section's cards but not saved yet: kept across a full re-render. */
-function unsavedNotes(){const out={};(dayObj(day).secs[sec]||[]).forEach((_,i)=>{const id=day+sec+i,el=$("exlog-in-"+id);if(el&&String(el.value||'').trim())out[id]=el.value});return out}
-function restoreNotes(m){for(const id in m){const el=$("exlog-in-"+id);if(el)el.value=m[id]}}
+/* v179: one re-render that keeps what the person is in the middle of. Before, a swap or day edit from the inbox re-rendered
+   the day (open cards closed, typed text gone) and a set sent from the PC never reached an open card; only notes were
+   kept, and only by three of the local callers. keepCardState(render) captures, for the section shown: which cards are
+   open, and every text field whose value differs from what its HTML put there (typed, not prefilled); runs RENDER; and
+   puts both back into the same ids. A set-entry field on a card whose exercise changed (data-n, written at render) is
+   not restored: a weight typed for the old lift must not be logged against the new one. Its note is (text is never
+   lost). Focus goes back to the field that had it. */
+const KEEP_SKIP_TYPES=new Set(['checkbox','radio','button','submit','reset','hidden','file','range','color']);
+function cardIdsShown(){return (dayObj(day).secs[sec]||[]).map((_,i)=>day+sec+i)}
+function captureCardState(){
+ const cards={},typed=[],c=$("content"),a=document.activeElement;
+ cardIdsShown().forEach(id=>{const el=$("ex-"+id);if(el)cards[id]={open:el.classList.contains('open'),n:el.dataset?el.dataset.n:undefined}});
+ Array.from(c?c.querySelectorAll('textarea[id],input[id]'):[]).forEach(f=>{
+  const area=String(f.tagName).toUpperCase()==='TEXTAREA';
+  if(!area&&KEEP_SKIP_TYPES.has(String(f.type||'text').toLowerCase()))return;
+  if(String(f.value)===String(f.defaultValue==null?'':f.defaultValue))return;
+  const card=f.closest?f.closest('.ex'):null;
+  typed.push({id:f.id,v:f.value,area,card:card&&card.id?card.id.slice(3):null})});
+ return {cards,typed,focus:a&&a.id?a.id:null}}
+function restoreCardState(s){let reopened=false;
+ for(const id in s.cards){const el=$("ex-"+id);if(!el)continue;
+  if(s.cards[id].open&&!el.classList.contains('open')){el.classList.add('open');reopened=true}}
+ s.typed.forEach(t=>{const was=t.card&&s.cards[t.card],el=$(t.id);if(!el)return;
+  const card=t.card?$("ex-"+t.card):null,now=card&&card.dataset?card.dataset.n:undefined;
+  if(was&&!t.area&&now!==was.n)return; // the slot holds another exercise now
+  el.value=t.v});
+ if(s.focus){const f=$(s.focus);if(f&&f.focus)f.focus()}
+ if(reopened)startDiaLoop()}
+function keepCardState(render){const s=captureCardState();render();restoreCardState(s)}
+/* v179: a set added or changed from the inbox shows on the open cards (their set lists only; the cards stay as they are). */
+function refreshSetLists(){keepCardState(()=>cardIdsShown().forEach(renderSetList))}
 function dayEditSay(id,msg){const el=$(id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">${escHtml(msg)}</div>`;return false}
 /* Append NAME to section SK today (an exercise in the library, not already in today's workout — a removed card counts,
    it comes back with ↩ undo). A per-date order of the section is extended with the new card at the end. */
@@ -458,11 +486,11 @@ function addDayExercise(name,sk){sk=sk||sec;const dk=localDayKey(),id=day+sk+'ad
  if(rec.add.length>=DAY_EDIT_MAX_ADD)return dayEditSay("swl-"+id,'Today already has '+DAY_EDIT_MAX_ADD+' added exercises, the most one day can hold.');
  const r={...rec,add:[...rec.add,{sec:sk,n:name,at:new Date().toISOString()}]},why=validDayEdit(r);
  if(why)return dayEditSay("swl-"+id,why[0].toUpperCase()+why.slice(1)+'.');
- const n0=(dayObj(day).secs[sk]||[]).length,all=loadOrders(),k=dateOrderKey(dk,sk),o=all[k],notes=unsavedNotes();
+ const n0=(dayObj(day).secs[sk]||[]).length,all=loadOrders(),k=dateOrderKey(dk,sk),o=all[k];
  if(!saveDayEdit(dk,r))return false;
  if(o&&Array.isArray(o.sig)&&o.sig.length===n0&&isPermutation(o.order,n0)){all[k]={sig:[...o.sig,name],order:[...o.order,n0]};lsSet(ORDER_KEY,JSON.stringify(all))}
  delete _userExForm[id];delete _swapOpen[id];
- renderDay();restoreNotes(notes);writeWorkoutCtx();schedulePush();return true}
+ keepCardState(renderDay);writeWorkoutCtx();schedulePush();return true}
 /* ✕ on a card: removed for today. The one exception is the mis-tap case: the LAST card added to the section, with no
    set, note or checkmark yet, is simply un-added (the add is dropped, no row is left). */
 function removeExercise(id){const dk=localDayKey(),e=exAt(id);
@@ -475,7 +503,7 @@ function removeExercise(id){const dk=localDayKey(),e=exAt(id);
   if(o&&Array.isArray(o.sig)&&o.sig.length===list.length&&isPermutation(o.order,list.length)){const ord=o.order.filter(v=>v!==i);
    if(ord.every((v,j)=>v===j))delete all[k];else all[k]={sig:o.sig.slice(0,-1),order:ord};lsSet(ORDER_KEY,JSON.stringify(all))}
   delete done[id];delete plateState[id];saveDone();savePlates();
-  const notes=unsavedNotes();renderDay();restoreNotes(notes)}
+  keepCardState(renderDay)}
  else{
   const r={...rec,rm:[...rec.rm,{slot:swapSlot(id),n:e.n,sess:D._sess||D.sess||null,at:new Date().toISOString()}]},why=validDayEdit(r);
   if(why)return dayEditSay("setlist-"+id,why[0].toUpperCase()+why.slice(1)+'.');

@@ -27,14 +27,20 @@ function syncSharedLog(){
   if(!data||!Array.isArray(data.entries))throw new Error('shared-log.json has no entries list');
   const t=applySharedEntries(data.entries);
   inboxSyncRecord(t.stopped);
-  if(t.touchedToday)renderFoodLog();
-  renderMealHistory();
-  if(t.touchedWorkout)renderWorkoutStats()
-  if(t.touchedCardio)renderCardio()
-  if(t.touchedBW)renderBW()
-  if(t.touchedSwap)renderDay() // a swap or a custom workout for today re-resolves the cards
-  if(t.touchedSummary)renderSummaryCard()
+  renderAfterInbox(t);
  }).catch(err=>{const why=String(err&&err.message||err);console.error('shared-log sync failed: '+why);inboxSyncRecord(why)})}
+/* The re-renders a merge's result T asks for. v179: open cards stay open and typed text stays typed: a swap, a day
+   edit or a custom workout for today re-resolves the cards (keepCardState), a set alone refreshes the set lists of the
+   cards shown. Before, the first re-rendered the day from scratch and the second never reached an open card. */
+function renderAfterInbox(t){
+ if(t.touchedToday)renderFoodLog();
+ renderMealHistory();
+ if(t.touchedWorkout)renderWorkoutStats()
+ if(t.touchedCardio)renderCardio()
+ if(t.touchedBW)renderBW()
+ if(t.touchedSwap)keepCardState(renderDay)
+ else if(t.touchedWorkout)refreshSetLists()
+ if(t.touchedSummary)renderSummaryCard()}
 /* Record a failure (shown on the strip), or clear a recorded one after a good sync. Writes nothing when all is well. */
 function inboxSyncRecord(error){
  if(error){lsSet(INBOX_SYNC_KEY,JSON.stringify({at:new Date().toISOString(),error}));renderSyncStatus();return}

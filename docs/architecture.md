@@ -69,11 +69,11 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `data/seed.js` | first-open localStorage seed (the demo's history; `null` for a real install) |
 | `app/diagrams.js` | the stick-figure diagram library, the tween engine, the muscle map |
 | `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase (v163: `progPhase`, where the programme is, set only by `resolveWeek` and read by targets, the summary context, the push and the timeline; `viewPhase`, the phase chip being looked at, read only by the phase row, the banner's "Preview" line and the cards' prescription text) |
-| `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV, Sheet sync, End Workout |
+| `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV, Sheet sync, End Workout. v179: every re-render of the cards that is not a navigation goes through `keepCardState(render)` (open cards and typed text survive; a set field on a card whose exercise changed is dropped) |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos: `flushPhotoQueue` uploads them oldest-first; v164: a call during a flush makes it take another pass, so a photo queued meanwhile is never left behind), drafts, the status strip, Meal History |
 | `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |
 | `app/summary.js` | v144: the workout context the PC reads (`writeWorkoutCtx`), the `workout-summary` entries and their Home card, the summary's status line |
-| `app/sync.js` | the shared-log inbox merge and the device push |
+| `app/sync.js` | the shared-log inbox merge and the device push; `renderAfterInbox(t)` (v179) is the one place a merge's result picks its re-renders |
 | `app/main.js` | startup renders, the hero (`renderHero`: timeline, countdown), rest timer, foreground re-sync (`onForeground`; v166: after a day roll `renderAfterRoll` re-renders the hero, the Workout tab and the food cards, and `dayRoll` has moved the tab to today if it was on the old today), service-worker registration and update flow |
 
 `docs/data-contract.md` documents every global the `data/` files must declare. The engine checks them all
