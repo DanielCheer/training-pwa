@@ -2,6 +2,23 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v162
+App:
+- Assist is a mode, not a typed minus. Root cause: "− assist" put a "-" into a number input, which drops a lone
+  "-", and the iOS decimal keypad has no minus key, so on the phone the stored sign depended on a keystroke it cannot
+  make (every negative set in the mirror came from the inbox). The bodyweight row's "+ add load" / "− assist" are
+  now a two-state control (buttons, the picked one marked, kept across re-renders); the box takes a magnitude
+  (`min 0`) and its label and placeholder follow the mode ("Added load (lb)" / "Assist (lb)"); `signedLoad` applies
+  the sign in `addSet`. A typed negative is refused rather than guessed. The drop form on a bodyweight set has the
+  same control, starting at the parent set's sign, and keeps a typed value across a mode switch. Storage is
+  unchanged: one signed number, negative = assist.
+Docs: `data-contract.md` (Workout log: bodyweight load sign).
+Tests: harness P57 (new): assist + 40 → stored -40 and the row reads "40 lb assist × 8 reps"; added + 40 → +40; empty
+→ bodyweight; a typed negative refused; the mode survives a re-render; a drop in assist mode stores a negative (and
+after switching the form to assist). Private snapshot rebaselined: the diff was exactly the bodyweight row markup
+(26 rows: the label, `min="0"`, the placeholder, the two mode buttons); the private v119 byte-diff section maps the
+new control back to the old link.
+
 ## v161
 App:
 - A guardrail hold stays a hold after the lift has history (owner's decision 5). Root cause: the v112 rule "logged

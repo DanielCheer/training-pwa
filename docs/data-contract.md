@@ -181,6 +181,13 @@ lists today's food day and the `FOOD_BACKDATE_DAYS` before it, and the PC's stat
 (`food_common.load_food_backdate_days` reads the same line). Since v158 it no longer has to stay below an inbox prune
 age: the inbox prunes only entries the phone has acknowledged (docs/agent-contracts.md §2).
 
+## Workout log: bodyweight load sign (v106, v162)
+
+On a bodyweight load type (`optionalLoad`), a set's `weight` (and each drop's) is one signed number: positive =
+added load, **negative = assistance** (an assisted pull-up at 40 lb is `-40`), `null` = plain bodyweight. The app
+never asks for a typed minus (v162): the card and the drop form have a two-state control ("+ add load" / "− assist"),
+the box takes a magnitude (`min 0`) and `signedLoad` applies the sign. Inbox entries keep sending the signed number.
+
 ## Workout log: warm-up sets (v152)
 
 A `dj-workout-log` set (`docs/architecture.md`, Storage) may carry `wu: true`: a warm-up or hold done before the working

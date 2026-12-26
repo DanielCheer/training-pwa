@@ -512,6 +512,10 @@ function addSet(id){
   weight=plateTotal(id,name);
   plates={base:baseFor(name),side:plateSide(id).slice()};
  } else if(wEl&&c&&c.plates&&wEl.value.trim()===''){wEl.focus();return} // typed total (v135): a plate lift needs its weight
+ else if(wEl&&c&&c.optionalLoad){ // v162: a magnitude in the box, the sign from the mode
+  weight=signedLoad(wEl.value,bwModeOf(id));
+  if(Number.isNaN(weight)){wEl.focus();return}
+ }
  else if(wEl){
   weight=wEl.value.trim()!==''?parseFloat(wEl.value):null;
  }
@@ -573,27 +577,34 @@ function validDrops(d){
 function fmtDrop(e,d){return fmtSetWeight({weight:d.weight,unit:e.unit,ld:e.ld})+d.reps+' reps'}
 function dropLinesHtml(id,e){return (e.drops||[]).map((d,i)=>`<div style="display:flex;align-items:center;gap:6px;margin-top:3px;color:var(--mu)"><span style="flex:1">↘ ${fmtDrop(e,d)}</span><button class="del" aria-label="Delete drop" onclick="delDrop('${id}','${e.id}',${i})">×</button></div>`).join('')}
 const _dropForm={}; // set id -> true while its drop form is open
-function dropFormHtml(id,e){const eid=e.id,last=(e.drops||[]).slice(-1)[0];
+/* v162: on a bodyweight set the drop's weight is a magnitude too, with the same two-state mode; it starts at the
+   parent set's sign (an assisted set's drop is usually more assist). */
+const _dropMode={}; // set id -> 'add' | 'assist' while its drop form is open
+function dropModeOf(e){return _dropMode[e.id]||(e.weight!=null&&e.weight<0?'assist':'add')}
+function dropFormHtml(id,e){const eid=e.id,last=(e.drops||[]).slice(-1)[0],bw=!!(LOAD_TYPES[e.ld]||{}).optionalLoad,m=bw?dropModeOf(e):null;
+ const lw=last&&last.weight!=null?(bw?Math.abs(last.weight):last.weight):'';
  return `<form class="ef ef-inline" onsubmit="event.preventDefault();addDrop('${id}','${eid}')" style="margin-top:5px">
-  <label class="efl" for="dw-${eid}">Drop set — weight × reps</label>
-  <div style="display:flex;gap:5px;align-items:center"><input id="dw-${eid}" type="text" inputmode="decimal" placeholder="${(LOAD_TYPES[e.ld]||{}).perHand?'lb/hand':'lb'}" value="${last&&last.weight!=null?last.weight:''}" autocomplete="off"><span>×</span><input id="dr-${eid}" type="text" inputmode="numeric" placeholder="reps" autocomplete="off">
+  <label class="efl" for="dw-${eid}">Drop set — ${bw?(m==='assist'?'assist':'added load')+' × reps':'weight × reps'}</label>
+  ${bw?`<div class="bwmode" role="group" aria-label="Drop set load" style="margin-bottom:4px">${bwModeBtns(eid,m,k=>`dropMode('${id}','${eid}'${k==='assist'?',1':''})`)}</div>`:''}<div style="display:flex;gap:5px;align-items:center"><input id="dw-${eid}" type="text" inputmode="decimal" placeholder="${bw?BW_MODES[m].ph:(LOAD_TYPES[e.ld]||{}).perHand?'lb/hand':'lb'}" value="${lw}" autocomplete="off"><span>×</span><input id="dr-${eid}" type="text" inputmode="numeric" placeholder="reps" autocomplete="off">
   <button type="submit" class="efok">Add</button><button type="button" class="efno" onclick="closeDrop('${id}','${eid}')">Cancel</button></div>
   <div class="eferr" id="dw-err-${eid}" role="alert"></div></form>`}
 function openDrop(id,eid){_dropForm[eid]=true;renderSetList(id);const el=$("dw-"+eid);if(el&&el.focus)el.focus()}
-function closeDrop(id,eid){delete _dropForm[eid];renderSetList(id)}
+function closeDrop(id,eid){delete _dropForm[eid];delete _dropMode[eid];renderSetList(id)}
+function dropMode(id,eid,assist){const w=$("dw-"+eid),keep=w?w.value:'';_dropMode[eid]=assist?'assist':'add';renderSetList(id);const n=$("dw-"+eid);if(n){n.value=keep;if(n.focus)n.focus()}}
 function addDrop(id,eid){
  const log=loadWorkoutLog(),e=log.find(x=>x&&x.id===eid),wEl=$("dw-"+eid),rEl=$("dr-"+eid),er=$("dw-err-"+eid);
  if(!e||!wEl||!rEl)return closeDrop(id,eid);
  const say=m=>{if(er)er.textContent=m};
  if(!canDrop(e))return say(isWorkSet(e)?'A timed set has no drop sets.':'A warm-up set has no drop sets.');
- const neg=!!(LOAD_TYPES[e.ld]||{}).optionalLoad,raw=wEl.value.trim();
- const w=raw===''&&e.weight==null?null:parseNumIn(raw,neg?-BASE_MAX:0,BASE_MAX);
- if(w==null&&!(raw===''&&e.weight==null))return say(`"${raw}" isn't a weight`+(neg?'':` from 0 to ${BASE_MAX} lb`)+'.');
+ const bw=!!(LOAD_TYPES[e.ld]||{}).optionalLoad,raw=wEl.value.trim();
+ const mag=raw===''&&e.weight==null?null:parseNumIn(raw,0,BASE_MAX); // v162: always a magnitude; a bodyweight set's sign is the mode
+ if(mag==null&&!(raw===''&&e.weight==null))return say(`"${raw}" isn't a weight from 0 to ${BASE_MAX} lb.`);
+ const w=mag==null?null:bw?signedLoad(mag,dropModeOf(e)):mag;
  const r=parseNumIn(rEl.value,1,1000);
  if(r==null||!Number.isInteger(r))return say(`"${rEl.value.trim()}" isn't a whole number of reps.`);
  e.drops=[...(e.drops||[]),{weight:w,reps:r}];
  if(!lsSet('dj-workout-log',JSON.stringify(log)))return;
- delete _dropForm[eid];renderSetList(id);schedulePush()}
+ delete _dropForm[eid];delete _dropMode[eid];renderSetList(id);schedulePush()}
 function delDrop(id,eid,i){
  const log=loadWorkoutLog(),e=log.find(x=>x&&x.id===eid);if(!e||!Array.isArray(e.drops)||!e.drops[i])return;
  e.drops.splice(i,1);if(!e.drops.length)delete e.drops;
@@ -670,9 +681,24 @@ function numRow(id,ph,step){return `<div style="display:flex;gap:6px;margin-bott
    ASSISTANCE. That keeps pull-up progression a single continuous number (−40 → −25 → 0 → +10)
    instead of two competing fields, so lastLine()'s "max weight" top-set pick and any trend read
    already order correctly (less assist beats more assist). Nothing to migrate: existing entries
-   are positive or null. Assist is entered by typing a negative, or via the "− assist" shortcut. */
-function bwRow(id){return `<div style="display:flex;gap:6px;margin-bottom:5px"><label class="vh" for="setw-${id}">Added load (lb), negative = assist</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="added load (lb) · negative = assist" style="${INP_STY};display:none">${repsAndSet(id)}</div><div id="addload-${id}" style="margin-bottom:7px"><span onclick="showLoad('${id}')" style="font-size:11.5px;color:var(--cy);cursor:pointer">+ add load</span> <span onclick="showLoad('${id}',1)" style="font-size:11.5px;color:var(--cy);cursor:pointer;margin-left:10px">− assist</span></div>`}
-function showLoad(id,assist){const w=$("setw-"+id);if(w){w.style.display='';if(assist&&!w.value)w.value='-';w.focus()}const a=$("addload-"+id);if(a)a.style.display='none'}
+   are positive or null.
+   v162: assist is a MODE, not a typed minus. A number input drops a lone "-" and the iOS decimal keypad has no minus
+   key, so the stored sign used to depend on a keystroke the phone cannot make. The two buttons under the reps box
+   are a two-state control ("+ add load" / "− assist"); the box takes a magnitude (min 0) whose label and placeholder
+   follow the mode, and signedLoad applies the sign. Storage is unchanged: one signed number, negative = assist. */
+const BW_MODES={add:{sign:1,lbl:'Added load (lb)',ph:'added load (lb)'},assist:{sign:-1,lbl:'Assist (lb)',ph:'assist (lb)'}};
+const _bwMode={}; // card id -> 'add' | 'assist' once a mode is picked (kept across re-renders this session)
+function bwModeOf(id){return _bwMode[id]==='assist'?'assist':'add'}
+/* A magnitude box + its mode -> the signed load; '' -> null (plain bodyweight); anything else (a negative, text) -> NaN. */
+function signedLoad(raw,mode){const s=String(raw==null?'':raw).trim();if(s==='')return null;const v=Number(s);
+ if(!(isFinite(v)&&v>=0))return NaN;return v===0?0:v*BW_MODES[mode==='assist'?'assist':'add'].sign}
+/* The two mode buttons (key = the card id, or the set id in a drop form); call(k) = the onclick for mode k. */
+function bwModeBtns(key,m,call){return ['add','assist'].map(k=>`<button type="button" class="bwm${m===k?' on':''}" id="bwm-${k}-${key}" aria-pressed="${m===k}" onclick="${call(k)}">${k==='assist'?'− assist':'+ add load'}</button>`).join('')}
+function bwRow(id){const m=_bwMode[id],M=BW_MODES[m||'add'];return `<div style="display:flex;gap:6px;margin-bottom:5px"><label class="vh" for="setw-${id}" id="setwl-${id}">${M.lbl}</label><input id="setw-${id}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${M.ph}" style="${INP_STY}${m?'':';display:none'}">${repsAndSet(id)}</div><div id="addload-${id}" class="bwmode" role="group" aria-label="Bodyweight load" style="margin-bottom:7px">${bwModeBtns(id,m,k=>`showLoad('${id}'${k==='assist'?',1':''})`)}</div>`}
+function paintBwMode(id,m){const M=BW_MODES[m],w=$("setw-"+id),l=$("setwl-"+id);
+ if(w){w.style.display='';w.placeholder=M.ph;if(w.setAttribute)w.setAttribute('aria-label',M.lbl)}if(l)l.textContent=M.lbl;
+ ['add','assist'].forEach(k=>{const b=$("bwm-"+k+"-"+id);if(b){b.classList.toggle('on',k===m);if(b.setAttribute)b.setAttribute('aria-pressed',String(k===m))}})}
+function showLoad(id,assist){const m=assist?'assist':'add';_bwMode[id]=m;paintBwMode(id,m);const w=$("setw-"+id);if(w&&w.focus)w.focus()}
 function logInputHtml(id,name){return loadInputHtml(id,name)+warmupRowHtml(id,name)}
 function loadInputHtml(id,name){
  const t=ldOf(name),c=t?LOAD_TYPES[t]:null;
