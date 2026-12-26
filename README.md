@@ -22,8 +22,9 @@ More: [the week](docs/img/week.png) · [meal history](docs/img/meal-history.png)
 
 ### 1. Offline-first PWA with no framework and no build step
 
-The app has to open in a gym basement with no signal. A service worker precaches the shell and serves it
-cache-first; files the PC writes are network-only, and an offline navigation falls back to the cached app.
+The app has to open in a gym basement with no signal. A service worker precaches the shell and serves it from
+that version's cache only (a new version replaces the whole shell at once); files the PC writes are never cached,
+and an offline navigation falls back to the cached app.
 New versions install in the background and take over on the next launch (or offer a reload if you're in the
 middle of typing). There is no bundler: `index.html` loads eleven classic scripts in a fixed order, and the
 test harness runs those same files in the same order in one Node `vm` context, so a script that calls into a
@@ -69,7 +70,7 @@ Counting happens later, on the PC:
 flowchart LR
   subgraph Phone["Phone (PWA)"]
     UI["index.html + app/*.js<br/>localStorage, IndexedDB"]
-    SW["sw.js<br/>cache-first shell"]
+    SW["sw.js<br/>shell fixed per version"]
   end
   subgraph PC["Home PC, reachable only over the tailnet"]
     S["serve.py<br/>127.0.0.1, allowlist"]

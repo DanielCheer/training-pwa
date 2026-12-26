@@ -2,6 +2,30 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v165
+App (service worker) + PC (`serve.py` names its files by role; same allowlist, no restart needed):
+- The shell is fixed per version. Root cause: the fetch handler wrote every shell response it got back into the
+  running version's cache as it arrived, one file at a time, so an interrupted background refresh could leave
+  files from two versions together (a new `plan.js` beside an old `schedule.js`). Now the install of a new
+  `VERSION` fetches the whole `SHELL` fresh (`cache: 'reload'`, atomic: one failure and the old worker stays) and a
+  shell request is answered from that cache only, never written back. A shell file missing from the cache comes from
+  the network unstored.
+- Only the shell and page navigations are intercepted (exact URLs, query dropped). The nine substring
+  `includes()` checks are gone: every state file, photo, video and POST goes straight to the network because
+  nothing outside the shell is intercepted. An offline navigation, query string included, gets the cached
+  `index.html`.
+- `serve.py`: `PUBLIC_FILES` = `SHELL_FILES | STATE_FILES | PAGE_FILES`, `PUBLIC_DIRS` includes `LIVE_DIRS`, so the
+  PC-written state files are one named set (the same allowlist as before).
+Docs: `architecture.md` (Service worker), README.
+Tests: harness P60 (new: `sw.js` in a vm with stand-in caches/fetch): the install caches exactly `SHELL` fresh under
+`VERSION`; shell requests never `put` and never touch the network; a missing shell file is fetched unstored; state
+files, photos, videos, unknown files and POSTs are not intercepted; offline navigations get the cached shell;
+activate deletes other versions. `tests/test_sw_registry.py` (new, 4): no state file or live folder in `SHELL`; the
+JSON files the app fetches = `serve.STATE_FILES`; the allowlist is exactly shell + state + pages; `sw.js` has no
+`.put(` and no `.includes(`. Checked in headless Edge on a static demo copy at a scratch port: the cache held exactly
+the 21 shell URLs before and after loading the app, and with the server stopped the app opened from
+`/?source=homescreen`. No harness baseline change.
+
 ## v164
 App:
 - The photo queue uploads everything queued during a flush. Root cause: a second `flushPhotoQueue()` call while a

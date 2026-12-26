@@ -1,9 +1,16 @@
 /* DJ Training — offline cache.
    Gym reception is unreliable; the app must open with no network.
-   Strategy: cache-first for the shell, network refresh in the background.
+   v165: the shell is FIXED PER VERSION. It is fetched once, all of it, by the install of a new VERSION (atomic:
+   one missing file and the install fails, the old worker stays) and then served from that cache only. Before v165
+   every shell response was also written back into the running version's cache as it arrived, so an interrupted
+   background refresh could leave files from two versions together (a new plan.js with an old schedule.js).
+   Only the shell is intercepted. Everything else - the PC-written state files (serve.py STATE_FILES), photos,
+   videos, the POSTs - goes straight to the network: nothing outside the shell can be served stale, so there is no
+   separate network-only list to keep in step (tests/test_sw_registry.py checks the server's state files never
+   join the shell).
    BUMP `VERSION` on every deploy or clients keep serving the old shell. */
 
-const VERSION = 'dj-train-v164'; // release history: CHANGELOG.md
+const VERSION = 'dj-train-v165'; // release history: CHANGELOG.md
 const SHELL = [
   './',
   './index.html',
@@ -28,10 +35,18 @@ const SHELL = [
   './icons/apple-touch-icon.png'
 ];
 
+const SHELL_URLS = new Set(SHELL.map((p) => new URL(p, self.registration.scope).href));
+/* A request's shell URL (query and hash dropped: a navigation may carry ?source=…), or null if it is not shell. */
+function shellUrl(req) {
+  const u = new URL(req.url);
+  u.search = ''; u.hash = '';
+  return SHELL_URLS.has(u.href) ? u.href : null;
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(VERSION)
-      .then((c) => c.addAll(SHELL))
+      .then((c) => c.addAll(SHELL.map((p) => new Request(p, { cache: 'reload' })))) // fresh from the server, never the HTTP cache
       .then(() => self.skipWaiting())
   );
 });
@@ -46,40 +61,27 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-/* Offline and not in the cache. respondWith() must always get a Response: a page navigation (any URL
-   in scope, e.g. one with a query string) falls back to the cached app shell; anything else is an
-   explicit 503 instead of an undefined that the browser turns into a network error. */
+/* Offline and not in the cache. respondWith() must always get a Response: a page navigation falls back to the cached
+   app shell; anything else is an explicit 503 instead of an undefined that the browser turns into a network error. */
 function offlineMiss(req) {
   const empty = () => new Response('', { status: 503, statusText: 'Offline' });
   if (req.mode !== 'navigate') return empty();
-  return caches.match('./index.html').then((page) => page || empty());
+  return caches.match(new URL('./index.html', self.registration.scope).href, { cacheName: VERSION }).then((page) => page || empty());
 }
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  if (e.request.url.includes('shared-log.json')) return; // network-only, DJ's phone must see new entries the moment they're added
-  if (e.request.url.includes('server-synced.json')) return; // network-only, same reason - stale synced-ids would cause pointless re-uploads
-  if (e.request.url.includes('/videos/')) return; // saved reels: 30-100MB each, never cache - and range requests must hit the real server
-  if (e.request.url.includes('autofill-state.json')) return; // network-only: the status strip must show the REAL last auto-fill run, never a cached one
-  if (e.request.url.includes('draft-state.json')) return; // network-only: drafts appear the moment the PC writes them
-  if (e.request.url.includes('summary-state.json')) return; // network-only: the workout summary's live status (v144)
-  if (e.request.url.includes('money.json')) return; // network-only: budget numbers come live from the sheet; the app keeps its own last-good copy
-  if (e.request.url.includes('car-state.json')) return; // network-only: the PC's answer for each car entry (v150); the app keeps its own copy
-  if (e.request.url.includes('/food-photos/')) return; // meal photos: network-only, never bloat the shell cache (thumbnails just hide offline)
-
-  e.respondWith(
-    caches.match(e.request).then((hit) => {
-      const live = fetch(e.request)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(e.request, copy));
-          }
-          return res;
-        })
-        .catch(() => hit || offlineMiss(e.request));
-
-      return hit || live;
-    })
-  );
+  const shell = shellUrl(e.request);
+  if (shell) {
+    // the shell: this version's cache only, never written here; a file missing from it (a cache the browser
+    // evicted) comes from the network without being stored - the next VERSION's install repairs the set
+    e.respondWith(caches.match(shell, { cacheName: VERSION })
+      .then((hit) => hit || fetch(e.request).catch(() => offlineMiss(e.request))));
+    return;
+  }
+  if (e.request.mode === 'navigate') {
+    // a page that is not the shell (the upload page): the network, or the app shell when offline
+    e.respondWith(fetch(e.request).catch(() => offlineMiss(e.request)));
+  }
+  // anything else (state files, photos, videos): not intercepted, straight to the network
 });

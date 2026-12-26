@@ -13,7 +13,7 @@ The app has two halves that share no code and talk only through files and three 
 flowchart LR
   subgraph Phone
     PWA["PWA<br/>localStorage + IndexedDB"]
-    SW["service worker<br/>(cache-first shell)"]
+    SW["service worker<br/>(shell fixed per version)"]
   end
   subgraph PC["Owner's PC (tailnet only)"]
     S["serve.py<br/>127.0.0.1, allowlist"]
@@ -153,12 +153,18 @@ its photo is still queued. Every re-date, the inbox's `food-move` included, goes
 ### Service worker
 
 `sw.js` precaches the shell (`SHELL`: every file `index.html` and the manifest load) under a versioned
-cache name and serves it cache-first, refreshing in the background. Files the PC writes (`shared-log.json`,
-`server-synced.json`, `autofill-state.json`, `draft-state.json`, `summary-state.json`) and media (`food-photos/`, `videos/`) are
-network-only. An offline navigation falls back to the cached `index.html`; any other miss is an explicit
-503. A new version reloads by itself right after launch, or shows a "New version ready" toast when the
+cache name. v165: the shell is **fixed per version**: the install of a new `VERSION` fetches all of it fresh
+(`cache: 'reload'`; one failure and the install fails, the old worker stays), and from then on a shell request is
+answered from that cache only and never written back (before v165 every response was also written into the running
+cache, so an interrupted background refresh could pair files from two versions). A shell file missing from the cache
+comes from the network unstored. Only the shell (and page navigations) is intercepted: the files the PC writes
+(`serve.STATE_FILES`: `shared-log.json`, `server-synced.json`, `autofill-state.json`, `draft-state.json`,
+`summary-state.json`, `money.json`, `car-state.json`), media (`serve.LIVE_DIRS`: `food-photos/`, `videos/`) and every
+POST go straight to the network. An offline navigation (query strings included) falls back to the cached
+`index.html`; any other miss is an explicit 503. A new version reloads by itself right after launch, or shows a "New version ready" toast when the
 user is mid-edit. `tests/test_shell_consistency.py` keeps `SHELL`, the `index.html` tags and the server
-allowlist identical.
+allowlist identical; `tests/test_sw_registry.py` keeps the state files out of `SHELL` and requires every JSON file the
+app fetches to be in `serve.STATE_FILES`; harness P60 runs the worker's handlers against stand-in caches.
 
 ## The PC side
 

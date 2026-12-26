@@ -276,10 +276,16 @@ function fail(job,why){
 # the device-logs mirror (embeds dj-sheet-url, the Apps Script credential), logs, exports, sources,
 # harness/, .claude/ - is a 404, and no directory is ever listed. Checked on the decoded, normalized
 # path, so /./x, /a/../x and %2D spellings can't route around it (they did around the old prefix blocklist).
-PUBLIC_FILES = {'', 'index.html', 'sw.js', 'manifest.json', 'shared-log.json', 'server-synced.json',
-                'autofill-state.json', 'draft-state.json', 'summary-state.json', 'upload', 'styles.css', 'money.json',
-                'car-state.json'}
-PUBLIC_DIRS  = ('icons/', 'food-photos/', 'videos/', 'app/', 'data/')   # one file deep, never the folder itself
+# v165: the allowlist is named by role. STATE_FILES = what the PC writes (or computes) and the app reads live: the
+# service worker never intercepts them, so they are always fresh (tests/test_sw_registry.py: never in sw.js SHELL,
+# and every state file the app fetches is listed here). LIVE_DIRS = photo / video folders, also never cached.
+SHELL_FILES  = {'', 'index.html', 'manifest.json', 'styles.css'}
+STATE_FILES  = {'shared-log.json', 'server-synced.json', 'autofill-state.json', 'draft-state.json', 'summary-state.json',
+                'money.json', 'car-state.json'}
+PAGE_FILES   = {'sw.js', 'upload'}   # the worker script itself (the browser fetches it past the worker) and the upload page
+PUBLIC_FILES = SHELL_FILES | STATE_FILES | PAGE_FILES
+LIVE_DIRS    = ('food-photos/', 'videos/')
+PUBLIC_DIRS  = ('icons/', 'app/', 'data/') + LIVE_DIRS   # one file deep, never the folder itself
 # Served from PRIVATE_DIR instead of the committed demo copies whenever PRIVATE_DIR/data/ exists. All or
 # nothing: an overlayable file missing from the overlay is a 404, never a fallback to the demo file -
 # a silent per-file fallback could seed demo content into a real install.
