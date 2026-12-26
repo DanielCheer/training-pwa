@@ -388,23 +388,36 @@ function uploadPhotoBlob(id,date,blob){
 const PHOTO_KINDS={
  meal:{owned:r=>foodLogFor(r.date).some(e=>e&&e.id===r.id),upload:r=>uploadPhotoBlob(r.id,r.date,r.blob),keep:false},
  car:{owned:r=>carEntryOpen(r.entry),upload:r=>uploadCarBlob(r.entry,r.i,r.blob),keep:true}};
-let _flushP=null;
+/* v164: a call while a flush runs used to get that flush's promise, whose queue snapshot predated the photo just
+   queued, and nothing ran again: the new photo sat "waiting to upload" until some later trigger. Now such a call
+   sets _flushAgain and the running flush makes another pass over a fresh read of the queue, until a pass finds no
+   new call or an upload fails (a failure stops the run; the next trigger retries). Every caller gets the one
+   promise, resolving with the counts after the last pass. */
+let _flushP=null,_flushAgain=false;
 function flushPhotoQueue(){ // uploads queued photos oldest-first; stops at the first network failure (retried on next trigger)
- if(_flushP)return _flushP;
- _flushP=photoQueueAll().then(async recs=>{
+ if(_flushP){_flushAgain=true;return _flushP}
+ const run=(async()=>{
   let uploaded=0;
-  for(const r of (recs||[]).sort((a,b)=>String(a.at).localeCompare(String(b.at)))){
-   const k=PHOTO_KINDS[r.kind||'meal'];
-   if(!k||!k.owned(r)){await photoQueueDel(r.id);continue} // its meal / car entry is gone (deleted, done, cancelled)
-   if(r.up)continue;                                       // a car photo already on the PC, kept for its thumbnail
-   if(!await k.upload(r))break;
-   if(k.keep)await photoQueuePut({...r,up:true});else await photoQueueDel(r.id);
-   uploaded++}
-  const left=(await photoQueueAll())||[];
-  return {uploaded,remaining:left.filter(r=>(r.kind||'meal')==='meal').length,carRemaining:left.filter(r=>r.kind==='car'&&!r.up).length}})
- .catch(()=>({uploaded:0,remaining:0,carRemaining:0}))
- .finally(()=>{_flushP=null});
- return _flushP}
+  for(;;){
+   _flushAgain=false;let failed=false;
+   const recs=(await photoQueueAll())||[];
+   for(const r of recs.sort((a,b)=>String(a.at).localeCompare(String(b.at)))){
+    const k=PHOTO_KINDS[r.kind||'meal'];
+    if(!k||!k.owned(r)){await photoQueueDel(r.id);continue} // its meal / car entry is gone (deleted, done, cancelled)
+    if(r.up)continue;                                       // a car photo already on the PC, kept for its thumbnail
+    if(!await k.upload(r)){failed=true;break}
+    if(k.keep)await photoQueuePut({...r,up:true});else await photoQueueDel(r.id);
+    uploaded++}
+   const left=(await photoQueueAll())||[];
+   if(failed||!_flushAgain){ // done: no call came in during this pass (checked after the last read, so none is lost)
+    _flushP=null;
+    return {uploaded,remaining:left.filter(r=>(r.kind||'meal')==='meal').length,carRemaining:left.filter(r=>r.kind==='car'&&!r.up).length}}
+  }})()
+ .catch(e=>{_flushP=null; // no IndexedDB = nothing can be queued (photos upload directly): not an error; anything else is logged
+  if(!(e&&e.message==='no-idb'))console.error('photo queue flush failed: '+(e&&e.message||e));
+  return {uploaded:0,remaining:0,carRemaining:0}});
+ _flushP=run;
+ return run}
 function hydrateQueuedThumbs(el){
  if(!el||!el.querySelectorAll)return;
  el.querySelectorAll('img[data-qid]').forEach(img=>_localThumbs.has(img.dataset.qid)?img.src=_localThumbs.get(img.dataset.qid):photoQueueGet(img.dataset.qid)

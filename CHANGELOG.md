@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v164
+App:
+- The photo queue uploads everything queued during a flush. Root cause: a second `flushPhotoQueue()` call while a
+  flush ran got the first call's promise, whose snapshot of the queue predated the photo just queued, and nothing
+  ran again, so a meal's second or third photo (or a car fill's) sat "waiting to upload" while online. Now such a
+  call sets a "run again" flag and the flush takes another pass over a fresh read of the queue, until a pass ends
+  with no new call (checked after its last read, so a call can't slip between the check and the end) or an upload
+  fails. Every caller still gets the one promise, resolving with the final counts. A queue error other than "no
+  IndexedDB" is now logged to the console (it still counts as nothing queued).
+Docs: `architecture.md` (`app/food.js` row).
+Tests: harness P59 (new, stand-in queue and upload): p1 uploading + p2 queued + a second call → p2 uploaded,
+remaining 0, both callers get the same counts; calls during each pass keep it going; a failed upload ends the run
+(remaining 2, one attempt); the next trigger starts a fresh flush. No harness baseline change.
+
 ## v163
 App:
 - Looking at a phase no longer changes the programme's phase. Root cause: one variable, `phase`, meant both "the chip
