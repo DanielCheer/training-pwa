@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v183
+- The workout CSV is a full backup of the training record: new WEIGH-INS, CARDIO and CUSTOM EXERCISES blocks (the
+  last one is what makes a set logged under a custom exercise readable). It exports whenever there is anything to
+  export, not only when sets exist.
+- Both CSVs (workout and food) go through one encoder, `csvText` / `downloadCSV`: a UTF-8 byte-order mark first (Excel
+  on Windows read "×", "″" and accented names in the system code page), and a field with a CR is quoted too.
+- Tests: harness P73.
+Docs: architecture.
+
 ## v182
 - One workout day with a roll hour: `workoutDayKey()` rolls at `WORKOUT_DAY_ROLL_HOUR` (decision 9: the food day's,
   4 AM). Every workout-side date reads it: sets (`addSet`), the targets' "before today", checkmarks, swaps, day edits,

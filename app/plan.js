@@ -1001,6 +1001,29 @@ function workoutCSVRows(){
   rows.push(["Date","Name","Mode","Exercises"]);
   for(const c of customs)rows.push([c.date,c.name||"",c.mode,c.ex.join("; ")]);
  }
+ /* v183: the rest of the training record the phone holds, so the CSV is a full backup of it: weigh-ins, cardio, and
+    the exercises DJ made (a set logged under one is only readable with its definition). */
+ const bw=loadBW().filter(b=>b&&typeof b.d=='string').slice().sort((a,b)=>a.d.localeCompare(b.d));
+ if(bw.length){
+  rows.push([]);
+  rows.push(["WEIGH-INS:"]);
+  rows.push(["Date","Weight (lb)"]);
+  for(const b of bw)rows.push([b.d,b.w??""]);
+ }
+ const cardio=loadCardioLog().filter(c=>c&&typeof c.date=='string').slice().sort((a,b)=>a.date.localeCompare(b.date));
+ if(cardio.length){
+  rows.push([]);
+  rows.push(["CARDIO:"]);
+  rows.push(["Date","Activity","Minutes"]);
+  for(const c of cardio)rows.push([c.date,c.activity||"",c.min??""]);
+ }
+ const ux=loadUserExercises();
+ if(ux.length){
+  rows.push([]);
+  rows.push(["CUSTOM EXERCISES:"]);
+  rows.push(["Name","Load type","Muscle","Also works","Sets × reps","Added","Hidden"]);
+  for(const x of ux)rows.push([x.n,x.ld,x.region,(x.regions||[]).join("; "),x.rx||"",x.at||"",x.hidden?"yes":""]);
+ }
  return rows}
 function allCustom(){const out=[],p=customKey('');
  for(const k of keysWithPrefix(p)){const dk=k.slice(p.length),rec=loadCustom(dk);if(rec)out.push({date:dk,...rec})}
@@ -1014,16 +1037,21 @@ function allDayEdits(){const out=[],p=dayEditKey('');
 function allSwaps(){const out=[],p=swapKey('');
  for(const k of keysWithPrefix(p)){const dk=k.slice(p.length);loadSwaps(dk).forEach(x=>out.push({date:dk,...x}))}
  return out.sort((a,b)=>a.date.localeCompare(b.date))}
-function exportWorkoutCSV(){
- if(!loadWorkoutLog().length){alert("Nothing to export yet.");return}
- const rows=workoutCSVRows();
- const csv=rows.map(row=>row.map(v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(",")).join("\r\n");
- const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+/* v183: one CSV encoder for both exports. A field with a comma, quote, CR or LF is quoted; the text starts with a
+   UTF-8 byte-order mark, so Excel reads "×", "″" and accented names as UTF-8 instead of the system code page. */
+const CSV_BOM='\ufeff';
+function csvText(rows){return CSV_BOM+rows.map(row=>row.map(v=>{const s=String(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(",")).join("\r\n")}
+function downloadCSV(name,rows){
+ const blob=new Blob([csvText(rows)],{type:"text/csv;charset=utf-8;"});
  const url=URL.createObjectURL(blob);
  const a=document.createElement("a");
- a.href=url;a.download="dj-workout-log-"+localDayKey()+".csv";
+ a.href=url;a.download=name;
  document.body.appendChild(a);a.click();document.body.removeChild(a);
  URL.revokeObjectURL(url)}
+function exportWorkoutCSV(){
+ const rows=workoutCSVRows();
+ if(rows.length<2){alert("Nothing to export yet.");return} // v183: weigh-ins, cardio or custom exercises alone are worth a file too
+ downloadCSV("dj-workout-log-"+localDayKey()+".csv",rows)}
 /* Google Sheet sync — batches on "End Workout", not live per set (gym signal is unreliable).
    Sends only entries not yet synced (tracked by id in dj-workout-log-synced), so a retry after
    a failed/partial sync never double-appends rows on the sheet. Requires DJ to deploy the Apps

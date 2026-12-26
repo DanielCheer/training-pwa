@@ -668,11 +668,5 @@ function foodCSVRows(){
 function exportFoodCSV(){
  const rows=foodCSVRows();
  if(rows.length<2)return false;
- const csv=rows.map(row=>row.map(v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(",")).join("\r\n");
- const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
- const url=URL.createObjectURL(blob);
- const a=document.createElement("a");
- a.href=url;a.download="dj-food-log-"+todayKey()+".csv";
- document.body.appendChild(a);a.click();document.body.removeChild(a);
- URL.revokeObjectURL(url);
+ downloadCSV("dj-food-log-"+todayKey()+".csv",rows); // v183: the shared encoder (BOM, quoting) in app/plan.js
  return true}
