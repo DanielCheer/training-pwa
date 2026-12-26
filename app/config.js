@@ -59,7 +59,7 @@ const DAY_EDIT_MAX_ADD=CUSTOM_MAX_EX,DAY_EDIT_MAX_RM=60;
 function cfgFail(msg){
  console.error('CONFIG ERROR: '+msg);
  try{const b=document.createElement('div');
-  b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:999;background:#7F1D1D;color:#fff;font:700 12px/1.5 -apple-system,sans-serif;padding:9px 14px;text-align:center';
+  b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:999;background:var(--alert);color:var(--on-strong);font:700 12px/1.5 -apple-system,sans-serif;padding:9px 14px;text-align:center';
   b.textContent='⚠ CONFIG ERROR: '+msg;document.body.appendChild(b)}catch(e){}
 }
 
@@ -127,9 +127,9 @@ if(!(Number.isInteger(FOOD_BACKDATE_DAYS)&&FOOD_BACKDATE_DAYS>=1))cfgFail('FOOD_
    FOODS staples, filled on logged meals via chat + the autofill task. Each line is independently
    removable. ti = its slot index in a FOODS tuple. kind: 'ceil' = target is a max, 'floor' = min. */
 const NUTRIENTS=[
- {k:'sugar',label:'Sugar',  ti:5,tgt:[0,100], kind:'ceil', col:'#F472B6'},
- {k:'fiber',label:'Fiber',  ti:6,tgt:[35,45], kind:'floor',col:'#A3E635'},
- {k:'satf', label:'Sat fat',ti:7,tgt:[0,31],  kind:'ceil', col:'#FB923C'}
+ {k:'sugar',label:'Sugar',  ti:5,tgt:[0,100], kind:'ceil', col:'var(--pk)'},
+ {k:'fiber',label:'Fiber',  ti:6,tgt:[35,45], kind:'floor',col:'var(--lm)'},
+ {k:'satf', label:'Sat fat',ti:7,tgt:[0,31],  kind:'ceil', col:'var(--am)'}
 ];
 
 /* Freshness monitors for the phone→PC push and the PC auto-fill run (status strip on the Meals tab). */

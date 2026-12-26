@@ -44,7 +44,7 @@ function moneyCalendarHTML(month,eo,today){
   const off=amt!=null&&!plan&&!occ;
   const bd=plan?'2px solid var(--cy)':occ?'2px dashed var(--cy)':'1px solid var(--bd)';
   const bg=amt!=null?(off?'var(--ye)':'var(--cy)'):'transparent';
-  const col=amt!=null?'#00110F':(dk===today?'var(--tx)':'var(--mu)');
+  const col=amt!=null?'var(--on-accent)':(dk===today?'var(--tx)':'var(--mu)');
   cells.push(`<div class="mcal-d${dk===today?' today':''}${off?' off':''}${plan?' plan':''}${occ?' occ':''}" data-d="${dk}" style="border:${bd};background:${bg};color:${col}"><b>${d}</b>${amt!=null?`<span>$${Math.round(amt)}</span>`:''}</div>`)}
  const head=DAYS.map(x=>`<div class="mcal-h">${x.l.slice(0,2)}</div>`).join('');
  return `<div class="mcal">${head}${cells.join('')}</div>`}

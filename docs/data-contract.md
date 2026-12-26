@@ -75,7 +75,7 @@ demo works offline.
 |---|---|---|
 | `START`, `SEASON` | `Date` | block start; the date the block builds toward (countdown, "Realistic by") |
 | `fmtMD`, `SEASON_STR` | function, string | date formatting used by the phase/why text |
-| `PHASES` | `[{n, d, c, bg, bd, t, heavy?}]` | `d` is filled by the date generator (keep it) |
+| `PHASES` | `[{n, d, c, bg, bd, t, heavy?}]` | `d` is filled by the date generator (keep it). `c`/`bg`/`bd` are `var(--token)` strings naming `styles.css` `:root` tokens, never colour literals (v168, harness section 62) |
 | `PHW` | `[weeks per phase]` | same length as `PHASES` (cfgFail otherwise) |
 | `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE`, `HOLD_END_WEEK` | derived | keep the derivation lines as in the demo; `HOLD_AT_PHASE` = a phase index to hold at, or `null` |
 | `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js` (each type has a `pick` label, v142: the custom-exercise form lists them; checked by `sanityCheck`); a type with `effort:'sec'` (`hold`, `dbhold`) makes the exercise a timed hold: its sets log seconds; a plate type's `entry:'total'` (the `ez` bar) makes it default to a typed total instead of the plate picker (either way `weight` is the total) |

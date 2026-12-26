@@ -10,10 +10,10 @@ const fmtMD=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const SEASON_STR=fmtMD(SEASON);
 
 const PHASES=[
-{n:"P1 · Foundation",d:"",c:"var(--cy)",bg:"#07201D",bd:"#0E4D46",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
-{n:"P2 · Build",d:"",c:"#5EC4E8",bg:"#08202C",bd:"#134A63",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
-{n:"P3 · Peak",d:"",heavy:true,c:"var(--or)",bg:"#1E0D05",bd:"#6B2A12",t:"Heavier sets of fewer reps on the main lifts; accessories hold steady. Recovery is the limiter now — protect sleep and don't add volume."},
-{n:"P4 · Deload",d:"",heavy:true,c:"var(--ye)",bg:"#171204",bd:"#4A3A0E",t:"Cut volume roughly in half and keep the weights moderate. You finish on "+SEASON_STR+" fresh, ready to test new 5-rep maxes."}];
+{n:"P1 · Foundation",d:"",c:"var(--cy)",bg:"var(--cy-tint)",bd:"var(--cy-line)",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
+{n:"P2 · Build",d:"",c:"var(--info)",bg:"var(--info-tint)",bd:"var(--info-line)",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
+{n:"P3 · Peak",d:"",heavy:true,c:"var(--or)",bg:"var(--or-tint)",bd:"var(--or-line)",t:"Heavier sets of fewer reps on the main lifts; accessories hold steady. Recovery is the limiter now — protect sleep and don't add volume."},
+{n:"P4 · Deload",d:"",heavy:true,c:"var(--ye)",bg:"var(--ye-tint)",bd:"var(--ye-line)",t:"Cut volume roughly in half and keep the weights moderate. You finish on "+SEASON_STR+" fresh, ready to test new 5-rep maxes."}];
 const PHW=[2,4,4,2]; // weeks per phase
 const TOTAL_WEEKS=PHW.reduce((a,b)=>a+b,0);
 /* Derived, never literal: the Build phase (where the 🎯 targets ramp) and its first program week. */

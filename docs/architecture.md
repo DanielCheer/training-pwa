@@ -4,7 +4,9 @@ The app has two halves that share no code and talk only through files and three 
 
 - **The PWA** (`index.html`, `styles.css`, `app/*.js`, `data/*.js`, `sw.js`, `manifest.json`): plain
   HTML/CSS/JS, no framework, no bundler, no dependencies. All state lives in the phone's `localStorage`
-  (plus IndexedDB for meal photos waiting to upload). It works with no network.
+  (plus IndexedDB for meal photos waiting to upload). It works with no network. The theme is the `:root`
+  block of `styles.css` and nothing else: every colour anywhere (CSS, markup, JS templates, data files) is a
+  `var(--token)` defined there (v168; harness section 62 enforces it).
 - **The companion server and agents** (`serve.py`, `server-watchdog.py`, `autofill-food.py`,
   `draft-food.py`, `workout-summary.py`, `car-log.py`, `food_common.py`, `summary_common.py`, `car_common.py`): Python standard library only. They run on the owner's PC, reachable
   from the phone over a private Tailscale network. They are optional: the public demo runs without them.

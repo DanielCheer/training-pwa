@@ -1,8 +1,39 @@
 :root{
+  /* v168: THE ONLY PLACE A COLOUR LITERAL MAY APPEAR (harness section 62 rule 1). Every colour in styles.css,
+     index.html, app/*.js and data/*.js is a var() of a token below (rule 2: every var() is defined here).
+     Names are roles, so a re-theme changes values only. The "-b"/"-c"/... tokens hold a second (third ...)
+     hand-mixed dark shade that the dark theme used for the same role; they keep v168 pixel-identical and
+     are folded into their role token by the re-theme. */
   --bg:#060A0F; --card:#0D1720; --card2:#122230; --bd:#1B3040;
   --cy:#00E5D0; --or:#FF5C2E; --gr:#3DF08C; --pu:#A78BFA; --ye:#FFC93C; --rd:#FF4757;
   --tx:#E9F5F2; --mu:#5E8490; --dim:#536F7E; /* --dim: faint TEXT, 3.40:1 on --card, 3.04:1 on --card2 (v121's #4F6B7A was 2.87:1 on card2) */
   --track:#2A4454; /* empty bar/timeline track (not text) */
+  /* surfaces */
+  --raised:var(--card2); --raised-b:#101E29; --navbg:#0A121A; --inset:#0A1620; --inset-b:#0A1520;
+  --bd-strong:var(--dim);
+  /* inks with no token before v168: info (blue), and the three optional-nutrient series */
+  --info:#5EC4E8; --info-b:#7BB8D4; --pk:#F472B6; --lm:#A3E635; --am:#FB923C;
+  /* text on a filled control: --on-accent on the accent / ok / warm fills, --on-strong on the alert fills */
+  --on-accent:#00110F; --on-strong:#fff; --on-strong-line:rgba(255,255,255,.6);
+  /* tints (a tinted background for an ink) and lines (its border) */
+  --cy-tint:#07201D; --cy-tint-b:#0A2A26; --cy-line:#0E4D46;
+  --gr-tint:#0A2A1A; --gr-tint-b:#07160F; --gr-tint-c:#071410; --gr-line:#14532D;
+  --or-tint:#1E0D05; --or-tint-b:#1A0F05; --or-tint-c:#2A1408; --or-line:#6B2A12;
+  --ye-tint:#171204; --ye-tint-b:#2A1E05; --ye-tint-c:#141008; --ye-tint-d:#12100A; --ye-tint-e:#1C1608;
+  --ye-line:#4A3A0E; --ye-line-b:#6B4A12; --ye-line-c:#6B4A00;
+  --info-tint:#08202C; --info-tint-b:#132B3C; --info-line:#134A63;
+  /* softened text inks (prose inside callouts) */
+  --tx-soft:#CFE2DC; --tx-soft-b:#C7DCD6; --gr-soft:#D1FAE5; --ye-soft:#FDE68A; --ye-soft-b:#F5D9A6; --ye-soft-c:#FFE9C2; --rd-soft:#FCA5A5;
+  /* persistent alert banners */
+  --alert:#7F1D1D; --alert-warn:#5A3A06;
+  /* movement diagrams */
+  --dia-bg:#081018; --dia-ink:#DCEFEA; --dia-eq:#3E6070; --dia-eqf:#16303E; --dia-gnd:#22404E; --dia-ghost:#264754; --dia-trc:#1E3D4B;
+  /* body map */
+  --map-rest:#12242E; --map-line:#33525F; --map-1:var(--cy); --map-glow:rgba(0,229,208,.7);
+  /* the media lightbox (dark on purpose, in every theme) */
+  --scrim:rgba(0,0,0,.93); --scrim-btn:rgba(0,0,0,.55); --scrim-line:#ffffff55; --on-scrim:#fff;
+  /* shadows */
+  --sh-2:0 4px 14px rgba(0,0,0,.5); --sh-3:0 10px 26px rgba(0,0,0,.6);
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,sans-serif;overscroll-behavior-y:contain;touch-action:manipulation}
@@ -21,7 +52,7 @@ button{font-family:inherit;cursor:pointer;border:none}
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}/* visually hidden, still read by screen readers */
 
 /* nav */
-nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;display:flex;background:#0A121A;border-top:1px solid var(--bd);padding:7px 8px calc(8px + env(safe-area-inset-bottom));z-index:50;transform:translateZ(0);will-change:transform}/* translateZ+will-change: promote the fixed bar to its own GPU layer so iOS standalone-PWA momentum scroll can't leave it floating mid-screen (v75) */
+nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;display:flex;background:var(--navbg);border-top:1px solid var(--bd);padding:7px 8px calc(8px + env(safe-area-inset-bottom));z-index:50;transform:translateZ(0);will-change:transform}/* translateZ+will-change: promote the fixed bar to its own GPU layer so iOS standalone-PWA momentum scroll can't leave it floating mid-screen (v75) */
 nav button{flex:1;background:none;color:var(--mu);font-size:11.5px;font-weight:700;letter-spacing:.4px;padding:8px 2px;border-radius:10px;display:flex;flex-direction:column;gap:3px;align-items:center}
 nav button.on{color:var(--cy)}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -67,8 +98,8 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 /* pills / selectors */
 .row{display:flex;gap:5px;margin-bottom:10px}
 .row button{flex:1;padding:11px 2px;border-radius:11px;font-weight:800;font-size:13px;background:var(--card);color:var(--mu);transition:background .15s}
-.row button.on{background:var(--or);color:#fff}
-.row.ph button.on{background:var(--cy);color:#00110F}
+.row button.on{background:var(--or);color:var(--on-strong)}
+.row.ph button.on{background:var(--cy);color:var(--on-accent)}
 /* v130: the session picker wraps three chips to a row once there are 7 or more (Base V4: 9 sessions + No gym); 6 or fewer stay one row */
 #sessRow:has(> button:nth-child(7)){flex-wrap:wrap}
 #sessRow:has(> button:nth-child(7)) > button{flex:1 0 calc((100% - 10px)/3)}
@@ -79,7 +110,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 /* exercise rows */
 .ex{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;overflow:hidden}
 .exh{display:flex;align-items:center;gap:10px;padding:12px 13px;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}/* v143: a long-press lifts the card, not the iOS text menu */
-.ex.lifted{position:relative;z-index:20;box-shadow:0 10px 26px rgba(0,0,0,.6);border-color:var(--cy);opacity:.96}
+.ex.lifted{position:relative;z-index:20;box-shadow:var(--sh-3);border-color:var(--cy);opacity:.96}
 .reobar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
 .custbar{margin:0 0 8px}/* v146: the custom workout's name + mode row above its cards */
 .ex.rmd{background:var(--card2);opacity:.75}/* v147: a card removed for today — the slim row with ↩ undo */
@@ -88,7 +119,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .ex.rmd .r{font-size:12px;color:var(--mu)}
 .mvbtns{display:flex;gap:4px;flex:none}
 .mvbtn{width:44px;height:44px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--cy);font-size:15px;font-weight:800}
-.chk{width:23px;height:23px;min-width:23px;padding:0;border-radius:50%;border:2px solid var(--dim);display:flex;align-items:center;justify-content:center;font-size:13px;color:#00110F;background:transparent}
+.chk{width:23px;height:23px;min-width:23px;padding:0;border-radius:50%;border:2px solid var(--dim);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--on-accent);background:transparent}
 .chk.on{background:var(--gr);border-color:var(--gr)}
 .exn{flex:1}
 .exn .n{font-size:16px;font-weight:700;line-height:1.3}
@@ -96,26 +127,26 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .car{color:var(--dim);font-size:11px}
 .exb{display:none;padding:0 13px 13px;border-top:1px solid var(--bd)}
 .ex.open .exb{display:block}
-.dia{background:#081018;border:1px solid var(--bd);border-radius:10px;margin:10px 0;display:flex;justify-content:center;padding:6px;position:relative;cursor:pointer}
+.dia{background:var(--dia-bg);border:1px solid var(--bd);border-radius:10px;margin:10px 0;display:flex;justify-content:center;padding:6px;position:relative;cursor:pointer}
 .dia svg{width:100%;max-width:250px;height:auto}
-.dia line,.dia circle,.dia path{stroke:#DCEFEA;stroke-width:2.6;stroke-linecap:round;fill:none}
-.dia .eq{stroke:#3E6070;stroke-width:2.2}
-.dia .eqf{fill:#16303E;stroke:#3E6070;stroke-width:1.6}
+.dia line,.dia circle,.dia path{stroke:var(--dia-ink);stroke-width:2.6;stroke-linecap:round;fill:none}
+.dia .eq{stroke:var(--dia-eq);stroke-width:2.2}
+.dia .eqf{fill:var(--dia-eqf);stroke:var(--dia-eq);stroke-width:1.6}
 .dia .ac{stroke:var(--cy)}
-.dia .gnd{stroke:#22404E;stroke-width:1.4}
-.dia .dsh{stroke:#3E6070;stroke-dasharray:3 4;stroke-width:1.6}
-.dia .ghost line,.dia .ghost circle{stroke:#264754;stroke-width:2;stroke-dasharray:3 3}
-.dia .trc{stroke:#1E3D4B;stroke-dasharray:2 4;stroke-width:1.3}
+.dia .gnd{stroke:var(--dia-gnd);stroke-width:1.4}
+.dia .dsh{stroke:var(--dia-eq);stroke-dasharray:3 4;stroke-width:1.6}
+.dia .ghost line,.dia .ghost circle{stroke:var(--dia-ghost);stroke-width:2;stroke-dasharray:3 3}
+.dia .trc{stroke:var(--dia-trc);stroke-dasharray:2 4;stroke-width:1.3}
 .smb{position:absolute;top:6px;right:8px;font-size:9.5px;font-weight:800;letter-spacing:1px;color:var(--dim);border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
 .dia.slow .smb{color:var(--cy);border-color:var(--cy)}
-.vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;padding:10px;background:#101E29;border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:13.5px;font-weight:700;text-decoration:none}
+.vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;padding:10px;background:var(--raised-b);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:13.5px;font-weight:700;text-decoration:none}
 .vbtn b{color:var(--rd)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
-.chip{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:7px;background:#0A2A26;color:var(--cy)}
-.why{font-size:13.5px;color:#C7DCD6;line-height:1.6;background:var(--card2);border-left:3px solid var(--gr);border-radius:8px;padding:10px 12px;margin-bottom:8px}
-.cue{font-size:13.5px;color:#FDE68A;line-height:1.6;background:#141008;border-left:3px solid var(--ye);border-radius:8px;padding:10px 12px}
+.chip{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:7px;background:var(--cy-tint-b);color:var(--cy)}
+.why{font-size:13.5px;color:var(--tx-soft-b);line-height:1.6;background:var(--card2);border-left:3px solid var(--gr);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.cue{font-size:13.5px;color:var(--ye-soft);line-height:1.6;background:var(--ye-tint-c);border-left:3px solid var(--ye);border-radius:8px;padding:10px 12px}
 .li{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:12px 14px;margin-bottom:7px;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.5}
-.note{background:#12100A;border:1px solid #6B4A00;border-radius:11px;padding:13px 15px;font-size:13.5px;color:#FDE68A;line-height:1.6;margin:10px 0}
+.note{background:var(--ye-tint-d);border:1px solid var(--ye-line-c);border-radius:11px;padding:13px 15px;font-size:13.5px;color:var(--ye-soft);line-height:1.6;margin:10px 0}
 .pban{border-radius:11px;padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid}
 /* v163: the banner's line while a phase chip other than the programme's is shown */
 .pprev{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);color:var(--mu);font-size:12px}
@@ -124,28 +155,28 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 /* muscle map */
 .mm{display:flex;gap:14px;justify-content:center;padding:4px 0}
 .mm svg{width:78px;height:138px}
-.mm .bod{stroke:#33525F;stroke-width:1.6;fill:none;stroke-linecap:round}
-.mm .rg{fill:#12242E;opacity:.7}
-.mm .rg.hot{fill:var(--cy);opacity:.85;filter:drop-shadow(0 0 3px rgba(0,229,208,.7))}
+.mm .bod{stroke:var(--map-line);stroke-width:1.6;fill:none;stroke-linecap:round}
+.mm .rg{fill:var(--map-rest);opacity:.7}
+.mm .rg.hot{fill:var(--map-1);opacity:.85;filter:drop-shadow(0 0 3px var(--map-glow))}
 .mm .lab{font-size:7.5px;fill:var(--mu);text-anchor:middle;letter-spacing:1px}
 
 /* timer */
-#tmr{position:fixed;right:14px;bottom:92px;z-index:60;background:var(--card2);border:1px solid var(--cy);color:var(--cy);border-radius:999px;padding:11px 17px;font-weight:800;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.5);transform:translateZ(0);will-change:transform}/* same GPU-layer promotion as nav so the timer doesn't detach on momentum scroll (v75) */
-#tmr.run{background:var(--cy);color:#00110F}
+#tmr{position:fixed;right:14px;bottom:92px;z-index:60;background:var(--card2);border:1px solid var(--cy);color:var(--cy);border-radius:999px;padding:11px 17px;font-weight:800;font-size:15px;box-shadow:var(--sh-2);transform:translateZ(0);will-change:transform}/* same GPU-layer promotion as nav so the timer doesn't detach on momentum scroll (v75) */
+#tmr.run{background:var(--cy);color:var(--on-accent)}
 /* "New version ready" — shown when a service-worker update lands mid-session */
-.toast{position:fixed;left:14px;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);border:1px solid var(--cy);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.5)}
-.toast button{background:var(--cy);color:#00110F;font-weight:800;border-radius:8px;padding:8px 14px;font-size:13px}
+.toast{position:fixed;left:14px;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);border:1px solid var(--cy);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;box-shadow:var(--sh-2)}
+.toast button{background:var(--cy);color:var(--on-accent);font-weight:800;border-radius:8px;padding:8px 14px;font-size:13px}
 .toastbtns{display:flex;gap:6px;align-items:center}
 .toast .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);padding:8px 11px}
 .small{font-size:12.5px;color:var(--mu);line-height:1.55}
-.gcard{border:1px solid #14532D;background:#071410}
+.gcard{border:1px solid var(--gr-line);background:var(--gr-tint-c)}
 .gcard .stitle{color:var(--gr)}
 
 /* per-exercise log */
-.exlog{background:#0A1620;border:1px solid var(--bd);border-radius:10px;padding:11px 12px;margin:2px 0 10px}
+.exlog{background:var(--inset);border:1px solid var(--bd);border-radius:10px;padding:11px 12px;margin:2px 0 10px}
 .exlogt{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--gr);margin-bottom:8px}
 .exlog textarea{width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit;line-height:1.45;resize:vertical;min-height:48px}
-.exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--gr);color:#00110F;font-weight:800;font-size:13px}
+.exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--gr);color:var(--on-accent);font-weight:800;font-size:13px}
 .logentry{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:7px;display:flex;gap:8px;align-items:flex-start}
 /* v139 one-tap shake presets above the meal box */
 .shakechips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -157,7 +188,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .stage-img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--card)}
 .stage textarea{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit;resize:vertical}
 .stage-btns{display:flex;gap:8px;margin-top:8px}
-.stage-add{flex:1;min-height:44px;border-radius:9px;background:var(--cy);color:#00110F;font-weight:800;font-size:13.5px}
+.stage-add{flex:1;min-height:44px;border-radius:9px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13.5px}
 .stage-x{min-width:48px;min-height:44px;border-radius:9px;background:var(--card);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:15px}
 /* v137 exercise swap: ⇄ in the card header, the picker under it */
 .swapbtn{flex:none;align-self:center;background:none;border:1px solid var(--bd);color:var(--cy);border-radius:8px;min-width:36px;min-height:32px;font-size:15px;font-weight:800;margin-right:4px}
@@ -176,7 +207,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .efl{display:block;font-size:10.5px;font-weight:700;color:var(--mu);letter-spacing:.3px;text-transform:uppercase;margin:4px 0 3px}
 .efrow{display:flex;gap:6px}.efrow>div{flex:1;min-width:0}
 .efbtns{display:flex;gap:6px;margin-top:8px}
-.efok{flex:1;background:var(--gr);color:#00110F;font-weight:800;border-radius:8px;padding:8px 12px;font-size:13px}
+.efok{flex:1;background:var(--gr);color:var(--on-accent);font-weight:800;border-radius:8px;padding:8px 12px;font-size:13px}
 .efno{background:var(--card);border:1px solid var(--bd);color:var(--tx);font-weight:700;border-radius:8px;padding:8px 10px;font-size:12.5px;white-space:nowrap}
 .eferr{color:var(--rd);font-size:12px;font-weight:700;margin-top:5px;line-height:1.4}
 .eferr:empty{display:none}
@@ -186,17 +217,17 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .ef .uxchk input{width:auto;padding:0;margin:0;accent-color:var(--gr)}
 /* appBanner(): persistent alerts stacked at the top (storage full, notes archive trimmed) */
 .banners{position:fixed;top:0;left:0;right:0;z-index:998}
-.banner{display:flex;align-items:center;gap:10px;justify-content:space-between;font:700 12px/1.5 -apple-system,sans-serif;padding:calc(9px + env(safe-area-inset-top)) 14px 9px;color:#fff;background:#7F1D1D}
-.banner.warn{background:#5A3A06}
-.banner button{color:#fff;font-size:14px;padding:4px 8px;background:transparent}
-.banner .banner-act{flex:none;font-size:12px;font-weight:700;border:1px solid rgba(255,255,255,.6);border-radius:8px;white-space:nowrap}
+.banner{display:flex;align-items:center;gap:10px;justify-content:space-between;font:700 12px/1.5 -apple-system,sans-serif;padding:calc(9px + env(safe-area-inset-top)) 14px 9px;color:var(--on-strong);background:var(--alert)}
+.banner.warn{background:var(--alert-warn)}
+.banner button{color:var(--on-strong);font-size:14px;padding:4px 8px;background:transparent}
+.banner .banner-act{flex:none;font-size:12px;font-weight:700;border:1px solid var(--on-strong-line);border-radius:8px;white-space:nowrap}
 
 /* v128 Money tab */
 .mrow{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:7px 0;border-top:1px solid var(--bd)}
 .mrow:first-of-type{border-top:none}
 nav button.navdot{position:relative}
 nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--ye)}/* v150: a car entry on the Money tab is waiting for DJ */
-.shakechip.on{background:#0A2A26;border-color:var(--cy);color:var(--cy)}/* v150: a picked chip (who paid, tank) */
+.shakechip.on{background:var(--cy-tint-b);border-color:var(--cy);color:var(--cy)}/* v150: a picked chip (who paid, tank) */
 .stage-add[disabled]{opacity:.45}
 .cartag{font-size:10.5px;font-weight:800;color:var(--gr);border:1px solid var(--gr);border-radius:5px;padding:0 4px;margin-left:4px}/* v149: a full-tank fill on the Car card */
 .mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -208,8 +239,8 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 /* v144 workout summary card (Home) */
 .wshl{font-size:15px;font-weight:800;line-height:1.35;margin-bottom:8px}
 .wsh{font-size:11.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin:10px 0 4px}
-.wsl{margin:0 0 0 18px;font-size:12.5px;line-height:1.5;color:#CFE2DC}
-.wsp{color:#CFE2DC}
+.wsl{margin:0 0 0 18px;font-size:12.5px;line-height:1.5;color:var(--tx-soft)}
+.wsp{color:var(--tx-soft)}
 .wsfood{border-top:1px solid var(--bd);margin-top:10px;padding-top:2px}
 .wsold{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px}
 .wsold>summary,.wsitem>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--mu);padding:6px 0;min-height:32px}
@@ -217,7 +248,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 /* v151 meal day: the Log a Meal day picker (yellow on a past day), the day selects in the rows, the moved / day-not-changed notes */
 .mealday{background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;color:var(--tx);font-family:inherit;max-width:100%}
 .mealpick{width:100%;margin-top:8px;min-height:40px}
-.mealday.past{border-color:var(--ye);color:var(--ye);background:#1C1608}
+.mealday.past{border-color:var(--ye);color:var(--ye);background:var(--ye-tint-e)}
 .mealday[disabled]{opacity:.55}
 .linkbtn{background:none;border:none;padding:4px 2px;min-height:32px;color:var(--cy);font-weight:700;font-size:inherit;text-decoration:underline;text-underline-offset:3px}
 .linkbtn[disabled]{color:var(--dim);text-decoration:none}

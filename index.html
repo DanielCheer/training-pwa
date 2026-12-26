@@ -37,7 +37,7 @@
     <div style="display:flex;gap:8px">
       <label class="vh" for="bwIn">Weigh-in (lb)</label>
       <input type="number" id="bwIn" inputmode="decimal" step="0.1" placeholder="lbs" style="flex:1;min-width:0;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;color:var(--tx);font-family:inherit;font-weight:700">
-      <button onclick="saveBW()" style="padding:10px 18px;border-radius:8px;background:var(--or);color:#fff;font-weight:800;font-size:13.5px;white-space:nowrap">+ Save</button>
+      <button onclick="saveBW()" style="padding:10px 18px;border-radius:8px;background:var(--or);color:var(--on-strong);font-weight:800;font-size:13.5px;white-space:nowrap">+ Save</button>
     </div>
     <div id="bwList"></div>
   </div>
@@ -52,7 +52,7 @@
     <div class="small" id="workoutStats" style="margin-bottom:10px">No sets logged yet — open an exercise and log your sets.</div>
     <div class="small" style="margin-bottom:10px">Open any exercise card and log each set (weight × reps) as you go — saved here permanently, one row per set. The checkmarks track today's progress — they now stick through reloads (and reels) and reset the next morning; the logged sets are saved permanently regardless.</div>
     <div id="workoutHistory" style="margin-bottom:10px"></div>
-    <button onclick="exportWorkoutCSV()" style="width:100%;padding:11px;border-radius:10px;background:var(--cy);color:#00110F;font-weight:800;font-size:13.5px">Export CSV</button>
+    <button onclick="exportWorkoutCSV()" style="width:100%;padding:11px;border-radius:10px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13.5px">Export CSV</button>
   </div>
 
   <details class="hsec" id="hsec-fuel" data-sec="fuel" ontoggle="homeSecToggled(this)">
@@ -128,7 +128,7 @@
   <div id="content"></div>
   <div id="addBar"></div>
   <div class="note" id="dnote"></div>
-  <button id="endWorkoutBtn" onclick="endDay()" style="width:100%;padding:13px;border-radius:11px;background:var(--gr);color:#00110F;font-weight:800;font-size:14px;margin-top:2px">🏁 End Workout — Save</button>
+  <button id="endWorkoutBtn" onclick="endDay()" style="width:100%;padding:13px;border-radius:11px;background:var(--gr);color:var(--on-accent);font-weight:800;font-size:14px;margin-top:2px">🏁 End Workout — Save</button>
 </div>
 
 <!-- ══════════ MONEY (v128: read-only view of the budget sheet; v149: the Car card above it; v150: log a fill / odometer by photo; shown only when SERVER.money) ══════════ -->
@@ -155,7 +155,7 @@
     <select id="mealDay" class="mealday mealpick" onchange="onMealDayChange()"></select>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button onclick="pickFoodPhoto(null)" style="flex:1;padding:11px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:13.5px">📷 Photo</button>
-      <button id="logBtn" onclick="logTextMeal()" style="flex:1;padding:11px;border-radius:9px;background:var(--cy);color:#00110F;font-weight:800;font-size:13.5px">✓ Log it</button>
+      <button id="logBtn" onclick="logTextMeal()" style="flex:1;padding:11px;border-radius:9px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13.5px">✓ Log it</button>
     </div>
     <div id="mealStage"></div>
     <div id="mealDayMsg"></div>
@@ -179,7 +179,7 @@
     <div id="mealHistory"></div>
   </div>
 
-  <button id="endMealBtn" onclick="endMeals()" style="width:100%;padding:12px;border-radius:11px;background:var(--or);color:#00110F;font-weight:800;font-size:13.5px">🍽️ Review &amp; Save Today's Meals</button>
+  <button id="endMealBtn" onclick="endMeals()" style="width:100%;padding:12px;border-radius:11px;background:var(--or);color:var(--on-accent);font-weight:800;font-size:13.5px">🍽️ Review &amp; Save Today's Meals</button>
   <div id="dayReview" style="margin-top:12px"></div>
 
   <div class="small" id="nutFoot" style="text-align:center;padding:0 8px"></div>
@@ -188,10 +188,10 @@
 <button id="tmr" onclick="timer()" aria-label="Rest timer">⏱ 90s</button>
 
 <!-- In-app media lightbox (reels + food photos) — keeps the PWA foregrounded (no reload on return) -->
-<div id="lightbox" onclick="closeLightbox(event)" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.93);align-items:center;justify-content:center;padding:16px">
+<div id="lightbox" onclick="closeLightbox(event)" style="display:none;position:fixed;inset:0;z-index:200;background:var(--scrim);align-items:center;justify-content:center;padding:16px">
   <video id="lbVideo" playsinline controls preload="none" style="display:none;max-width:100%;max-height:88vh;border-radius:10px"></video>
   <img id="lbImg" alt="" style="display:none;max-width:100%;max-height:88vh;border-radius:10px;object-fit:contain">
-  <button onclick="closeLightbox()" aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:rgba(0,0,0,.55);color:#fff;border:1px solid #ffffff55;border-radius:999px;width:40px;height:40px;font-size:20px;font-weight:800">✕</button>
+  <button onclick="closeLightbox()" aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:var(--scrim-btn);color:var(--on-scrim);border:1px solid var(--scrim-line);border-radius:999px;width:40px;height:40px;font-size:20px;font-weight:800">✕</button>
 </div>
 
 <nav>

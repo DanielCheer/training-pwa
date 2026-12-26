@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v168
+App (no visual change):
+- Every colour is a token. Root cause: the stylesheet did not theme the app — 44 colour literals sat in
+  `styles.css` outside `:root`, others in `index.html`'s inline styles, 28 in `app/*.js` templates and style constants,
+  and the phase colours in `data/program.js`, so a re-theme would have meant hunting hex across 10 files. Now
+  `:root` holds 62 new role tokens (surfaces, `--on-accent`, tints and lines per ink, `--info`, the nutrient series,
+  callout text, alert banners, diagram, body map, lightbox, shadows), each at today's exact value, and every other
+  file uses `var(--…)`. `PHASES[].c/bg/bd` and `NUTRIENTS[].col` keep their shape as `var()` strings.
+Docs: `architecture.md`, `data-contract.md` (`PHASES`).
+Tests: harness P62 (new): rule 1, no colour literal outside `:root` in the stylesheet, the markup (bar the
+theme-color meta), the app scripts and the data files, overlay included; rule 2, every `var()` is defined. Proven
+unchanged two ways: every reachable render with its `var()`s resolved is byte-identical to v167's, and phone-width
+screenshots of a static demo copy are pixel-identical. No harness baseline change.
+
 ## v167
 Harness only (no app file changes):
 - Render comparisons compare structure and text, not styling. Root cause: the P3 snapshot and the private v119
