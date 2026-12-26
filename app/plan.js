@@ -213,7 +213,8 @@ function cardioSectionHtml(){return `<div class="card">
 function tog(id){const el=$("ex-"+id);if(el){el.classList.toggle("open");startDiaLoop()}}
 /* Surgical update, not a full renderContent() — a full re-render would wipe unsaved text
    sitting in any other exercise's log textarea just because you checked a different box. */
-function chk(id){if(dayRoll())renderDay();done[id]=!done[id];saveDone();const row=$("ex-"+id);if(!row)return;
+function chk(id){if(dayRoll()){renderAfterRoll();if(id.indexOf(day)!==0)return} // v166: a tap on yesterday's card after midnight: the tab moved to today (card ids start with their tab's day key), that card is gone
+ done[id]=!done[id];saveDone();const row=$("ex-"+id);if(!row)return;
  const c=row.querySelector(".chk");if(c){c.classList.toggle("on",!!done[id]);c.textContent=done[id]?"✓":"";c.setAttribute("aria-checked",String(!!done[id]))}
  schedulePush()}
 

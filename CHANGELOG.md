@@ -2,6 +2,21 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v166
+App:
+- A day roll moves the Workout tab to today and refreshes the hero. Root cause: the roll (the app left open
+  overnight, then foregrounded) cleared yesterday's checks but left the view state (`day`, `sec`) on yesterday's tab,
+  and the hero (timeline marker, countdown) rendered once at boot. Now `dayRoll` moves the tab to the new today at its
+  default section and saves the view when it was on the old today; a tab picked on purpose stays. The timeline and
+  countdown are `renderHero()`, run at boot and after a roll. The foreground handler is a named `onForeground` and
+  the re-render list is one `renderAfterRoll()`, which `chk()` also uses; the first tap after midnight on
+  yesterday's card moves the tab and checks nothing.
+Docs: `architecture.md` (`app/main.js` row).
+Tests: harness P61 (new, the clock moved forward in the sandbox): boot on today, roll a day → the tab is the new today
+at its default section, the view saved for the new day, the day row and the hero re-rendered; a tab picked on purpose
+stays; a foreground without a roll moves nothing; a tap on yesterday's card after midnight checks nothing. No harness
+baseline change.
+
 ## v165
 App (service worker) + PC (`serve.py` names its files by role; same allowlist, no restart needed):
 - The shell is fixed per version. Root cause: the fetch handler wrote every shell response it got back into the

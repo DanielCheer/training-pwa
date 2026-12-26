@@ -65,7 +65,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |
 | `app/summary.js` | v144: the workout context the PC reads (`writeWorkoutCtx`), the `workout-summary` entries and their Home card, the summary's status line |
 | `app/sync.js` | the shared-log inbox merge and the device push |
-| `app/main.js` | startup renders, timeline, rest timer, foreground re-sync, service-worker registration and update flow |
+| `app/main.js` | startup renders, the hero (`renderHero`: timeline, countdown), rest timer, foreground re-sync (`onForeground`; v166: after a day roll `renderAfterRoll` re-renders the hero, the Workout tab and the food cards, and `dayRoll` has moved the tab to today if it was on the old today), service-worker registration and update flow |
 
 `docs/data-contract.md` documents every global the `data/` files must declare. The engine checks them all
 at startup (`DATA_CONTRACT`) and stops with a banner naming any that are missing.

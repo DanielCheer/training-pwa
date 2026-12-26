@@ -107,12 +107,14 @@ if(HAS_SERVER){
    if(navigator.sendBeacon)navigator.sendBeacon('push-logs',new Blob([JSON.stringify(gatherDeviceLogs())],{type:'application/json'}))}})}
 
 /* Timeline render — weeks colored by phase (PHASES[i].bd), current week outlined; plus the
-   phase-axis labels, hero date line and countdown. All derived; wkNow/phase/Monday-rotation
-   were already computed in the state block up top. */
-(function(){let h="",w=0;const nowW=tlWeek();PHW.forEach((n,pi)=>{for(let i=0;i<n;i++){h+=`<div class="tlw ${w==nowW?'now':''}" style="background:${PHASES[pi]?PHASES[pi].bd:'var(--track)'}"></div>`;w++}});$("tl").innerHTML=h;
+   phase-axis labels, hero date line and countdown. All derived; wkNow/progPhase/Monday-rotation
+   were already computed in the state block up top. v166: a function, run at boot and after a day roll (it used to
+   render once, so the countdown and the week marker froze on the day the app was opened). */
+function renderHero(){let h="",w=0;const nowW=tlWeek();PHW.forEach((n,pi)=>{for(let i=0;i<n;i++){h+=`<div class="tlw ${w==nowW?'now':''}" style="background:${PHASES[pi]?PHASES[pi].bd:'var(--track)'}"></div>`;w++}});$("tl").innerHTML=h;
  $("tlx").innerHTML=PHASES.map((p,i)=>`<span style="flex:${PHW[i]||1};text-align:center">${p.n.replace(' · ',' ')}</span>`).join('');
  $("heroDates").textContent=fmtMD(START)+" → "+fmtMD(SEASON)+", "+SEASON.getFullYear()+" · "+TOTAL_WEEKS+"-week block";
- $("cd").textContent=heroStatus(new Date());})();
+ $("cd").textContent=heroStatus(new Date())}
+renderHero();
 /* The hero's status line. Before SEASON with the calendar running: the countdown. Once the season has
    started, or while the program HOLDS at a phase, a countdown is meaningless (it would read "0 days to
    tip-off" forever) — say where the program actually is instead. Dates from data/program.js; the words
@@ -172,14 +174,17 @@ renderPhaseRow();renderDayRow();renderDay();
    wipe unsaved note-textarea text mid-session. */
 const weekSig=()=>DAYS.map(d=>{const dk=tabDate(d.k);return ((activeOverride(dk)||{}).from||'')+'/'+epochFor(dk).from}).join(); // every tab resolves on its own date
 let ovSig=weekSig();
-document.addEventListener('visibilitychange',()=>{
+/* Everything that depends on the date or the week window, re-rendered after a day roll (dayRoll may have moved the
+   Workout tab to today) or an override window change. chk() calls it too when a tap is the first thing after midnight. */
+function renderAfterRoll(){ovSig=weekSig();renderHero();renderPhaseRow();renderWk();renderDayRow();renderDay();
+ renderFoodLog();renderMealHistory();renderDayReview();renderCardio()}
+function onForeground(){
  if(document.visibilityState!=='visible')return;
  const rolled=dayRoll();
- const s=weekSig();
- if(rolled||s!==ovSig){ovSig=s;renderPhaseRow();renderWk();renderDayRow();renderDay();
-  renderFoodLog();renderMealHistory();renderDayReview();renderCardio()}
+ if(rolled||weekSig()!==ovSig)renderAfterRoll();
  const fd=todayKey(); // v116: the food day rolls at FOOD_DAY_ROLL_HOUR, not midnight — re-render the food cards on THAT boundary too
- if(fd!==foodDaySig){foodDaySig=fd;resetMealDay();renderFoodLog();renderMealHistory();renderDayReview()}}); // v151: the day picker's window moves with the food day, back on today
+ if(fd!==foodDaySig){foodDaySig=fd;resetMealDay();renderFoodLog();renderMealHistory();renderDayReview()}} // v151: the day picker's window moves with the food day, back on today
+document.addEventListener('visibilitychange',onForeground);
 let foodDaySig=todayKey();
 
 /* Offline shell. Only registers over http(s) — file:// silently skips.

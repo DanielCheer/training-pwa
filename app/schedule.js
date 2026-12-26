@@ -513,9 +513,16 @@ let doneDay=localDayKey();
 (function(){pruneDone();Object.assign(done,loadDone())})();
 /* If the local day rolled over while the app stayed open/backgrounded (iOS keeps PWAs alive for
    days), the in-memory checks belong to YESTERDAY — clear them, re-prune, and re-resolve the
-   week/schedule so nothing bleeds into today's key. Called from chk() + on foreground. */
+   week/schedule so nothing bleeds into today's key. Called from chk() + on foreground.
+   v166: the roll also moves the view. If the Workout tab was on the old today, it moves to the new today (its default
+   section) and is saved, so the app open overnight shows today, not yesterday; a tab picked on purpose (not the old
+   today) stays where it is. The caller re-renders (renderAfterRoll in main.js). */
 function dayRoll(){const t=localDayKey();if(t===doneDay)return false;
- doneDay=t;for(const k in done)delete done[k];for(const k in plateState)delete plateState[k];pruneDone();resolveWeek();return true}
+ const wasToday=wdKeyOf(doneDay);
+ doneDay=t;for(const k in done)delete done[k];for(const k in plateState)delete plateState[k];pruneDone();resolveWeek();
+ const nowToday=wdKeyOf(t);
+ if(day===wasToday&&DAYS.some(d=>d.k===nowToday)){day=nowToday;sec=defaultSec(dayObj(day));saveView()}
+ return true}
 const $=id=>document.getElementById(id);
 
 /* Current program week (0-based) + phase, derived from START/PHW. Global on purpose (targets, hero,
