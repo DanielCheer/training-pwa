@@ -133,3 +133,82 @@ def test_overlay_never_answers_304_for_the_other_copy(app):
         c.close()
     finally:
         srv.shutdown(); srv.server_close()
+
+
+# ---------- v178: one parse per request; nosniff; a live folder never serves a page ----------
+
+def get_full(srv, path, host=None):
+    c = http.client.HTTPConnection('127.0.0.1', srv.server_address[1], timeout=5)
+    c.putrequest('GET', path, skip_host=host is not None)
+    if host is not None and host != '':
+        c.putheader('Host', host)
+    c.endheaders()
+    r = c.getresponse()
+    body = r.read()
+    c.close()
+    return r.status, r.headers, body   # case-insensitive (the stock handler sends "Content-type")
+
+
+@pytest.mark.parametrize('path', ['/videos/a.html', '/%76ideos/a.html', '//videos/a.html', '/./videos/a.html',
+                                  '/food-photos/a.html', '/%66ood-photos/a.html', '//food-photos/a.html'])
+def test_a_page_in_a_live_folder_is_never_served_as_html(app, path):
+    """Before v178 the routes read the raw path: /%76ideos/a.html passed the allowlist as videos/a.html, skipped the
+    video route and the stock handler served it as text/html (an uploaded page would run on the app's origin)."""
+    for d in ('videos', 'food-photos'):
+        (app / d).mkdir(exist_ok=True)
+        (app / d / 'a.html').write_text('<script>alert(1)</script>', encoding='utf-8')
+    srv = serve_dir(app)
+    try:
+        status, h, _ = get_full(srv, path)
+        assert status == 200 and h['Content-Type'] == 'application/octet-stream' and h['X-Content-Type-Options'] == 'nosniff', (path, h)
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
+def test_live_folders_serve_their_own_types_and_every_answer_says_nosniff(app):
+    (app / 'videos').mkdir()
+    (app / 'videos' / 'clip.MOV').write_bytes(b'0123456789')
+    (app / 'food-photos').mkdir()
+    (app / 'food-photos' / '2026-10-26-f-1.jpg').write_bytes(b'\xff\xd8jpg')
+    srv = serve_dir(app)
+    try:
+        assert get_full(srv, '/videos/clip.MOV')[1]['Content-Type'] == 'video/quicktime'
+        assert get_full(srv, '/food-photos/2026-10-26-f-1.jpg')[1]['Content-Type'] == 'image/jpeg'
+        for path in ('/', '/app/main.js', '/device-logs.json'):
+            assert get_full(srv, path)[1].get('X-Content-Type-Options') == 'nosniff', path
+        # the cache rules read the parsed path too: an encoded spelling of the shell is still revalidated
+        assert get_full(srv, '/%61pp/main.js')[1].get('Cache-Control') == 'no-cache, must-revalidate'
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
+@pytest.mark.parametrize('host,want', [('127.0.0.1:8000', 200), ('localhost', 200), ('[::1]:8000', 200),
+                                       ('evil.example', 421), ('evil.example:8000', 421), ('127.0.0.1.evil.example', 421),
+                                       ('', 421)])
+def test_a_foreign_host_is_421(app, host, want):
+    """DNS rebinding: a page on another site whose name resolves to this PC sends its own Host. Only loopback and the
+    allowed origins' hosts are answered."""
+    srv = serve_dir(app)
+    try:
+        assert get_full(srv, '/index.html', host=host)[0] == want, host
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
+def test_the_phones_host_from_server_json_passes(app):
+    (app / 'private').mkdir()
+    (app / 'private' / 'server.json').write_text('{"allowedOrigins": ["https://phone.example:8444"]}', encoding='utf-8')
+    srv = serve_dir(app)
+    try:
+        assert get_full(srv, '/index.html', host='phone.example:8444')[0] == 200, 'as Tailscale Serve passes it'
+        assert get_full(srv, '/index.html', host='PHONE.example')[0] == 200, 'by name, any case, any port'
+        assert get_full(srv, '/index.html', host='other.example')[0] == 421
+        assert "421 for Host 'other.example'" in (app / 'serve-error.log').read_text(encoding='utf-8'), 'a refusal says which name'
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
+def test_host_name_parses_every_spelling():
+    assert serve.host_name('a.b:1') == 'a.b' and serve.host_name('[::1]:80') == '::1' and serve.host_name('A.B') == 'a.b'
+    assert serve.host_name(None) is None and serve.host_name('') is None and serve.host_name('a b') is None
+    assert serve.host_name('a:b:c') is None and serve.host_name('[zz]') is None

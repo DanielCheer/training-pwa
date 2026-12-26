@@ -40,7 +40,19 @@ the URL-decoded, normalized path, so `/./x`, `/a/../x`, encoded dots and backsla
 it; dotfiles are refused and no directory is ever listed. `device-logs.json` (which embeds the Sheet URL),
 logs, sources, tests and `private/` are all 404 — v150: so are the car photos (`private/car-photos/`, no GET
 route at all); `car-state.json` is served no-store like the other state files. `tests/test_public_rel.py` covers the
-bypass spellings.
+bypass spellings. v178: the path is parsed **once** per request (`_rel`), and the routes, the file served, its
+`Content-Type` and its cache headers all come from that parse. Before, the routes read the raw path, so
+`/%76ideos/a.html` or `/./videos/a.html` passed the allowlist as `videos/a.html`, skipped the video route and was
+served as `text/html`: a page uploaded as a "video" would have run on the app's origin. Now a live folder serves only
+its own types (`LIVE_TYPES`: JPEG photos; MP4 / M4V / MOV videos), anything else there as
+`application/octet-stream`; `/upload-video` refuses any other extension (`415`); and every response carries
+`X-Content-Type-Options: nosniff`.
+
+**2b. DNS rebinding (v178).** A page on another site whose DNS name is pointed at this PC would be same-origin with
+itself and could read the app. Every request's `Host` must name loopback (`127.0.0.1`, `localhost`, `::1`) or the
+host of an origin in `private/server.json` `allowedOrigins` (by name, any port, any case); anything else is
+`421 Misdirected Request`, before any route runs, with a line in `serve-error.log` naming the refused host (so a proxy
+change that locks the phone out says which name to add).
 
 **3. Another website making the phone post to the server (CSRF).** The phone's browser can reach the
 tailnet URL, so a malicious page could try. Every POST needs an exact `Content-Type` and the custom header

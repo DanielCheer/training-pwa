@@ -186,7 +186,7 @@ def test_an_upload_that_fails_gives_its_bytes_back(server, tmp_path, monkeypatch
     monkeypatch.setattr(serve, 'UPLOAD_DAY_BUDGET', 100)
     # announce 50 bytes, send 10, hang up: the server gets a short body -> 400, refund
     s = socket.create_connection(('127.0.0.1', server.port), timeout=10)
-    s.sendall(b'POST /upload-food?date=2026-10-26&id=f-9 HTTP/1.1\r\nHost: x\r\nContent-Type: image/jpeg\r\n'
+    s.sendall(b'POST /upload-food?date=2026-10-26&id=f-9 HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: image/jpeg\r\n'
               b'X-Train-Client: 1\r\nContent-Length: 50\r\n\r\n' + b'x' * 10)
     s.shutdown(socket.SHUT_WR)
     assert b' 400 ' in s.recv(4096).split(b'\r\n', 1)[0] + b' '
@@ -249,20 +249,20 @@ def test_an_error_then_another_request(server):
 
 def test_pipelined_after_a_body_the_server_read(server):
     body = json.dumps(PUSH).encode()
-    buf = raw(server, b'POST /push-logs HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(body)
-              + body + b'GET /index.html HTTP/1.1\r\nHost: x\r\n\r\n')
+    buf = raw(server, b'POST /push-logs HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(body)
+              + body + b'GET /index.html HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n')
     assert statuses(buf) == [200, 200]
 
 
 def test_pipelined_after_an_unused_request_fill_body(server):
-    buf = raw(server, b'POST /request-fill HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nX-Train-Client: 1\r\n'
-                      b'Content-Length: 2\r\n\r\n{}GET /index.html HTTP/1.1\r\nHost: x\r\n\r\n')
+    buf = raw(server, b'POST /request-fill HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Train-Client: 1\r\n'
+                      b'Content-Length: 2\r\n\r\n{}GET /index.html HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n')
     assert statuses(buf) == [400, 200], 'the drained {} body was not parsed as the next request'
 
 
 def test_a_refused_post_closes_instead_of_parsing_its_body(server):
-    junk = b'GET /device-logs.json HTTP/1.1\r\nHost: x\r\n\r\n'   # a "request" smuggled in the unread body
-    buf = raw(server, b'POST /request-fill HTTP/1.1\r\nHost: x\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n' % len(junk)
+    junk = b'GET /device-logs.json HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'   # a "request" smuggled in the unread body
+    buf = raw(server, b'POST /request-fill HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n' % len(junk)
               + junk, reads=2)
     assert statuses(buf) == [403] and b'Connection: close' in buf
 
@@ -270,9 +270,9 @@ def test_a_refused_post_closes_instead_of_parsing_its_body(server):
 def test_video_ranges_keep_the_connection_in_sync(server, tmp_path):
     (tmp_path / 'videos').mkdir()
     (tmp_path / 'videos' / 'clip.mp4').write_bytes(b'0123456789')
-    buf = raw(server, b'GET /videos/clip.mp4 HTTP/1.1\r\nHost: x\r\nRange: bytes=2-5\r\n\r\n'
-                      b'GET /videos/clip.mp4 HTTP/1.1\r\nHost: x\r\nRange: bytes=50-\r\n\r\n'
-                      b'GET /index.html HTTP/1.1\r\nHost: x\r\n\r\n', reads=3)
+    buf = raw(server, b'GET /videos/clip.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=2-5\r\n\r\n'
+                      b'GET /videos/clip.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=50-\r\n\r\n'
+                      b'GET /index.html HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n', reads=3)
     assert statuses(buf) == [206, 416, 200]
     assert b'Content-Range: bytes 2-5/10' in buf and b'\r\n\r\n2345HTTP/1.1 416' in buf
 
@@ -297,7 +297,7 @@ def test_a_big_refused_upload_still_gets_its_answer(server):
     403/507 instead of a connection reset."""
     body = b'x' * (3 * 1024 * 1024)
     s = socket.create_connection(('127.0.0.1', server.port), timeout=10)
-    sender = threading.Thread(target=lambda: _send_quietly(s, b'POST /upload-video?name=a.mp4 HTTP/1.1\r\nHost: x\r\n'
+    sender = threading.Thread(target=lambda: _send_quietly(s, b'POST /upload-video?name=a.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\n'
                               b'Content-Type: video/mp4\r\nContent-Length: %d\r\n\r\n' % len(body) + body))
     sender.start()
     buf = b''
@@ -754,3 +754,32 @@ def test_a_restore_is_never_served_from_an_unreadable_mirror_and_the_grant_is_ke
     (tmp_path / 'device-logs.json').write_text('{torn', encoding='utf-8')
     assert restore(server) == (503, {'ok': False, 'state': 'source-unreadable'})
     assert json.loads((tmp_path / 'private' / 'device-pin.json').read_text(encoding='utf-8'))['grant']['servedTo'] is None
+
+
+# ---------- v178 ----------
+
+def test_a_post_with_a_foreign_host_is_421_and_writes_nothing(server, tmp_path):
+    c = http.client.HTTPConnection('127.0.0.1', server.port, timeout=10)
+    c.putrequest('POST', '/push-logs', skip_host=True)
+    body = json.dumps(PUSH).encode()
+    for k, v in (('Host', 'evil.example'), ('Content-Type', 'application/json'), ('Content-Length', str(len(body)))):
+        c.putheader(k, v)
+    c.endheaders(body)
+    r = c.getresponse(); r.read(); c.close()
+    assert r.status == 421 and not (tmp_path / 'device-logs.json').exists()
+
+
+@pytest.mark.parametrize('name,want', [('clip.mp4', 200), ('clip.MOV', 200), ('clip.m4v', 200),
+                                       ('page.html', 415), ('x.svg', 415), ('clip', 415), ('.mp4', 415)])
+def test_only_video_files_are_accepted_as_videos(server, tmp_path, name, want):
+    status, _ = post(server, '/upload-video?name=' + name, b'0123', {'Content-Type': 'video/mp4', **CLIENT})
+    assert status == want, name
+    assert ((tmp_path / 'videos').exists() and any((tmp_path / 'videos').iterdir())) == (want == 200)
+
+
+def test_a_failed_access_log_write_lands_in_the_error_log(server, tmp_path):
+    (tmp_path / 'serve-access.log').mkdir()   # the log cannot be opened as a file
+    c = http.client.HTTPConnection('127.0.0.1', server.port, timeout=5)
+    c.request('GET', '/index.html'); r = c.getresponse(); r.read(); c.close()
+    assert r.status == 200, 'logging never breaks a response'
+    assert 'access log write failed' in (tmp_path / 'serve-error.log').read_text(encoding='utf-8')

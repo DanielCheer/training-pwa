@@ -37,7 +37,7 @@ def set_app_dir(app_dir):
     global SHARED, FILL_STATE, FILL_POKE, FILL_OFF, FILL_LOG
     global SUMMARIZER, SUMMARY_STATE, SUMMARY_LOCK, SUMMARY_OFF, SUMMARY_LOG
     global CAR_DIR, CAR_WORKER, CAR_STATE, CAR_LOCK, CAR_POKE, CAR_OFF, CAR_LOG
-    global SNAPSHOT_DIR, SNAPSHOT_DAYS, ERROR_LOG
+    global SNAPSHOT_DIR, SNAPSHOT_DAYS, ERROR_LOG, ALLOWED_HOSTS
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
     DEVICE      = os.path.join(APP_DIR, 'device-logs.json')
@@ -72,6 +72,7 @@ def set_app_dir(app_dir):
     SNAPSHOT_DIR = os.path.join(PRIVATE_DIR, 'snapshots')   # v155: one dated copy of the mirror per PC day (never served)
     ERROR_LOG  = os.path.join(APP_DIR, 'serve-error.log')     # v155: what the server could not do (a snapshot, a .prev)
     ALLOWED_ORIGINS = load_allowed_origins(os.path.join(PRIVATE_DIR, 'server.json'))
+    ALLOWED_HOSTS = allowed_hosts(ALLOWED_ORIGINS)
     SNAPSHOT_DAYS = load_snapshot_days(os.path.join(PRIVATE_DIR, 'server.json'))
     UPLOAD_BUDGET_FILE = os.path.join(PRIVATE_DIR, 'upload-budget.json')   # {date, bytes}: today's upload total
 
@@ -89,6 +90,23 @@ def load_allowed_origins(path):
     if not isinstance(origins, list) or not all(isinstance(o, str) and re.match(r'^https?://[^/\s]+$', o) for o in origins):
         raise SystemExit('serve.py: %s needs {"allowedOrigins": ["https://host[:port]", ...]}' % path)
     return frozenset(origins)
+
+# v178: the Host names a request may carry. Loopback (the PC itself, and a proxy that rewrites Host to its target) plus
+# the host of every allowed origin (Tailscale Serve passes the public name through). Anything else - a page on another
+# site whose DNS name points at this PC (DNS rebinding) - is 421 before any route runs. By name, not port: the
+# rebinding defence is the name; the port differs between the proxy's public side and this socket.
+LOOPBACK_HOSTS = frozenset({'127.0.0.1', 'localhost', '::1'})
+
+def allowed_hosts(origins):
+    from urllib.parse import urlsplit
+    return LOOPBACK_HOSTS | frozenset((urlsplit(o).hostname or '').lower() for o in (origins or ()))
+
+def host_name(header):
+    """The host name in a Host header ('name', 'name:port', '[v6]:port'), lower-cased; None when absent or malformed."""
+    if not isinstance(header, str) or not header or any(c.isspace() for c in header):
+        return None
+    m = re.match(r'^\[([0-9A-Fa-f:.]+)\](?::\d+)?$', header) or re.match(r'^([^:\[\]]+)(?::\d+)?$', header)
+    return m.group(1).lower() if m else None
 
 SNAPSHOT_DAYS_DEFAULT = 90   # v155: dated mirror snapshots kept (private/server.json "snapshotDays" overrides)
 SNAPSHOT_RX = re.compile(r'^device-logs-(\d{4}-\d{2}-\d{2})\.json$')
@@ -298,6 +316,17 @@ PUBLIC_DIRS  = ('icons/', 'app/', 'data/') + LIVE_DIRS   # one file deep, never 
 # nothing: an overlayable file missing from the overlay is a 404, never a fallback to the demo file -
 # a silent per-file fallback could seed demo content into a real install.
 OVERLAYABLE  = {'data/profile.js', 'data/program.js', 'data/overrides.js', 'data/seed.js', 'manifest.json'}
+# v178: the only file kinds a live folder serves (and /upload-video accepts), each with its one Content-Type. Anything
+# else on disk there is served as application/octet-stream, never as a page (with nosniff, see end_headers).
+LIVE_TYPES   = {'food-photos/': {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'},
+                'videos/': {'.mp4': 'video/mp4', '.m4v': 'video/x-m4v', '.mov': 'video/quicktime'}}
+
+def live_type(rel):
+    """The Content-Type of a file in a live folder: its allowed type, else application/octet-stream."""
+    for d, types in LIVE_TYPES.items():
+        if rel.startswith(d):
+            return types.get(os.path.splitext(rel)[1].lower(), 'application/octet-stream')
+    return None
 
 def overlay_active():
     return os.path.isdir(os.path.join(PRIVATE_DIR, 'data'))
@@ -328,32 +357,50 @@ class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     timeout = 120
 
-    def _blocked(self):
-        return public_rel(self.path) is None
+    # v178: one parse per request. `_rel` = public_rel(self.path), computed once in _begin; the allowlist, the routes,
+    # the file served, its Content-Type and its cache headers all come from it (before, the routes and headers read
+    # the raw path, so /%76ideos/a.html passed the allowlist as videos/a.html but skipped the video route and was
+    # served by the stock handler as text/html).
+    _rel = None
+
+    def _begin(self, get=True):
+        """Per request (a keep-alive connection reuses this object): the Host check, then the path. -> False when a
+        refusal was sent."""
+        self._rel = public_rel(self.path) if get else None
+        if host_name(self.headers.get('Host')) not in ALLOWED_HOSTS:
+            # recorded, so a lockout after a proxy change says which name to add to allowedOrigins
+            server_error('421 for Host %r (allowed: loopback + the allowedOrigins hosts)' % (self.headers.get('Host') or '')[:100])
+            self.send_error(421, 'Misdirected Request'); return False
+        if get and self._rel is None:
+            self.send_error(404); return False
+        return True
 
     def translate_path(self, path):
-        # The allowlist already ran (do_GET/do_HEAD); this only re-roots the overlayable paths.
-        rel = public_rel(path)
+        # The allowlist already ran (_begin); the file is the one `_rel` names, re-rooted for the overlay.
+        rel = self._rel or ''
         if rel in OVERLAYABLE and overlay_active():
             return os.path.join(PRIVATE_DIR, *rel.split('/'))
-        return super().translate_path(path)
+        return os.path.join(APP_DIR, *rel.split('/')) if rel else APP_DIR
+
+    def guess_type(self, path):
+        return live_type(self._rel or '') or super().guess_type(path)
 
     def do_GET(self):
-        if self._blocked():
-            self.send_error(404); return
-        p = self.path.split('?')[0]
-        if p == '/upload':
+        if not self._begin():
+            return
+        rel = self._rel
+        if rel == 'upload':
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(UPLOAD_PAGE)))
             self.end_headers()
             self.wfile.write(UPLOAD_PAGE)
             return
-        if p.startswith('/videos/'):
-            self._serve_video(p); return
-        if p == '/money.json':
+        if rel.startswith('videos/'):
+            self._serve_video(rel); return
+        if rel == 'money.json':
             self._serve_money(); return
-        if public_rel(self.path) in OVERLAYABLE:
+        if rel in OVERLAYABLE:
             # The file behind an overlayable path depends on whether the overlay is on, so the
             # stdlib's mtime-based 304 can confirm a cached copy of the OTHER file (seen: a demo
             # profile.js revalidated as current after the overlay came back). Always send it fresh.
@@ -374,8 +421,8 @@ class Handler(SimpleHTTPRequestHandler):
                     f.writelines(keep)
             with open(path, 'a', encoding='utf-8') as f:
                 f.write(line)
-        except Exception:
-            pass  # logging must never break a response
+        except Exception as ex:   # logging must never break a response; v178: but it is recorded
+            server_error('access log write failed: %r' % ex)
 
     def end_headers(self):
         # Force the browser to REVALIDATE the shell so a bumped sw.js VERSION is actually detected.
@@ -384,25 +431,24 @@ class Handler(SimpleHTTPRequestHandler):
         # revalidate; offline still works (the SW serves from its own VERSION cache). Videos/photos/
         # JSON aren't matched. (Note: serve.py must be launched with a valid stderr — see the serving
         # memory; bare pythonw crashes the handler on the per-request log, unrelated to this header.)
-        try:
-            p = self.path.split('?')[0]
+        # v178: from the parsed path (_rel), never the raw one; and nosniff on every response, so a browser never
+        # second-guesses a Content-Type into a page.
+        rel = self._rel
+        if rel is not None:
             # app/*.js, data/*.js (and styles.css) are shell too: a heuristically-cached data/program.js
             # would pair a new index.html with an old program (or demo data with the private overlay).
-            if (p == '/' or p.endswith('.html') or p.endswith('sw.js') or p.endswith('manifest.json')
-                    or p.startswith('/app/') or p.startswith('/data/') or p.endswith('.css')):
+            if (rel == '' or rel.endswith('.html') or rel in ('sw.js', 'manifest.json')
+                    or rel.startswith('app/') or rel.startswith('data/') or rel.endswith('.css')):
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
-            elif p in ('/money.json', '/car-state.json'):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
+            elif rel in ('money.json', 'car-state.json'):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
                 self.send_header('Cache-Control', 'no-store')
-        except Exception:
-            pass
+        self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
 
     # iOS Safari refuses to play video without byte-range (206) support, which the
     # stdlib handler doesn't implement - so /videos/ gets its own range-aware server.
-    def _serve_video(self, p):
-        from urllib.parse import unquote
-        name = os.path.basename(unquote(p))
-        full = os.path.join(UPLOAD_DIR, name)
+    def _serve_video(self, rel):
+        full = os.path.join(UPLOAD_DIR, rel[len('videos/'):])   # public_rel: one file deep, decoded, no dot-names
         if not os.path.isfile(full):
             self.send_error(404); return
         size = os.path.getsize(full)
@@ -426,7 +472,7 @@ class Handler(SimpleHTTPRequestHandler):
                 status = 206
         length = end - start + 1
         self.send_response(status)
-        self.send_header('Content-Type', 'video/mp4')
+        self.send_header('Content-Type', live_type(rel))
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('Content-Length', str(length))
         if status == 206:
@@ -447,8 +493,8 @@ class Handler(SimpleHTTPRequestHandler):
                 remaining -= len(chunk)
 
     def do_HEAD(self):
-        if self._blocked():
-            self.send_error(404); return
+        if not self._begin():
+            return
         super().do_HEAD()
 
     def _receive_upload(self, cap, dest_dir, name, reuse_identical=False):
@@ -491,7 +537,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return dest, got
                 dest = os.path.join(dest_dir, f"{base}-{i}{ext}"); i += 1
             os.replace(tmp, dest)
-        except Exception:
+        except Exception as ex:
+            server_error('upload to %s failed: %r' % (os.path.basename(dest_dir), ex))   # v178: never silent
             try: os.unlink(tmp)
             except OSError: pass
             refund_upload(n)
@@ -503,6 +550,8 @@ class Handler(SimpleHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         raw = unquote(q.get('name', ['video'])[0])
         name = re.sub(r'[^A-Za-z0-9._ -]', '_', os.path.basename(raw)) or 'video'
+        if live_type('videos/' + name) == 'application/octet-stream' or name.startswith('.'):   # v178: video files only
+            self.send_error(415, 'Only %s videos' % ', '.join(sorted(LIVE_TYPES['videos/']))); return
         res = self._receive_upload(MAX_VIDEO, UPLOAD_DIR, name)
         if res:
             self._json(200, {"ok": True, "saved": os.path.basename(res[0]), "bytes": res[1]})
@@ -650,7 +699,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         self._body_pending = True   # cleared once the request body has been read in full
         try:
-            self._post()
+            if self._begin(get=False):
+                self._post()
         finally:
             if self._body_pending:      # answered without reading the body: this connection is done
                 self.close_connection = True

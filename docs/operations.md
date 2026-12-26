@@ -229,7 +229,7 @@ python inbox.py add '<entry JSON>'
 | File | Written by | Contents |
 |---|---|---|
 | `serve-access.log` | serve.py | one line per request |
-| `serve-error.log` | serve.py | v155: what the server could not do without failing the request (a dated snapshot, the `.prev` rotation) |
+| `serve-error.log` | serve.py | v155: what the server could not do without failing the request (a dated snapshot, the `.prev` rotation); v178: also a failed access-log write, a failed upload, and every `421` (the refused `Host`) |
 | `server-watchdog.log` | watchdog | faults, restarts, daily heartbeat |
 | `ollama-draft.log` | the model server | its own log, rotated at 5 MB (the watchdog reads it for the GPU check); `ollama-3070.log` is the pre-v132 one |
 | `autofill.log`, `autofill-state.json` | autofill-food.py | one line per counted meal and errors with the call's cost; the status strip's state |

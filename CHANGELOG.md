@@ -2,6 +2,23 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v178
+Server (needs a serve.py restart):
+- One parse per request: `_rel = public_rel(self.path)` once, and the routes, the file served, its Content-Type and
+  its cache headers all come from it. Before, the routes and headers read the raw path, so `/%76ideos/a.html` and
+  `/./videos/a.html` passed the allowlist as `videos/a.html`, skipped the video route and were served as `text/html`.
+- Live folders serve only their own types (`LIVE_TYPES`: JPEG photos; MP4 / M4V / MOV videos), anything else as
+  `application/octet-stream`; videos get the Content-Type of their extension (a .MOV was sent as video/mp4).
+  `/upload-video` refuses any other extension with 415.
+- `X-Content-Type-Options: nosniff` on every response.
+- A `Host` that is not loopback or an allowed origin's host gets `421` before any route (DNS rebinding), logged in
+  `serve-error.log` with the refused name.
+- Errors that were swallowed (an access-log write, an upload's failure) are lines in `serve-error.log`.
+Docs: threat-model §2 / §2b, operations (serve-error.log).
+Tests: pytest: the bypass spellings never return text/html (videos and food-photos), the live types and nosniff,
+foreign / loopback / origin hosts (GET and POST), the host parser, the video extension list, the error log. The
+keep-alive tests send a loopback Host.
+
 ## v177
 App:
 - Correction types for the inbox: `workout-delete`, `food-delete`, `weigh-update`, `cardio-update`, `cardio-delete` and
