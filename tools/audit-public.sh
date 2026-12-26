@@ -6,9 +6,15 @@
 #      patterns (private/pii-patterns.txt, gitignored, so the list itself is never published);
 #   4. every author and committer email is a GitHub noreply address.
 # Exit 0 = clean. A missing pattern list is a failure: this audit must never pass by default.
+# R1 modes (the same lists, so there is one copy of them):
+#   --staged  only check 1, on the files a commit adds or changes (tools/hooks/pre-commit runs it on every commit)
+#   --tree    checks 1 and 2, the tracked tree - for CI, which has no private/pii-patterns.txt and a shallow checkout
+#             (a pull request's merge commit is GitHub's, not a noreply author); the history checks run locally
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 PATTERNS=private/pii-patterns.txt
+MODE=${1:-full}
+case "$MODE" in full|--staged|--tree) ;; *) echo "usage: $0 [--staged|--tree]"; exit 2;; esac
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 
@@ -17,10 +23,19 @@ EXPECTED='^(\.gitattributes|\.gitignore|\.github/workflows/(ci|pages)\.yml|CHANG
 EXPECTED+='|index\.html|styles\.css|sw\.js|manifest\.json|app/[a-z]+\.js|data/(profile|program|overrides|seed)\.js'
 EXPECTED+='|icons/[a-z0-9-]+\.png|docs/[a-z-]+\.md|docs/img/[a-z-]+\.png|docs/verification/v[0-9]+-v[0-9]+\.md'
 EXPECTED+='|harness/harness\.js|harness/draft-calibration\.py|harness/baseline/demo\.json|harness/sections/[0-9]{2}-[a-z0-9-]+\.js'
-EXPECTED+='|tests/(conftest|test_[a-z_]+)\.py|tools/(precommit-pii|audit-public)\.sh|tools/(device-pin|check-claude-sandbox)\.py'
-EXPECTED+='|(serve|server-watchdog|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common|pin_common|inbox)\.py|(budget-)?apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt)$'
+EXPECTED+='|tests/(conftest|test_[a-z_]+)\.py|tools/(precommit-pii|audit-public)\.sh|tools/(device-pin|check-claude-sandbox)\.py|tools/hooks/pre-commit'
+EXPECTED+='|(serve|server-watchdog|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common|pin_common|inbox)\.py|(budget-)?apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt|constraints\.txt)$'
 FORBIDDEN='(^|/)private/|device-logs|shared-log\.json|server-synced\.json|autofill-state|draft-state|summary-state|car-state|car-photos|food-photos/|videos/|exports/'
 FORBIDDEN+='|\.log$|\.lock$|food-defaults|index\.orig\.html|(^|/)\.env|\.db$|\.key$|\.pem$|server\.json$|upload-budget'
+if [ "$MODE" = --staged ]; then
+  files=$(git diff --cached --name-only --diff-filter=ACMR)
+  unexpected=$(echo "$files" | grep -v '^$' | grep -vE "$EXPECTED" || true)
+  [ -n "$unexpected" ] && bad "staged files not on the expected list (tools/audit-public.sh EXPECTED - add a new kind of file there on purpose):"$'\n'"$unexpected"
+  forbidden=$(echo "$files" | grep -v '^$' | grep -E "$FORBIDDEN" || true)
+  [ -n "$forbidden" ] && bad "forbidden files are staged:"$'\n'"$forbidden"
+  [ $fail -eq 0 ] && echo "staged tree: clean ($(echo "$files" | grep -c .) files)" || echo "staged tree: REFUSED"
+  exit $fail
+fi
 files=$(git ls-files)
 unexpected=$(echo "$files" | grep -vE "$EXPECTED" || true)
 [ -n "$unexpected" ] && bad "tracked files not on the expected list:"$'\n'"$unexpected"
@@ -35,7 +50,11 @@ done
 echo "tree: $(echo "$files" | grep -c .) tracked files checked"
 
 # 3. PII patterns over every commit of every ref, diffs and messages.
-if [ ! -s "$PATTERNS" ]; then
+if [ "$MODE" = --tree ]; then
+  echo "history: skipped (--tree checks the tracked tree only - run the full audit locally)"
+  [ $fail -eq 0 ] && echo "AUDIT (tree): clean" || echo "AUDIT (tree): FAILED"
+  exit $fail
+elif [ ! -s "$PATTERNS" ]; then
   bad "$PATTERNS missing or empty: cannot check history"
 else
   hits=$(git log --all -p --format='commit %H%n%an <%ae>%n%B' | grep -niE -f "$PATTERNS" || true)

@@ -92,7 +92,7 @@ def test_a_queued_photo_alone_never_touches_the_model(draft, ollama, tmp_path):
 
 
 def test_a_queued_photo_already_on_disk_is_drafted_with_that_path(draft, ollama, tmp_path):
-    from PIL import Image
+    Image = pytest.importorskip('PIL.Image')   # R1: the Python 3.10 (runtime floor) CI job has no Pillow
     (tmp_path / 'food-photos').mkdir()
     Image.new('RGB', (40, 30), (200, 120, 40)).save(tmp_path / 'food-photos' / '2026-10-26-f-9.jpg', 'JPEG')
     push(tmp_path, [{'id': 'f-9', 'n': 'pasta', 'pending': True, 'photoQueued': True}])
@@ -217,7 +217,7 @@ def test_a_held_draft_is_stored_with_its_reason(draft, ollama, tmp_path):
 def test_a_group_member_request_carries_the_shared_description_and_the_only_this_photo_rule(draft, ollama, tmp_path):
     """v140: one photo of a multi-photo meal is still one request with one image; the shared description
     rides along as context and the model is told to estimate only what this photo shows."""
-    from PIL import Image
+    Image = pytest.importorskip('PIL.Image')   # R1: the Python 3.10 (runtime floor) CI job has no Pillow
     (tmp_path / 'food-photos').mkdir()
     Image.new('RGB', (40, 30), (200, 120, 40)).save(tmp_path / 'food-photos' / '2026-10-26-f-g1.jpg', 'JPEG')
     push(tmp_path, [{'id': 'f-g1', 'n': '', 'pending': True, 'photo': 'food-photos/2026-10-26-f-g1.jpg',

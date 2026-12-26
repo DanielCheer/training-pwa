@@ -1,4 +1,7 @@
-# Tests: pip install -r requirements-dev.txt && pytest
+# Tests: Python 3.11+ (Pillow 13 needs it).
+#   pip install -r requirements-dev.txt -c constraints.txt && pytest
+# constraints.txt pins the exact versions CI tests and audits; bump them together, then run
+#   pip-audit -r requirements-dev.txt
 -r requirements.txt
 pytest>=8,<10
-Pillow>=10,<14   # tests build photo fixtures (test_draft_requests); runtime keeps it optional
+Pillow>=13,<14   # tests build photo fixtures (test_draft_requests); runtime keeps it optional

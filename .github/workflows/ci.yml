@@ -7,6 +7,8 @@ on:
 permissions:
   contents: read
 
+# R1: every action is pinned to a full commit SHA (the tag it was taken from is the comment): a moved tag cannot change
+# what runs here. Nothing here uses a secret; the checkout has no private/ overlay, so every job runs on demo data.
 jobs:
   harness:
     name: Harness (demo data, ${{ matrix.tz }})
@@ -19,20 +21,55 @@ jobs:
     env:
       TZ: ${{ matrix.tz }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # the checkout has no private/ overlay, so this is the public demo path
       - run: node harness/harness.js
 
   pytest:
-    name: pytest (Python 3.10)
+    name: pytest (Python 3.12, Pillow 13)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt -c constraints.txt
+      - run: pytest
+
+  runtime-floor:
+    # R1: the PC scripts promise Python 3.10 with the standard library only; this keeps that promise tested. No
+    # Pillow here (Pillow 13 needs 3.11+), so the two photo-fixture tests skip; the 3.12 job runs them.
+    name: pytest (Python 3.10, standard library only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.10'
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -c constraints.txt pytest
       - run: pytest
+
+  tree:
+    # R1: the public tree holds only the expected kinds of file (tools/audit-public.sh EXPECTED / FORBIDDEN, the same
+    # lists the commit hook checks). The history PII scan needs private/pii-patterns.txt, so it runs locally only.
+    name: Public tree check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: bash tools/audit-public.sh --tree
+
+  pip-audit:
+    name: pip-audit (dev requirements)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - run: pip install -c constraints.txt pip-audit
+      # Each ignored advisory has no fixed release, does not reach this code, and is listed with its reason in
+      # docs/operations.md "Dependencies"; tests/test_dependencies.py holds the premise (and the list) to the code.
+      - run: pip-audit -r requirements-dev.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9

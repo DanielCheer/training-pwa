@@ -248,6 +248,22 @@ python inbox.py add '<entry JSON>'
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.
 
+## Dependencies (R1)
+
+- The runtime is the standard library. Pillow is optional, imported only when `draft-food.py` drafts a photo
+  meal; install `Pillow>=13,<14` for it, which needs Python 3.11+ (older Pillow has open image-parsing advisories).
+- Tests: `pip install -r requirements-dev.txt -c constraints.txt`. `constraints.txt` pins the exact set CI tests and
+  audits; change a pin only with pytest and `pip-audit -r requirements-dev.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9`
+  re-run.
+- Ignored advisories (each has no fixed release and does not reach this code; `tests/test_dependencies.py` fails if
+  the reason stops holding):
+  - `GHSA-rr9w-vmjp-9cg9` (CVE-2026-137940), Pillow `ImageMath` integer divide/modulo of `INT32_MIN` by `-1`.
+    Nothing here uses `ImageMath`; `draft-food.py` only opens, converts, thumbnails and re-encodes. Drop the ignore
+    when a fixed Pillow ships.
+- The commit hook: `git config core.hooksPath tools/hooks` once per clone. It runs `tools/precommit-pii.sh` and
+  `tools/audit-public.sh --staged`; a new kind of file has to be added to the expected list in
+  `tools/audit-public.sh` on purpose.
+
 ## Connecting the budget sheet (Money tab)
 
 1. Open the budget Google Sheet → Extensions → Apps Script; paste `budget-apps-script.gs`.

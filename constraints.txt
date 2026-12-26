@@ -1,0 +1,10 @@
+# R1: the exact versions CI installs (pip install -r requirements-dev.txt -c constraints.txt) and pip-audit checks.
+# Tested on Python 3.12 with this set; change a pin only with the suite and pip-audit re-run.
+pytest==9.2.0
+pillow==13.0.0
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.1
+colorama==0.4.6 ; sys_platform == "win32"
+pip-audit==2.10.1

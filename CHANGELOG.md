@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## R1 (no version: nothing the phone loads changed)
+- Commit hook, tracked: `tools/hooks/pre-commit` (enable with `git config core.hooksPath tools/hooks`) runs
+  `tools/precommit-pii.sh` and `tools/audit-public.sh --staged`, which refuses a staged file outside the expected list.
+- `tools/audit-public.sh` gains `--staged` (the hook) and `--tree` (CI: the tracked tree only; the history checks need
+  the private pattern list and run locally). One copy of the expected / forbidden lists.
+- CI: every action pinned to a full commit SHA (ci.yml and pages.yml); pytest on Python 3.12 with Pillow 13 from
+  `constraints.txt`; a Python 3.10 standard-library job (the runtime floor; the two photo-fixture tests skip without
+  Pillow); a public-tree job; `pip-audit -r requirements-dev.txt`. No secrets; demo data only.
+- Pillow floor `>=13,<14` (dev) and the optional runtime note; `constraints.txt` pins the tested set. One advisory with
+  no fixed release (GHSA-rr9w-vmjp-9cg9, ImageMath) is ignored with its reason in docs/operations.md.
+- Tests: `tests/test_dependencies.py` (pinned actions, constraints within the floors, every ignored advisory
+  documented, ImageMath unused, the hook runs both checks).
+Docs: README (setup, PII guard), operations "Dependencies".
+
 ## v178
 Server (needs a serve.py restart):
 - One parse per request: `_rel = public_rel(self.path)` once, and the routes, the file served, its Content-Type and

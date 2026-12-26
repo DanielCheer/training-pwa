@@ -1,0 +1,8 @@
+#!/bin/bash
+# R1: the tracked commit hook. Enable once per clone:  git config core.hooksPath tools/hooks
+# Refuses a commit that stages personal data (tools/precommit-pii.sh) or a file outside the public tree's expected
+# list (tools/audit-public.sh --staged). Staging by explicit path stays the rule; this is the net under it.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+bash tools/precommit-pii.sh
+bash tools/audit-public.sh --staged

@@ -112,13 +112,14 @@ docs/       architecture, contracts, operations, design decisions, threat model
 ## Run it locally
 
 Requirements: Python 3.10+ (standard library only) and Node 18+ for the harness (CI uses 22). Nothing to
-install for the app.
+install for the app. The tests need Python 3.11+ (Pillow 13; CI uses 3.12).
 
 ```bash
 python serve.py                      # http://127.0.0.1:8000 : the demo persona, seeded on first open
 node harness/harness.js              # JS harness (add --demo to ignore a private overlay)
-pip install -r requirements-dev.txt  # pytest only
+pip install -r requirements-dev.txt -c constraints.txt   # pytest + Pillow, the versions CI tests
 python -m pytest -q
+git config core.hooksPath tools/hooks   # once per clone: the commit hook (PII + expected-file checks)
 ```
 
 Any static server works for the client alone (`python -m http.server`); `serve.py` adds the allowlist, the
@@ -147,7 +148,10 @@ This repository is public; the person who uses the app is not.
   missing from the overlay is a 404, never the demo copy.
 - **PII guard.** `tools/precommit-pii.sh` runs before every commit and refuses personal files and lines
   matching a pattern list that itself lives in `private/`. `tools/audit-public.sh` checks the tracked tree
-  against an expected list and greps all of git history.
+  against an expected list and greps all of git history. R1: the tracked hook `tools/hooks/pre-commit`
+  (`git config core.hooksPath tools/hooks`) runs both on every commit (`audit-public.sh --staged`: a staged file
+  outside the expected list is refused), and CI re-checks the tree (`--tree`), runs `pip-audit`, and pins every
+  action to a commit SHA.
 - **Separate origins.** The demo runs on GitHub Pages with `SERVER = null`: no server calls, data only in
   the visitor's browser, never mixed with the real install's storage.
 - **Server exposure.** `serve.py` binds `127.0.0.1` and is reachable only through the owner's Tailscale
