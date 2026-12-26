@@ -43,24 +43,61 @@
   --map-rest:#E6DDCE; --map-line:#8C7F6B; --map-1:#7A5426; --map-2:#C2A27A;
   /* the media lightbox (dark on purpose, in every theme) */
   --scrim:rgba(0,0,0,.93); --scrim-btn:rgba(0,0,0,.55); --scrim-line:#ffffff55; --on-scrim:#fff;
+  /* type: system font stacks only, nothing bundled */
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
+  --serif:ui-serif,"New York","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  /* shape */
+  --r-xs:6px; --r-sm:10px; --r-md:14px; --r-pill:999px;
   /* shadows */
   --sh-1:0 1px 2px rgba(42,37,32,.06); --sh-2:0 6px 18px rgba(42,37,32,.10); --sh-3:0 14px 34px rgba(42,37,32,.18);
 }
 
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,sans-serif;overscroll-behavior-y:contain;touch-action:manipulation}
+html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);overscroll-behavior-y:contain;touch-action:manipulation;-webkit-font-smoothing:antialiased}
 body{padding-bottom:84px;max-width:520px;margin:0 auto}
 /* Form controls are 16px everywhere: iOS Safari auto-zooms the page when a control under 16px gets
    focus, and a page left zoomed pans sideways. Sizes live here only, never inline on a control. */
 input,select,textarea{font-size:16px}
 .pg{display:none;padding:calc(14px + env(safe-area-inset-top)) 14px 20px}
 .pg.on{display:block}
-h1{font-size:25px;font-weight:800;letter-spacing:-.4px}
-.eyebrow{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--cy)}
+h1{font-family:var(--serif);font-size:28px;font-weight:600;letter-spacing:-.4px;line-height:1.15}
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--cy)}
 .sub{font-size:13.5px;color:var(--mu);line-height:1.45}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:17px;margin-bottom:12px}
-.stitle{font-size:12.5px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:12px}
-button{font-family:inherit;cursor:pointer;border:none}
+.stitle{font-size:11.5px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;margin-bottom:12px}
+button{font-family:inherit;cursor:pointer;border:none;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* v170: links and ghost buttons — Bronze sits close to the muted text, so they never rely on colour alone */
+a{color:var(--cy);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+/* v170 buttons: ONE definition per role. Classes that predate the system (efok, stage-add, savebtn, ...) are
+   listed in the role's rule instead of carrying their own copy of it. Every interactive control is >= 44 px. */
+.btn{min-height:46px;padding:0 18px;border-radius:var(--r-sm);font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;text-decoration:none}
+.btn.block{display:flex;width:100%}
+.btn.grow{flex:1}
+.btn.pri,.efok,.stage-add,.exlog .savebtn,.toast .toastgo{background:var(--cy);color:var(--on-accent);border:1px solid var(--cy)}
+.btn.pri:active,.efok:active,.stage-add:active,.exlog .savebtn:active,.toast .toastgo:active{background:var(--cy-press);border-color:var(--cy-press)}
+.btn.sec,.efno,.stage-x,.stage-add.sec{background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx)}
+.btn.sec:active,.efno:active,.stage-x:active{background:var(--card2)}
+.btn.hl{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* an emphasised choice (the 45 lb plate): tint AND border */
+.btn.ghost,.linkbtn{background:transparent;border:0;color:var(--cy);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.btn.danger{background:var(--rd);border-color:var(--rd);color:var(--on-accent)}
+.btn[disabled],.efok[disabled],.efno[disabled]{opacity:.5}
+.iconbtn{flex:none;width:44px;height:44px;padding:0;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--mu);font-size:17px;display:inline-flex;align-items:center;justify-content:center}
+/* v170 inputs: raised paper, a strong outline, 16 px (iOS no-zoom) */
+.inp,.exlog textarea,.stage textarea,.ef input,.mealday,.wuk{min-height:46px;min-width:0;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-sm);padding:0 12px;color:var(--tx);font-family:inherit;font-weight:600}
+textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize:vertical;font-weight:500;line-height:1.45}
+.inp::placeholder,.exlog textarea::placeholder,.stage textarea::placeholder,.ef input::placeholder{color:var(--dim);font-weight:500}
+.inp.grow{flex:1}
+/* v170 call-outs: a tinted box with a left rule and a heading WORD; the hue is never the only signal */
+.callout{border-radius:var(--r-sm);padding:10px 12px;margin-bottom:9px;border:1px solid var(--bd);border-left-width:3px;font-size:13px;line-height:1.5;color:var(--tx)}
+.callout.warn{background:var(--ye-tint);border-color:var(--ye-line);border-left-color:var(--ye)}
+.callout.ok{background:var(--gr-tint);border-color:var(--gr-line);border-left-color:var(--gr)}
+.callout-h{font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;margin-bottom:5px}
+.callout.warn .callout-h{color:var(--ye)}
+.callout.ok .callout-h{color:var(--gr)}
+.callout-i{font-size:12.5px;margin-bottom:3px}
+.callout-i span{color:var(--mu)}
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}/* visually hidden, still read by screen readers */
 
 /* nav */
@@ -127,8 +164,9 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .ex.rmd .n{font-size:14px;font-weight:600;color:var(--mu)}
 .ex.rmd .r{font-size:12px;color:var(--mu)}
 .mvbtns{display:flex;gap:4px;flex:none}
-.mvbtn{width:44px;height:44px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--cy);font-size:15px;font-weight:800}
-.chk{width:23px;height:23px;min-width:23px;padding:0;border-radius:50%;border:2px solid var(--dim);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--on-accent);background:transparent}
+.mvbtn{width:44px;height:44px;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--cy);font-size:15px;font-weight:800}
+.chk{position:relative;flex:none;width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;border:2px solid var(--bd-strong);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:var(--on-accent);background:transparent}
+.chk::after{content:"";position:absolute;inset:-10px}/* v170: a 46 px hit area around the 26 px circle */
 .chk.on{background:var(--cy);border-color:var(--cy)}/* v169: the done circle uses the accent; no button is green */
 .exn{flex:1}
 .exn .n{font-size:16px;font-weight:700;line-height:1.3}
@@ -159,7 +197,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .pban{border-radius:11px;padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid}
 /* v163: the banner's line while a phase chip other than the programme's is shown */
 .pprev{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);color:var(--mu);font-size:12px}
-.pprevb{background:none;border:1px solid var(--bd);border-radius:8px;color:var(--cy);font-family:inherit;font-size:12px;font-weight:700;padding:4px 10px;margin-left:4px;min-height:32px}
+.pprevb{background:none;border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--cy);font-family:inherit;font-size:12.5px;font-weight:700;padding:0 12px;margin-left:4px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 
 /* muscle map */
 .mm{display:flex;gap:14px;justify-content:center;padding:4px 0}
@@ -174,9 +212,9 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 #tmr.run{background:var(--cy);color:var(--on-accent)}
 /* "New version ready" — shown when a service-worker update lands mid-session */
 .toast{position:fixed;left:14px;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);border:1px solid var(--cy);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;box-shadow:var(--sh-2)}
-.toast button{background:var(--cy);color:var(--on-accent);font-weight:800;border-radius:8px;padding:8px 14px;font-size:13px}
+.toast button{font-weight:700;border-radius:var(--r-sm);min-height:44px;padding:0 14px;font-size:14px}
 .toastbtns{display:flex;gap:6px;align-items:center}
-.toast .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);padding:8px 11px}
+.toast .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);min-width:44px;padding:0 11px}
 .small{font-size:12.5px;color:var(--mu);line-height:1.55}
 .gcard{border:1px solid var(--gr-line);background:var(--gr-tint-c)}
 .gcard .stitle{color:var(--gr)}
@@ -184,45 +222,45 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 /* per-exercise log */
 .exlog{background:var(--inset);border:1px solid var(--bd);border-radius:10px;padding:11px 12px;margin:2px 0 10px}
 .exlogt{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--gr);margin-bottom:8px}
-.exlog textarea{width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit;line-height:1.45;resize:vertical;min-height:48px}
-.exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13px}
+.exlog textarea{min-height:48px}
+.exlog .savebtn{width:100%;margin-top:7px;min-height:46px;border-radius:var(--r-sm);font-weight:700;font-size:14px}
 .logentry{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:7px;display:flex;gap:8px;align-items:flex-start}
 /* v139 one-tap shake presets above the meal box */
 .shakechips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .shakechips:empty{display:none}
-.shakechip{min-height:40px;padding:8px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:13px}
+.shakechip{min-height:44px;padding:0 16px;border-radius:var(--r-pill);background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx);font-weight:700;font-size:14px}
 /* v138 staged meal photos: thumbnails, an optional description, Add / cancel */
 .stage{margin-top:8px;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--card2)}
 .stage-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
 .stage-img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--card)}
-.stage textarea{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit;resize:vertical}
+.stage textarea{min-height:46px}
 .stage-btns{display:flex;gap:8px;margin-top:8px}
-.stage-add{flex:1;min-height:44px;border-radius:9px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13.5px}
-.stage-x{min-width:48px;min-height:44px;border-radius:9px;background:var(--card);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:15px}
+.stage-add{flex:1;min-height:46px;border-radius:var(--r-sm);font-weight:700;font-size:14px}
+.stage-x{min-width:46px;min-height:46px;border-radius:var(--r-sm);font-weight:800;font-size:15px}
 /* v137 exercise swap: ⇄ in the card header, the picker under it */
-.swapbtn{flex:none;align-self:center;background:none;border:1px solid var(--bd);color:var(--cy);border-radius:8px;min-width:36px;min-height:32px;font-size:15px;font-weight:800;margin-right:4px}
+.swapbtn{flex:none;align-self:center;background:var(--raised);border:1px solid var(--bd);color:var(--cy);border-radius:var(--r-sm);min-width:44px;min-height:44px;font-size:15px;font-weight:800;margin-right:4px}
 .swbox{background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin:0 10px 8px}
-.swopt{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:9px 10px;margin-top:5px;font-size:13px;font-weight:700}
+.swopt{display:flex;align-items:center;min-height:44px;justify-content:space-between;gap:8px;width:100%;text-align:left;background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:9px 10px;margin-top:5px;font-size:13px;font-weight:700}
 .swopt[disabled]{opacity:.45}
 .swlast{color:var(--mu);font-weight:600;font-size:11.5px;white-space:nowrap}
 /* v153: one of DJ's own exercises in a picker list, with its Edit beside it */
 .swrow{display:flex;gap:6px;align-items:stretch}.swrow .swopt{flex:1;min-width:0}.swedit{margin-top:5px;color:var(--cy)}
-.logentry .del{background:none;color:var(--mu);font-size:17px;line-height:1;padding:2px 6px}
+.logentry .del{background:none;color:var(--mu);font-size:17px;line-height:1;min-width:44px;min-height:44px;margin:-10px -8px -10px 0;display:inline-flex;align-items:center;justify-content:center}/* 44 px hit area, row height unchanged */
 .logdate{font-size:10.5px;font-weight:700;color:var(--mu);letter-spacing:.3px;text-transform:uppercase}
 .logtxt{font-size:13.5px;line-height:1.45;white-space:pre-wrap;margin-top:2px}
 
 /* inline edit forms (meal, weigh-in, bar base) */
-.ef input{width:100%;min-width:0;background:var(--card);border:1px solid var(--bd);border-radius:7px;padding:8px 9px;color:var(--tx);font-family:inherit}
+.ef input{width:100%}
 .efl{display:block;font-size:10.5px;font-weight:700;color:var(--mu);letter-spacing:.3px;text-transform:uppercase;margin:4px 0 3px}
 .efrow{display:flex;gap:6px}.efrow>div{flex:1;min-width:0}
 .efbtns{display:flex;gap:6px;margin-top:8px}
-.efok{flex:1;background:var(--cy);color:var(--on-accent);font-weight:800;border-radius:8px;padding:8px 12px;font-size:13px}
-.efno{background:var(--card);border:1px solid var(--bd);color:var(--tx);font-weight:700;border-radius:8px;padding:8px 10px;font-size:12.5px;white-space:nowrap}
+.efok{flex:1;font-weight:700;border-radius:var(--r-sm);min-height:44px;padding:0 14px;font-size:14px}
+.efno{font-weight:700;border-radius:var(--r-sm);min-height:44px;padding:0 12px;font-size:13.5px;white-space:nowrap}
 .eferr{color:var(--rd);font-size:12px;font-weight:700;margin-top:5px;line-height:1.4}
 .eferr:empty{display:none}
 /* v153: "Also works" muscle checkboxes in the new / edit exercise form */
 .uxs{display:flex;flex-wrap:wrap;gap:5px 6px}
-.uxchk{display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 8px;min-height:32px;font-size:12.5px;font-weight:600;color:var(--tx)}
+.uxchk{display:inline-flex;align-items:center;gap:6px;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 12px;min-height:44px;font-size:13px;font-weight:600;color:var(--tx)}
 .ef .uxchk input{width:auto;padding:0;margin:0;accent-color:var(--gr)}
 /* appBanner(): persistent alerts stacked at the top (storage full, notes archive trimmed) */
 .banners{position:fixed;top:0;left:0;right:0;z-index:998}
@@ -236,7 +274,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .mrow:first-of-type{border-top:none}
 nav button.navdot{position:relative}
 nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--ye)}/* v150: a car entry on the Money tab is waiting for DJ */
-.shakechip.on{background:var(--cy-tint-b);border-color:var(--cy);color:var(--cy)}/* v150: a picked chip (who paid, tank) */
+.shakechip.on{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* v150: a picked chip (who paid, tank): tint AND border */
 .stage-add[disabled]{opacity:.45}
 .cartag{font-size:10.5px;font-weight:800;color:var(--gr);border:1px solid var(--gr);border-radius:5px;padding:0 4px;margin-left:4px}/* v149: a full-tank fill on the Car card */
 .mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -252,27 +290,27 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .wsp{color:var(--tx-soft)}
 .wsfood{border-top:1px solid var(--bd);margin-top:10px;padding-top:2px}
 .wsold{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px}
-.wsold>summary,.wsitem>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--mu);padding:6px 0;min-height:32px}
+.wsold>summary,.wsitem>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--mu);padding:6px 0;min-height:44px;display:flex;align-items:center}
 .wsitem{margin-left:6px}
 /* v151 meal day: the Log a Meal day picker (yellow on a past day), the day selects in the rows, the moved / day-not-changed notes */
-.mealday{background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;color:var(--tx);font-family:inherit;max-width:100%}
-.mealpick{width:100%;margin-top:8px;min-height:40px}
+.mealday{max-width:100%}
+.mealpick{width:100%;margin-top:8px}
 .mealday.past{border-color:var(--ye);color:var(--ye);background:var(--ye-tint-e)}
 .mealday[disabled]{opacity:.55}
-.linkbtn{background:none;border:none;padding:4px 2px;min-height:32px;color:var(--cy);font-weight:700;font-size:inherit;text-decoration:underline;text-underline-offset:3px}
+.linkbtn{padding:0 4px;min-height:44px;font-size:inherit}
 .linkbtn[disabled]{color:var(--dim);text-decoration:none}
 .daynote{display:block;color:var(--mu)}
 .mealdaymsg{margin-top:8px;color:var(--ye)}
 .redate{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
 /* v152 warm-up set: the toggle under a card's set input (yellow while on), the reps/seconds select, a warm-up row in the set list */
 /* v162: the bodyweight load mode ("+ add load" / "− assist"): a two-state control, the picked one marked */
-.bwmode{display:flex;gap:10px;align-items:center}
-.bwm{background:none;border:0;padding:4px 0;min-height:32px;font-family:inherit;font-size:11.5px;color:var(--cy);cursor:pointer}
-.bwm.on{font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.bwmode{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bwm{background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 14px;min-height:44px;font-family:inherit;font-size:13px;font-weight:700;color:var(--tx);cursor:pointer}
+.bwm.on{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* the picked mode: tint AND border, plus aria-pressed */
 .wurow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-2px 0 7px;font-size:12px;color:var(--mu)}
-.wul{display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer}
-.wul input{width:18px;height:18px;margin:0;accent-color:var(--ye)}
+.wul{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.wul input{width:20px;height:20px;margin:0;accent-color:var(--ye)}
 .wuhint{color:var(--dim)}
 .wurow.on .wul{color:var(--ye);font-weight:700}
-.wuk{background:var(--card2);border:1px solid var(--ye);border-radius:8px;padding:5px 8px;color:var(--ye);font-family:inherit;min-height:32px}
+.wuk{border-color:var(--ye);color:var(--ye);min-height:44px}
 .logentry.wuset{border:1px dashed var(--ye)}

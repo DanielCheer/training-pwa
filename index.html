@@ -36,8 +36,8 @@
     <div class="small" style="margin-bottom:10px">Sunday mornings, pre-gym, fasted — same conditions every time so the trend actually means something.</div>
     <div style="display:flex;gap:8px">
       <label class="vh" for="bwIn">Weigh-in (lb)</label>
-      <input type="number" id="bwIn" inputmode="decimal" step="0.1" placeholder="lbs" style="flex:1;min-width:0;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;color:var(--tx);font-family:inherit;font-weight:700">
-      <button onclick="saveBW()" style="padding:10px 18px;border-radius:8px;background:var(--or);color:var(--on-strong);font-weight:800;font-size:13.5px;white-space:nowrap">+ Save</button>
+      <input type="number" id="bwIn" inputmode="decimal" step="0.1" placeholder="lbs" class="inp grow">
+      <button class="btn pri" onclick="saveBW()">+ Save</button>
     </div>
     <div id="bwList"></div>
   </div>
@@ -52,7 +52,7 @@
     <div class="small" id="workoutStats" style="margin-bottom:10px">No sets logged yet — open an exercise and log your sets.</div>
     <div class="small" style="margin-bottom:10px">Open any exercise card and log each set (weight × reps) as you go — saved here permanently, one row per set. The checkmarks track today's progress — they now stick through reloads (and reels) and reset the next morning; the logged sets are saved permanently regardless.</div>
     <div id="workoutHistory" style="margin-bottom:10px"></div>
-    <button onclick="exportWorkoutCSV()" style="width:100%;padding:11px;border-radius:10px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13.5px">Export CSV</button>
+    <button class="btn pri block" onclick="exportWorkoutCSV()">Export CSV</button>
   </div>
 
   <details class="hsec" id="hsec-fuel" data-sec="fuel" ontoggle="homeSecToggled(this)">
@@ -99,7 +99,7 @@
     <div class="card">
       <div class="small" style="margin-bottom:8px">Optional — paste your Apps Script Web App URL (see README for the one-time setup). "End Workout" sends anything new to it automatically.</div>
       <label class="vh" for="sheetUrlIn">Google Sheet Apps Script URL</label>
-      <input id="sheetUrlIn" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveSheetUrl()" style="width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit">
+      <input id="sheetUrlIn" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveSheetUrl()" class="inp" style="width:100%">
     </div>
   </details>
 </div>
@@ -128,7 +128,7 @@
   <div id="content"></div>
   <div id="addBar"></div>
   <div class="note" id="dnote"></div>
-  <button id="endWorkoutBtn" onclick="endDay()" style="width:100%;padding:13px;border-radius:11px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:14px;margin-top:2px">🏁 End Workout — Save</button>
+  <button id="endWorkoutBtn" class="btn pri block" onclick="endDay()" style="margin-top:2px">🏁 End Workout — Save</button>
 </div>
 
 <!-- ══════════ MONEY (v128: read-only view of the budget sheet; v149: the Car card above it; v150: log a fill / odometer by photo; shown only when SERVER.money) ══════════ -->
@@ -150,12 +150,12 @@
     <div class="small" style="margin-bottom:8px">Snap it, type it, or both. It's saved right away (even offline) and Claude counts it as soon as it reaches the PC — no need to message Claude.</div>
     <div id="shakeChips" class="shakechips"></div>
     <label class="vh" for="mealText">What did you eat?</label>
-    <textarea id="mealText" rows="2" placeholder="" style="width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit;resize:vertical"></textarea>
+    <textarea id="mealText" rows="2" placeholder="" class="inp"></textarea>
     <label class="vh" for="mealDay">Which day was it?</label>
     <select id="mealDay" class="mealday mealpick" onchange="onMealDayChange()"></select>
     <div style="display:flex;gap:8px;margin-top:8px">
-      <button onclick="pickFoodPhoto(null)" style="flex:1;padding:11px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--tx);font-weight:800;font-size:13.5px">📷 Photo</button>
-      <button id="logBtn" onclick="logTextMeal()" style="flex:1;padding:11px;border-radius:9px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13.5px">✓ Log it</button>
+      <button class="btn sec grow" onclick="pickFoodPhoto(null)">📷 Photo</button>
+      <button id="logBtn" class="btn pri grow" onclick="logTextMeal()">✓ Log it</button>
     </div>
     <div id="mealStage"></div>
     <div id="mealDayMsg"></div>
@@ -179,7 +179,7 @@
     <div id="mealHistory"></div>
   </div>
 
-  <button id="endMealBtn" onclick="endMeals()" style="width:100%;padding:12px;border-radius:11px;background:var(--or);color:var(--on-accent);font-weight:800;font-size:13.5px">🍽️ Review &amp; Save Today's Meals</button>
+  <button id="endMealBtn" class="btn pri block" onclick="endMeals()">🍽️ Review &amp; Save Today's Meals</button>
   <div id="dayReview" style="margin-top:12px"></div>
 
   <div class="small" id="nutFoot" style="text-align:center;padding:0 8px"></div>
@@ -191,7 +191,7 @@
 <div id="lightbox" onclick="closeLightbox(event)" style="display:none;position:fixed;inset:0;z-index:200;background:var(--scrim);align-items:center;justify-content:center;padding:16px">
   <video id="lbVideo" playsinline controls preload="none" style="display:none;max-width:100%;max-height:88vh;border-radius:10px"></video>
   <img id="lbImg" alt="" style="display:none;max-width:100%;max-height:88vh;border-radius:10px;object-fit:contain">
-  <button onclick="closeLightbox()" aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:var(--scrim-btn);color:var(--on-scrim);border:1px solid var(--scrim-line);border-radius:999px;width:40px;height:40px;font-size:20px;font-weight:800">✕</button>
+  <button onclick="closeLightbox()" aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:var(--scrim-btn);color:var(--on-scrim);border:1px solid var(--scrim-line);border-radius:999px;width:44px;height:44px;font-size:20px;font-weight:800">✕</button>
 </div>
 
 <nav>

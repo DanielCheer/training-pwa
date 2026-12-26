@@ -1,7 +1,9 @@
 /* Public harness section — accessibility basics that are easy to regress silently: zoom allowed, every
    form field labelled (static markup AND what the engine renders), the done-circles are real checkboxes
    that report their state, icon-only buttons are named, and the faint --dim text keeps >= 3:1 contrast
-   on the card background. */
+   on the card background. v170: every interactive control's class gives it a >= 44 px target, the done circle
+   is 26 px with a 46 px hit area and fills with the accent when checked, and links / ghost buttons are underlined
+   (Bronze is too close to the muted text for colour alone). */
 module.exports=({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P11. Accessibility ===');
 const html=fs.readFileSync(path.join(DIR,'index.html'),'utf8'),css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8');
@@ -32,4 +34,22 @@ const L=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.
 const cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};
 for(const bg of ['card','card2']){const ratio=cr(v('dim'),v(bg));
  ok(ratio>=3,'--dim '+v('dim')+' on --'+bg+' '+v(bg)+' = '+ratio.toFixed(2)+':1 (>= 3:1)')}
+// v170: 44 px targets, read from styles.css — the largest min-height/height (and min-width/width for icon
+// controls) any rule gives the selector
+const rules=[...css.replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m=>({sel:m[1].split(',').map(x=>x.trim()),d:m[2]}));
+const px=(sel,props)=>Math.max(0,...rules.filter(r=>r.sel.includes(sel)).flatMap(r=>props.map(p=>{const m=r.d.match(new RegExp('(?:^|;)\\s*'+p+'\\s*:\\s*([0-9.]+)px'));return m?+m[1]:0})));
+const TALL=['.btn','.iconbtn','.efok','.efno','.stage-add','.stage-x','.shakechip','.swapbtn','.mvbtn','.logentry .del','.linkbtn','.bwm','.pprevb','.toast button','.exlog .savebtn','.uxchk','.wul','.swopt','.inp','.mealday','.wuk','.wsold>summary'];
+const WIDE=['.iconbtn','.stage-x','.swapbtn','.mvbtn','.logentry .del','.toast .toastx'];
+const short=TALL.filter(c=>px(c,['min-height','height'])<44).map(c=>c+' '+px(c,['min-height','height'])+'px');
+const narrow=WIDE.filter(c=>px(c,['min-width','width'])<44).map(c=>c+' '+px(c,['min-width','width'])+'px');
+ok(!short.length&&!narrow.length,'v170: '+TALL.length+' interactive classes are >= 44 px tall, '+WIDE.length+' icon controls >= 44 px wide'+(short.length||narrow.length?' — '+[...short,...narrow].join(', '):''));
+const chkW=px('.chk',['width']),hit=(css.match(/\.chk::after\{[^}]*inset:\s*-([0-9.]+)px/)||[])[1];
+ok(chkW>=24&&chkW<=28&&hit&&chkW+2*hit>=44,'v170: the done circle is '+chkW+' px with a '+(hit?chkW+2*hit:'no')+' px hit area (::after)');
+ok(/\.chk\.on\{[^}]*background:var\(--cy\)/.test(css)&&/\.chk\{[^}]*border:2px solid var\(--bd-strong\)/.test(css)&&/\.chk\{[^}]*color:var\(--on-accent\)/.test(css),'v170: unchecked ring --bd-strong, checked fill --cy with an --on-accent tick');
+const ul=sel=>rules.some(r=>r.sel.includes(sel)&&/text-decoration:underline/.test(r.d))&&rules.some(r=>r.sel.includes(sel)&&/font-weight:700/.test(r.d));
+ok(ul('a')&&ul('.btn.ghost')&&ul('.linkbtn'),'v170: links, .btn.ghost and .linkbtn are underlined at weight 700');
+// every button the engine renders carries a sized class (segmented rows and the nav are v171's)
+const SIZED=new Set(['btn','iconbtn','efok','efno','stage-add','stage-x','shakechip','swapbtn','mvbtn','del','linkbtn','bwm','pprevb','toastgo','toastx','savebtn','swopt','chk']);
+const unsized=[...new Set((all.match(/<button\b[^>]*>/g)||[]).filter(t=>{const c=(t.match(/class="([^"]*)"/)||[,''])[1].split(/\s+/);return !c.some(x=>SIZED.has(x))}).map(t=>t.slice(0,80)))];
+ok(!unsized.length,'v170: every rendered button carries a >= 44 px class ('+(all.match(/<button\b/g)||[]).length+' buttons)'+(unsized.length?' — '+unsized.slice(0,4).join(' | '):''));
 };

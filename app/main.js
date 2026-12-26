@@ -199,7 +199,7 @@ function hasUnsavedText(){ // a field whose value differs from what it was rende
 function showUpdateToast(){
  if($("swToast"))return;
  const t=document.createElement('div');t.id='swToast';t.className='toast';t.setAttribute('role','status');
- t.innerHTML='<span>New version ready</span><span class="toastbtns"><button type="button" onclick="location.reload()">Reload</button><button type="button" class="toastx" aria-label="Dismiss — the update applies next time the app opens" onclick="dismissUpdateToast()">✕</button></span>';
+ t.innerHTML='<span>New version ready</span><span class="toastbtns"><button type="button" class="toastgo" onclick="location.reload()">Reload</button><button type="button" class="toastx" aria-label="Dismiss — the update applies next time the app opens" onclick="dismissUpdateToast()">✕</button></span>';
  document.body.appendChild(t)}
 function dismissUpdateToast(){const t=$("swToast");if(t)t.remove()} // once per update: controllerchange won't fire again for it
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){

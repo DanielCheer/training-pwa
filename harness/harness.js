@@ -298,6 +298,11 @@ function undoA11y(h){return String(h)
 const STYLE_ATTR=/\sstyle=(?:"([^"]*)"|'([^']*)')/g;
 function normRender(h){return String(h).replace(STYLE_ATTR,(m,d,q)=>/(^|;)\s*display\s*:\s*none\s*(;|$)/i.test(d!=null?d:q)?' style="display:none"':'')}
 function sameRender(a,b){return normRender(a)===normRender(b)}
+/* v170: buttons and inputs that carried inline styles got the button/input system's classes (btn pri|sec|ghost|
+   danger, block, grow, hl, inp, iconbtn, toastgo). Comparisons against a pre-v170 baseline drop exactly those class
+   tokens (an emptied class attribute goes too), so the move from inline style to class is the only thing excused. */
+const V170_CLASSES=new Set(['btn','pri','sec','ghost','danger','block','grow','hl','inp','iconbtn','toastgo']);
+function undoV170Classes(h){return String(h).replace(/ class="([^"]*)"/g,(m,c)=>{const all=c.split(/\s+/).filter(x=>x),k=all.filter(x=>!V170_CLASSES.has(x));if(k.length===all.length)return m;return k.length?' class="'+k.join(' ')+'"':''})}
 
 let FAIL=0;
 function ok(cond,msg){if(!cond){FAIL++;console.log('  ✗ '+msg)}else{console.log('  ✓ '+msg)}}
@@ -305,7 +310,7 @@ const has=(h,s)=>String(h||'').includes(s);
 
 /* Sections: public first (sorted by file name), then private when the overlay is active. A section
    that throws is a failure, not a crash — the remaining sections still run. */
-const H={run,ok,has,undoA11y,normRender,sameRender,assemble,extract,MOD,ORIG,fs,path,DIR,PRIV,OVERLAY,REBASELINE};
+const H={run,ok,has,undoA11y,undoV170Classes,normRender,sameRender,assemble,extract,MOD,ORIG,fs,path,DIR,PRIV,OVERLAY,REBASELINE};
 /* A section may be async (return a promise) when it must let the app's fetch/promise chains settle —
    run(...).ctx is the sandbox to read afterwards. Sections still run one at a time, in order. */
 async function runSections(dir,label){

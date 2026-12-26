@@ -2,6 +2,23 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v170
+App:
+- Buttons, inputs and chips are one system. Root cause: every button carried its own inline style (21 of them, plus
+  the `INP_STY` / `BTN_STY` constants), so the same role looked slightly different on every card and some were
+  green or orange primaries. Now `.btn` with `pri` / `sec` / `ghost` / `danger`, `.iconbtn` and `.inp` are defined once
+  in `styles.css`, and the older button classes are listed in the role's rule. One primary colour, Bronze (the
+  meals review button is no longer orange). Links and ghost buttons are underlined at weight 700.
+- The done circle is 26 px with a 46 px hit area, a strong outline, and a Bronze fill with a cream tick.
+- Every control is at least 44 px: swap, remove, move, the set × and ↘, chips, the bodyweight mode buttons (now
+  chips: the picked one has the tint and the border), links, picker options. Form controls stay 16 px.
+- Type roles on system font stacks only (a serif page title).
+- The "Check units" and "Day saved" boxes are `.callout` boxes with a heading word.
+Tests: P11 gains the 44 px audit (22 classes read from the stylesheet, every rendered button carries one), the done
+circle's size, hit area and tokens, and the underline rule. The harness has `undoV170Classes` for the private v119
+byte-diffs. The snapshot baselines were rebaselined after a mechanical review: every changed field equals the old
+one with the new class tokens removed.
+
 ## v169
 App (the re-theme, values):
 - Light only, "warm paper" with the Bronze accent. The `:root` tokens take the new palette: paper surfaces, warm ink

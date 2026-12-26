@@ -196,12 +196,12 @@ function dragEnd(){if(!_drag)return;const d=_drag;_drag=null;clearTimeout(d.time
 function cardioSectionHtml(){return `<div class="card">
  <div class="stitle" style="color:var(--or)">Cardio &amp; Sauna</div>
  <div class="small" style="margin-bottom:8px">Enter minutes, then tap the activity.</div>
- <label class="vh" for="cardioMin">Minutes</label><input id="cardioMin" type="number" inputmode="numeric" placeholder="minutes" style="width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx);font-family:inherit;margin-bottom:8px">
+ <label class="vh" for="cardioMin">Minutes</label><input id="cardioMin" type="number" inputmode="numeric" placeholder="minutes" class="inp" style="width:100%;margin-bottom:8px">
  <div style="display:flex;flex-wrap:wrap;gap:6px">
-  <button onclick="addCardio('Stairmaster')" style="flex:1;min-width:82px;padding:9px 4px;border-radius:9px;background:var(--raised-b);border:1px solid var(--bd);color:var(--tx);font-weight:700;font-size:12.5px">Stairmaster</button>
-  <button onclick="addCardio('Sauna')" style="flex:1;min-width:66px;padding:9px 4px;border-radius:9px;background:var(--raised-b);border:1px solid var(--bd);color:var(--tx);font-weight:700;font-size:12.5px">Sauna</button>
-  <button onclick="addCardio('Bike')" style="flex:1;min-width:55px;padding:9px 4px;border-radius:9px;background:var(--raised-b);border:1px solid var(--bd);color:var(--tx);font-weight:700;font-size:12.5px">Bike</button>
-  <button onclick="addCardio('Run')" style="flex:1;min-width:52px;padding:9px 4px;border-radius:9px;background:var(--raised-b);border:1px solid var(--bd);color:var(--tx);font-weight:700;font-size:12.5px">Run</button>
+  <button class="btn sec grow" onclick="addCardio('Stairmaster')">Stairmaster</button>
+  <button class="btn sec grow" onclick="addCardio('Sauna')">Sauna</button>
+  <button class="btn sec grow" onclick="addCardio('Bike')">Bike</button>
+  <button class="btn sec grow" onclick="addCardio('Run')">Run</button>
  </div>
  <div id="cardioList"></div>
 </div>
@@ -312,7 +312,7 @@ function swapPickerHtml(id){const name=exName(id);if(!name)return '';
   <div class="exlogt">Swap ${escHtml(name)} for…</div>
   ${prev?`<div class="small" style="margin:2px 0 4px">Same as last time:</div>${swapOptBtn(id,'prev',0,taken)}`:''}
   ${_swapOpts[id].same.length?`<div class="small" style="margin:6px 0 4px">Same muscles:</div>${_swapOpts[id].same.map((n,i)=>swapOptBtn(id,'same',i,taken)).join('')}`:''}
-  <label class="vh" for="swq-${id}">Search all exercises</label><input id="swq-${id}" type="search" placeholder="Search all exercises" autocomplete="off" oninput="swapSearch('${id}')" style="${INP_STY};width:100%;margin-top:8px">
+  <label class="vh" for="swq-${id}">Search all exercises</label><input id="swq-${id}" type="search" placeholder="Search all exercises" autocomplete="off" oninput="swapSearch('${id}')" class="inp" style="width:100%">
   <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="efno" onclick="swapSearch('${id}',true)">All exercises</button><button type="button" class="efno" onclick="openUserExForm('${id}',null)">+ New exercise</button>${(exLibrary().get(name)||{})._user?`<button type="button" class="efno" onclick="openUserExEdit('${id}',null)">Edit ${escHtml(name)}</button>`:''}<button type="button" class="efno" onclick="toggleSwap('${id}')">Cancel</button></div>
   <div id="uxf-${id}">${_userExForm[id]?userExFormHtml(id):''}</div>
   <div id="swl-${id}"></div></div>`}
@@ -390,7 +390,7 @@ function addPickerInner(id,title){const sk=addPickSec(id);
  return `<div class="swbox" style="margin:2px 0 8px">
   <div class="exlogt">${escHtml(title)}</div>
   ${prev.length?`<div class="small" style="margin:2px 0 4px">Added last time:</div>${prev.map((n,i)=>swapOptBtn(id,'prev',i,taken)).join('')}`:''}
-  <label class="vh" for="swq-${id}">Search all exercises</label><input id="swq-${id}" type="search" placeholder="Search all exercises" autocomplete="off" oninput="swapSearch('${id}')" style="${INP_STY};width:100%;margin-top:4px">
+  <label class="vh" for="swq-${id}">Search all exercises</label><input id="swq-${id}" type="search" placeholder="Search all exercises" autocomplete="off" oninput="swapSearch('${id}')" class="inp" style="width:100%">
   <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="efno" onclick="swapSearch('${id}',true)">All exercises</button><button type="button" class="efno" onclick="openUserExForm('${id}',null)">+ New exercise</button><button type="button" class="efno" onclick="toggleAddPicker('${id}')">Close</button></div>
   <div id="uxf-${id}">${_userExForm[id]?userExFormHtml(id):''}</div>
   <div id="swl-${id}"></div></div>`}
@@ -622,7 +622,7 @@ function renderWorkoutStats(){
  const el=$("workoutStats");if(!el)return;
  const log=loadWorkoutLog();
  const notes=correctionNotes();
- const warn=notes.length?`<div style="background:var(--ye-tint-b);border:1px solid var(--ye-line-b);border-radius:10px;padding:9px 11px;margin-bottom:9px"><div style="font-size:10.5px;font-weight:800;letter-spacing:.8px;color:var(--or);margin-bottom:5px">⚠ CHECK UNITS ON THESE</div>${notes.map(n=>`<div style="font-size:12px;color:var(--ye-soft-b);margin-bottom:3px;line-height:1.4"><b style="color:var(--ye-soft-c)">${escHtml(n.exercise)}</b> <span style="color:var(--mu)">${n.date}</span> — ${escHtml(n.note)}</div>`).join("")}</div>`:"";
+ const warn=notes.length?`<div class="callout warn"><div class="callout-h">⚠ Check units on these</div>${notes.map(n=>`<div class="callout-i"><b>${escHtml(n.exercise)}</b> <span>${n.date}</span> — ${escHtml(n.note)}</div>`).join("")}</div>`:"";
  el.innerHTML=warn+`<span>${log.length?setCountText(log):"No sets logged yet — open an exercise and log your sets."}</span>`;renderWorkoutHistory()}
 /* v152: "12 sets logged", with warm-ups named apart ("12 sets + 2 warm-ups logged") — never counted as sets. */
 function setCountText(list,tail){const n=list.filter(isWorkSet).length,u=list.length-n;
@@ -673,11 +673,9 @@ function renderWorkoutHistory(){
    exercise's entry mode (loadModeFor, v135): "⌨ type total" / "⊞ use plates"
    switch it, and the choice sticks. Handlers take only `id` and resolve the
    exercise via exName(id), so nothing breaks under the Monday rotation. */
-const INP_STY='flex:1;min-width:0;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit';
-const BTN_STY='background:var(--cy);color:var(--on-accent);font-weight:800;border-radius:8px;padding:9px 14px;font-size:13px;white-space:nowrap';
 function rnd1(n){return Math.round(n*10)/10}
-function repsAndSet(id){const ph=isTimed(exName(id)||'')?'seconds':'reps';return `<label class="vh" for="setr-${id}">${ph[0].toUpperCase()+ph.slice(1)}</label><input id="setr-${id}" type="number" inputmode="numeric" placeholder="${ph}" style="${INP_STY}"><button onclick="addSet('${id}')" style="${BTN_STY}">+ Set</button>`}
-function numRow(id,ph,step){return `<div style="display:flex;gap:6px;margin-bottom:7px"><label class="vh" for="setw-${id}">${ph}</label><input id="setw-${id}" type="number" inputmode="decimal" step="${step||'0.5'}" placeholder="${ph}" style="${INP_STY}">${repsAndSet(id)}</div>`}
+function repsAndSet(id){const ph=isTimed(exName(id)||'')?'seconds':'reps';return `<label class="vh" for="setr-${id}">${ph[0].toUpperCase()+ph.slice(1)}</label><input id="setr-${id}" type="number" inputmode="numeric" placeholder="${ph}" class="inp grow"><button class="btn pri" onclick="addSet('${id}')">+ Set</button>`}
+function numRow(id,ph,step){return `<div style="display:flex;gap:6px;margin-bottom:7px"><label class="vh" for="setw-${id}">${ph}</label><input id="setw-${id}" type="number" inputmode="decimal" step="${step||'0.5'}" placeholder="${ph}" class="inp grow">${repsAndSet(id)}</div>`}
 /* Bodyweight lifts carry ONE signed load axis: positive = weight added, NEGATIVE = machine/band
    ASSISTANCE. That keeps pull-up progression a single continuous number (−40 → −25 → 0 → +10)
    instead of two competing fields, so lastLine()'s "max weight" top-set pick and any trend read
@@ -695,7 +693,7 @@ function signedLoad(raw,mode){const s=String(raw==null?'':raw).trim();if(s==='')
  if(!(isFinite(v)&&v>=0))return NaN;return v===0?0:v*BW_MODES[mode==='assist'?'assist':'add'].sign}
 /* The two mode buttons (key = the card id, or the set id in a drop form); call(k) = the onclick for mode k. */
 function bwModeBtns(key,m,call){return ['add','assist'].map(k=>`<button type="button" class="bwm${m===k?' on':''}" id="bwm-${k}-${key}" aria-pressed="${m===k}" onclick="${call(k)}">${k==='assist'?'− assist':'+ add load'}</button>`).join('')}
-function bwRow(id){const m=_bwMode[id],M=BW_MODES[m||'add'];return `<div style="display:flex;gap:6px;margin-bottom:5px"><label class="vh" for="setw-${id}" id="setwl-${id}">${M.lbl}</label><input id="setw-${id}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${M.ph}" style="${INP_STY}${m?'':';display:none'}">${repsAndSet(id)}</div><div id="addload-${id}" class="bwmode" role="group" aria-label="Bodyweight load" style="margin-bottom:7px">${bwModeBtns(id,m,k=>`showLoad('${id}'${k==='assist'?',1':''})`)}</div>`}
+function bwRow(id){const m=_bwMode[id],M=BW_MODES[m||'add'];return `<div style="display:flex;gap:6px;margin-bottom:5px"><label class="vh" for="setw-${id}" id="setwl-${id}">${M.lbl}</label><input id="setw-${id}" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${M.ph}" class="inp grow"${m?'':' style="display:none"'}>${repsAndSet(id)}</div><div id="addload-${id}" class="bwmode" role="group" aria-label="Bodyweight load" style="margin-bottom:7px">${bwModeBtns(id,m,k=>`showLoad('${id}'${k==='assist'?',1':''})`)}</div>`}
 function paintBwMode(id,m){const M=BW_MODES[m],w=$("setw-"+id),l=$("setwl-"+id);
  if(w){w.style.display='';w.placeholder=M.ph;if(w.setAttribute)w.setAttribute('aria-label',M.lbl)}if(l)l.textContent=M.lbl;
  ['add','assist'].forEach(k=>{const b=$("bwm-"+k+"-"+id);if(b){b.classList.toggle('on',k===m);if(b.setAttribute)b.setAttribute('aria-pressed',String(k===m))}})}
@@ -734,7 +732,7 @@ function platePanel(id,name){return `<div id="pl-${id}">${platePanelInner(id,nam
 function platePanelInner(id,name){
  const t=ldOf(name),c=LOAD_TYPES[t];const base=baseFor(name);const side=plateSide(id);const total=plateTotal(id,name);
  const sum=side.reduce((a,b)=>a+b,0);
- const btns=PLATE_SIZES.map(w=>`<button onclick="tapPlate('${id}',${w})" style="flex:1;padding:8px 2px;border-radius:8px;font-weight:800;font-size:13px;background:${w==45?'var(--cy-tint)':'var(--card2)'};color:${w==45?'var(--cy)':'var(--tx)'};border:1px solid ${w==45?'var(--cy)':'var(--bd)'}">${w}</button>`).join('');
+ const btns=PLATE_SIZES.map(w=>`<button class="btn sec grow${w==45?' hl':''}" style="padding:0 2px" onclick="tapPlate('${id}',${w})">${w}</button>`).join('');
  const eq=side.length
   ? `${base} bar ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
   : (c.dbl?'tap the plates on <b style="color:var(--tx)">ONE side</b> — ×2 loads the other for you':`${base} + plates`);
@@ -776,7 +774,7 @@ function resetBase(id){const name=exName(id);if(name)saveBaseOverride(name,null)
    the line under it splits the total back into the bar and the plates (totalHintText). */
 function totalBlock(id,name){
  const last=todaySets(id).filter(x=>isWorkSet(x.e)).map(x=>x.e.weight).filter(w=>w!=null).pop(),v=last==null?'':String(last); // the last working set's weight (v152: never a warm-up's)
- return `<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" value="${v}" oninput="totalHint('${id}')" style="${INP_STY}">${repsAndSet(id)}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:11.5px"><span id="tothint-${id}" style="color:var(--mu)">${totalHintText(name,last)}</span><span onclick="plateMode('${id}')" style="color:var(--cy);cursor:pointer;white-space:nowrap">⊞ use plates</span></div>`}
+ return `<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" value="${v}" oninput="totalHint('${id}')" class="inp grow">${repsAndSet(id)}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:11.5px"><span id="tothint-${id}" style="color:var(--mu)">${totalHintText(name,last)}</span><span onclick="plateMode('${id}')" style="color:var(--cy);cursor:pointer;white-space:nowrap">⊞ use plates</span></div>`}
 function totalHintText(name,total){
  const c=ldCfg(name),base=baseFor(name);
  if(total==null||!isFinite(total))return `${c.lbl} ${base} lb · type the total`;
@@ -1052,8 +1050,8 @@ function renderDayReview(){
  const t=dayFoodTotals(date),sets=loadWorkoutLog().filter(e=>e&&e.date===localDayKey()); // v152: counted by setCountText (working sets, warm-ups named apart)
  const ap=t.draft.n?'≈':'',unk=t.unknown.length; // v145: prov, marked ≈; no "under" while a meal is uncounted
  const line=(lbl,val,r,u,col,a)=>{let tag=rngTag(val,r,u);if(tag.cls=='under'&&unk)tag={cls:'unk',s:'not final yet'};const c=tag.cls=='in'?'var(--gr)':tag.cls=='over'?'var(--or)':tag.cls=='unk'?'var(--mu)':'var(--ye)';return `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0"><span style="color:var(--mu)">${lbl}</span><span><b style="color:${col}">${a||''}${Math.round(val)}</b><span style="color:var(--dim)"> / ${r[0]}–${r[1]}${u}</span> · <span style="color:${c};font-weight:700">${tag.s}</span></span></div>`;};
- el.innerHTML=`<div class="card" style="border:1px solid var(--gr);background:var(--gr-tint-b);margin:0">
-  <div style="font-weight:800;color:var(--gr);font-size:13px;margin-bottom:5px">✓ Day saved &amp; reviewed</div>
+ el.innerHTML=`<div class="callout ok" style="margin:0">
+  <div class="callout-h">✓ Day saved &amp; reviewed</div>
   <div class="small" style="margin-bottom:8px">${setCountText(sets)} · ${t.n} meal${t.n==1?'':'s'} · CSV backups downloaded</div>
   ${line('Calories',t.prov.kcal,DAY_TARGETS.kcal,'','var(--or)',ap)}
   ${line('Protein',t.prov.p,DAY_TARGETS.p,'g','var(--cy)',ap)}

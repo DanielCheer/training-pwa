@@ -145,7 +145,7 @@ function renderFoodLog(){
    ?`<img src="${e.photo}" onerror="this.style.display='none'" onclick="event.stopPropagation();playImg('${e.photo}')" style="${tstyle}">`
    :e.photoQueued||_localThumbs.has(e.id)
    ?`<img data-qid="${e.id}" alt="⏳" style="${tstyle};background:var(--card2);border:1px dashed var(--ye)">`
-   :`<button onclick="event.stopPropagation();pickFoodPhoto('${e.id}')" title="Add a photo" aria-label="Add a photo" style="width:42px;height:42px;border-radius:8px;background:var(--card2);border:1px solid var(--bd);color:var(--mu);font-size:17px;margin-right:9px;flex:none;padding:0">📷</button>`;
+   :`<button onclick="event.stopPropagation();pickFoodPhoto('${e.id}')" title="Add a photo" aria-label="Add a photo" class="iconbtn" style="margin-right:9px">📷</button>`;
   const ds=e.pending&&!sameDraftInputs(e)?dskip(e):null;
   const draftTxt=!e.pending?'':sameDraftInputs(e)
    ?(draftCountable(e)
@@ -617,7 +617,7 @@ function renderSyncStatus(){
   ${line(syncWarn,'Phone → PC: '+(last?'synced '+agoTxt(last):'never synced')+(syncWarn?' — open the app on wifi/Tailscale':''))}${inboxSyncLine(line)}
   ${line(afWarn,'Auto-fill: '+(st?agoTxt(st.lastRun)+' · '+afSummary(st):'no run seen yet'))}
   ${dst||overdue.length?line(draftWarn,'Draft (PC local model): '+(overdue.length?overdue.length+' meal'+(overdue.length==1?' has':'s have')+' waited '+DRAFT_OVERDUE_MIN+'+ min — is the PC on?':'')+(dst?(overdue.length?' · last run ':'')+agoTxt(dst.lastRun)+' · '+draftSummary(dst):'')):''}</div>
-  ${pend&&SERVER.autofill?`<button onclick="requestFill()" ${_fillBusy?'disabled':''} style="width:100%;margin-top:8px;padding:10px;border-radius:9px;background:var(--card2);border:1px solid var(--ye);color:var(--ye);font-weight:800;font-size:13px">${_fillBusy?'⏳ Counting…':'⚡ Count now · '+pend+' pending'}</button>`:''}
+  ${pend&&SERVER.autofill?`<button class="btn sec block" style="margin-top:8px" onclick="requestFill()" ${_fillBusy?'disabled':''}>${_fillBusy?'⏳ Counting…':'⚡ Count now · '+pend+' pending'}</button>`:''}
   ${_fillMsg?`<div class="small" style="margin-top:6px;color:var(--tx)">${escHtml(_fillMsg)}</div>`:''}`}
 async function requestFill(){
  if(_fillBusy)return;_fillBusy=true;

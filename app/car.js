@@ -158,7 +158,7 @@ function carStageHTML(st,today){
 function carCaptureHTML(today){
  if(_carStage)return carStageHTML(_carStage,today);
  return `<div class="card"><div class="stitle" style="color:var(--cy)">Log the car</div>
- <div class="stage-btns" style="margin-top:0"><button type="button" class="stage-add" onclick="carPick('fill')">⛽ Log a fill</button><button type="button" class="stage-add" style="background:var(--card2);color:var(--tx);border:1px solid var(--bd)" onclick="carPick('odometer')">🔢 Odometer only</button></div>
+ <div class="stage-btns" style="margin-top:0"><button type="button" class="stage-add" onclick="carPick('fill')">⛽ Log a fill</button><button type="button" class="stage-add sec" onclick="carPick('odometer')">🔢 Odometer only</button></div>
  <div class="small" style="margin-top:6px">Pump screen + dash in one go. No photo? <button type="button" class="efno" onclick="carTypeIt()">Type it instead</button></div></div>`}
 function renderCarCapture(){const el=$("carCapture");if(!el)return;
  if(!serverHas('car')){el.innerHTML='';return}
@@ -279,7 +279,7 @@ function carEntryHTML(e,st,today){
  if(form)acts=`<div class="efbtns"><button type="button" class="efok" onclick="carConfirm('${e.id}')">✓ Confirm and log</button></div><div class="eferr">${carEsc(_carFormErr[e.id]||'')}</div>`;
  else if(eff==='manual-match')acts=`<div class="efbtns"><button type="button" class="efok" onclick="carForce('${e.id}')">Different fill — add it</button><button type="button" class="efno" onclick="carCancel('${e.id}')">Same fill — remove</button></div>`;
  return `<div class="stage" data-car="${e.id}">
- <div class="mrow" style="border-top:0;padding-top:0"><b>${carEsc(head)}</b><button type="button" class="stage-x" style="min-width:36px;min-height:32px" aria-label="Remove this ${fill?'fill':'reading'}" title="Remove" onclick="carCancel('${e.id}')">✕</button></div>
+ <div class="mrow" style="border-top:0;padding-top:0"><b>${carEsc(head)}</b><button type="button" class="stage-x" aria-label="Remove this ${fill?'fill':'reading'}" title="Remove" onclick="carCancel('${e.id}')">✕</button></div>
  ${thumbs}${carReadLine(s.read)}
  <div class="small" style="margin-top:4px${CAR_ASK.includes(eff)||/^(post-failed|script-old|invalid)$/.test(eff)?';color:var(--ye)':''}">${carEsc(carStateLine(e,eff,s))}</div>
  ${probs}${form?carFieldsHTML('cf-'+e.id,e.kind,vals):''}${acts}</div>`}
