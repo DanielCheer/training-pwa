@@ -467,7 +467,8 @@ def count_once():
                             'target': rid, 'why': why})
             # v158: the meal id, not the batch index, makes the id unique: two runs in the same second used to mint
             # the same u-<stamp>-auto-0, and the phone then skipped the second count as already imported
-            ent = {'id': 'u-%s-auto-%s' % (stamp, rid), 'type': 'food-update', 'date': dest or date, 'target': rid}
+            # v177: ifPending - the count applies only while the meal is still pending (a meal DJ counted himself stays his)
+            ent = {'id': 'u-%s-auto-%s' % (stamp, rid), 'type': 'food-update', 'date': dest or date, 'target': rid, 'ifPending': True}
             ent.update(vals)
             if why and not dest:
                 ent['dateNote'] = why

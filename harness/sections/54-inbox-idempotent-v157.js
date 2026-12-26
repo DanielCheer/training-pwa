@@ -79,7 +79,7 @@ ok(/could not be applied/.test(R.banner)&&/c-bad/.test(R.banner),'(3) a banner n
 ok(R.oldSame[0].r==='noop'&&R.oldNew[0].r==='applied'&&R.oldDrops==='[{"weight":80,"reps":6},{"weight":70,"reps":8}]','a set from before v157: drops already ending its list are a noop, new ones still apply '+R.oldDrops);
 ok(R.corrupt[0].r==='retry'&&R.corruptKept&&!R.corruptRecorded&&/could not be read/.test(R.corruptBanner),'an unreadable stored list is never overwritten: the entry waits, with a banner');
 ok(R.ledger.stopped&&R.ledgerAdded===0&&R.ledgerKept&&/could not be read/.test(R.ledgerBanner),'(4) an unreadable ledger: nothing imported, the ledger left as it is, a banner');
-ok(R.types===R.handlers&&R.types.split(',').length===11,'(5) KNOWN_INBOX_TYPES is the handler table\'s keys ('+R.types+')');
+ok(R.types===R.handlers&&R.types.split(',').length===17,'(5) KNOWN_INBOX_TYPES is the handler table\'s keys ('+R.types+')');
 const doc=fs.readFileSync(path.join(DIR,'docs','agent-contracts.md'),'utf8'),sec=doc.slice(doc.indexOf('## 2. Inbox'),doc.indexOf('## 3.'));
 const documented=[...sec.matchAll(/^\| `([a-z-]+)` \|/gm)].map(m=>m[1]).filter(t=>t!=='type').sort().join(); // the header row is `type`
 ok(documented===R.types.split(',').sort().join(),'(5) docs/agent-contracts.md §2 lists exactly the handled types ('+documented+')');

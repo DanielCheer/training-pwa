@@ -195,6 +195,29 @@ function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(
   taken.add(x.n);_userEx.push(x);_userExAt.set(x.n,i)});
  return _userEx}
 function userEx(name){return loadUserExercises().find(u=>u.n===name)||null}
+/* v177: rename an exercise everywhere a record names it: the workout log (exercise, swapFor), the custom workouts
+   (ex), the day edits (add, rm), the swaps (from, to), and — when `from` is one of DJ's custom exercises — its
+   definition (to a new name it is renamed; into a library name it is hidden: its sets now live under that name).
+   Two uses: repair sets logged under a name the library never had (into a library name), and rename a custom exercise.
+   Idempotent: a replay finds nothing left under `from`. -> {why} (nothing written) | {n: records changed, failed}. */
+function renameExercise(from,to){
+ if(typeof to!='string'||!to||to===from)return {why:'renameTo must be another name'};
+ const lib=exLibrary(),u=userEx(from),toKnown=lib.has(to);
+ if(!toKnown){if(!u)return {why:'"'+to+'" is not in the exercise library (only one of your exercises can take a new name)'};
+  const why=validUserExercise({...u,n:to},[...lib.keys()].filter(k=>k!==from));if(why)return {why}}
+ let n=0,failed=false;const put=(k,v)=>{n++;if(!lsSet(k,JSON.stringify(v)))failed=true};
+ const log=readList('dj-workout-log');let hit=false;
+ log.forEach(e=>{if(!e)return;if(e.exercise===from){e.exercise=to;hit=true}if(e.swapFor===from){e.swapFor=to;hit=true}});
+ if(hit)put('dj-workout-log',log);
+ for(const k of keysWithPrefix(customKey(''))){const r=loadCustom(k.slice(customKey('').length));if(!r||!r.ex.includes(from))continue;
+  r.ex=r.ex.includes(to)?r.ex.filter(x=>x!==from):r.ex.map(x=>x===from?to:x);put(k,r)}
+ for(const k of keysWithPrefix(dayEditKey(''))){const r=loadDayEdit(k.slice(dayEditKey('').length));if(!r)continue;let h=false;
+  [...r.add,...r.rm].forEach(a=>{if(a.n===from){a.n=to;h=true}});if(h)put(k,r)}
+ for(const k of keysWithPrefix(swapKey(''))){const r=readList(k);let h=false;
+  r.forEach(x=>{if(x&&x.from===from){x.from=to;h=true}if(x&&x.to===from){x.to=to;h=true}});if(h)put(k,r)}
+ if(u){const raw=readList(USER_EX_KEY),i=raw.findIndex(x=>x&&x.n===from);
+  if(i>=0){raw[i]=toKnown?{...raw[i],hidden:true}:{...raw[i],n:to,edited:new Date().toISOString()};put(USER_EX_KEY,raw)}}
+ return {n,failed}}
 /* Append new rows (each already validated) to dj-user-exercises: the form and the inbox. */
 function saveUserExercises(rows){if(!rows.length)return true;
  return lsSet(USER_EX_KEY,JSON.stringify([...readList(USER_EX_KEY),...rows]))}

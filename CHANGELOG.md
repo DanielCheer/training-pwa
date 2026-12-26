@@ -2,6 +2,24 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v177
+App:
+- Correction types for the inbox: `workout-delete`, `food-delete`, `weigh-update`, `cardio-update`, `cardio-delete` and
+  `exercise-update`. Each patches or deletes one record by `target`; an optional `expect` {field: value} must match
+  the record as it is now, else the entry is rejected (status row) and the record left alone. A delete whose target
+  is already gone counts as done. Before, a wrong set, meal, weigh-in or cardio entry could only be fixed by hand.
+- `exercise-update` changes a custom exercise (ld / region / regions / rx) or renames: a custom exercise everywhere a
+  record names it (sets, custom workouts, day edits, swaps), or sets logged under a name the library never had onto a
+  library name — the repair for the rows v176 reported (`renameExercise`, app/schedule.js).
+- `food-update` takes `ifPending: true`: it applies only while the meal is still pending (status `superseded` when DJ
+  counted it himself).
+PC:
+- `inbox.py` validates the six new types and `ifPending`; a rename makes its new name a library name for later sets.
+- `autofill-food.py` sets `ifPending: true` on every count.
+Docs: agent-contracts §2 (six rows, `ifPending`, the `expect` rule).
+Tests: harness P68 (new), P54's type count 11 → 17; pytest: one valid example per new type, 10 refusals, the meal
+count's `ifPending`.
+
 ## v176
 App:
 - One check for a set, on the card and in the inbox: `validSetInput` (app/plan.js) — the exercise is in the library

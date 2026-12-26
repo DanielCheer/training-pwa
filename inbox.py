@@ -127,6 +127,9 @@ class AppRules:
         if self.library is None:
             return
         for e in entries:
+            if isinstance(e, dict) and e.get('type') == 'exercise-update' and _text(e.get('renameTo')) \
+                    and e.get('target') in self.library:   # v177: a rename makes the new name a library name
+                self.library.setdefault(e['renameTo'], e.get('ld') if e.get('ld') in self.load_types else self.library[e['target']])
             if isinstance(e, dict) and e.get('type') in ('custom-session', 'day-edit'):
                 for x in e.get('exercises' if e['type'] == 'custom-session' else 'add') or []:
                     if isinstance(x, dict) and _text(x.get('n')) and x.get('ld') in self.load_types:
@@ -325,6 +328,58 @@ def _v_food_update(e, r):
         p.append('photo must be food-photos/<safe name>')
     if 'dateNote' in e and not (isinstance(e['dateNote'], str) and len(e['dateNote']) <= 200):
         p.append('dateNote must be text of at most 200 characters')
+    if 'ifPending' in e and not isinstance(e['ifPending'], bool):
+        p.append('ifPending must be true or false')
+    return p
+
+
+# ---------- v177 corrections: a patch or a delete by target, with an optional expect guard ----------
+
+def _target_expect(e, what='the record id'):
+    p = [] if _text(e.get('target')) else ['target (%s) is required' % what]
+    if 'expect' in e and not (isinstance(e['expect'], dict) and e['expect']):
+        p.append('expect must be a non-empty object {field: the value it has now}')
+    return p
+
+
+def _v_delete(e, r):
+    return _target_expect(e)
+
+
+def _v_weigh_update(e, r):
+    p = [] if _real_date(e.get('target')) else ['target must be the weigh-in\'s day, a real YYYY-MM-DD']
+    if 'expect' in e and not (isinstance(e['expect'], dict) and e['expect']):
+        p.append('expect must be a non-empty object {field: the value it has now}')
+    p += _v_weigh({'w': e.get('w'), 'date': e.get('target')}, r)
+    return p
+
+
+def _v_cardio_update(e, r):
+    p = _target_expect(e, 'the cardio entry id')
+    if 'activity' not in e and 'min' not in e:
+        p.append('nothing to change (activity and/or min)')
+    if 'activity' in e and not _text(e['activity']):
+        p.append('activity must be text')
+    if 'min' in e and not (_num(e['min']) and e['min'] > 0):
+        p.append('min must be a positive number')
+    return p
+
+
+def _v_exercise_update(e, r):
+    p = _target_expect(e, 'the exercise name')
+    fields = [k for k in ('ld', 'region', 'regions', 'rx') if k in e]
+    if not fields and 'renameTo' not in e:
+        p.append('nothing to change (renameTo, ld, region, regions, rx)')
+    if 'renameTo' in e and (not _text(e['renameTo']) or e['renameTo'] == e.get('target')):
+        p.append('renameTo must be another name')
+    if 'ld' in e and e['ld'] not in r.load_types:
+        p.append('ld must be one of %s' % ', '.join(sorted(r.load_types)))
+    if 'region' in e and not _text(e['region']):
+        p.append('region must be a muscle-group key')
+    if 'regions' in e and not (isinstance(e['regions'], list) and all(_text(x) for x in e['regions'])):
+        p.append('regions must be a list of muscle-group keys')
+    if 'rx' in e and not isinstance(e['rx'], str):
+        p.append('rx must be text')
     return p
 
 
@@ -343,7 +398,9 @@ def _v_workout_summary(e, r):
 VALIDATORS = {None: _v_meal, 'workout': _v_workout, 'workout-update': _v_workout_update,
               'workout-drops': _v_workout_drops, 'swap': _v_swap, 'custom-session': _v_custom_session,
               'day-edit': _v_day_edit, 'cardio': _v_cardio, 'weigh': _v_weigh, 'food-move': _v_food_move,
-              'food-update': _v_food_update, 'workout-summary': _v_workout_summary}
+              'food-update': _v_food_update, 'workout-summary': _v_workout_summary,
+              'workout-delete': _v_delete, 'food-delete': _v_delete, 'weigh-update': _v_weigh_update,
+              'cardio-update': _v_cardio_update, 'cardio-delete': _v_delete, 'exercise-update': _v_exercise_update}
 KNOWN_TYPES = sorted(k for k in VALIDATORS if k)
 
 

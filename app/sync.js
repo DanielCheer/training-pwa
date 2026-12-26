@@ -62,7 +62,10 @@ function loadInboxSync(){const s=readCache(INBOX_SYNC_KEY);return isPlainObj(s)?
 const INBOX_HANDLERS={
  'workout':inboxWorkout,'workout-update':inboxWorkoutUpdate,'workout-drops':inboxWorkoutDrops,'swap':inboxSwap,
  'custom-session':e=>importCustomSession(e),'day-edit':e=>importDayEdit(e),'cardio':inboxCardio,'weigh':inboxWeigh,
- 'food-move':inboxFoodMove,'food-update':inboxFoodUpdate,'workout-summary':inboxWorkoutSummary};
+ 'food-move':inboxFoodMove,'food-update':inboxFoodUpdate,'workout-summary':inboxWorkoutSummary,
+ // v177: corrections (a patch or a delete by target, with an optional expect guard)
+ 'workout-delete':inboxWorkoutDelete,'food-delete':inboxFoodDelete,'weigh-update':inboxWeighUpdate,
+ 'cardio-update':e=>inboxCardioPatch(e,false),'cardio-delete':e=>inboxCardioPatch(e,true),'exercise-update':inboxExerciseUpdate};
 const KNOWN_INBOX_TYPES=Object.keys(INBOX_HANDLERS); // a plain food entry has no type: inboxMeal
 const INBOX_TOUCH={today:'touchedToday',workout:'touchedWorkout',cardio:'touchedCardio',bw:'touchedBW',swap:'touchedSwap',summary:'touchedSummary'};
 const inApplied=t=>({r:'applied',t:t||{}}),inNoop=why=>({r:'noop',why}),inRetry=why=>({r:'retry',why}),inRejected=why=>({r:'rejected',why});
@@ -225,12 +228,69 @@ function inboxFoodUpdate(e){ // patch an existing meal in place (macros/photo), 
   if(loc){fk=loc.key;flog=loc.log;idx=loc.idx}}
  if(idx<0){console.error('food-update target not found yet — will retry next sync: '+e.target);return inRetry('target not here yet')} // the target meal may arrive in a later sync
  const tgt=flog[idx];
+ if(e.ifPending===true&&!tgt.pending)return inSuperseded('counted on the phone'); // v177: the meal count's numbers never overwrite a meal DJ counted himself
  if(typeof e.n=='string')tgt.n=e.n;
  ['kcal','p','c','f',...NUTRIENTS.map(n=>n.k)].forEach(k=>{if(typeof e[k]=='number'&&isFinite(e[k]))tgt[k]=e[k]});
  if(typeof e.photo=='string'&&/^food-photos\/[A-Za-z0-9._-]+$/.test(e.photo))tgt.photo=e.photo;
  if(typeof e.dateNote=='string'&&e.dateNote)tgt.dateNote=e.dateNote.slice(0,200); // v151: the PC refused a day the description stated (the row says why)
  if(['kcal','p','c','f'].every(k=>typeof e[k]=='number'&&isFinite(e[k]))){delete tgt.pending;tgt.countedBy='claude'} // v145: who gave the final numbers (draft-vs-final line) // v116: a full estimate counts the meal; a name/photo-only update leaves it pending
  return inboxSave(fk,flog,{today:e.date==todayKey()||fk==='dj-foodlog-'+todayKey()})}
+/* v177 correction types. Each patches or deletes ONE record by `target`. An optional `expect` {field: value} must
+   match the record as it is now (the PC saw that version), else the entry is rejected and the record left alone: an
+   edit made on the phone since is never overwritten. A delete whose target is already gone counts as done. */
+function expectMismatch(cur,exp){if(exp==null)return null;if(!isPlainObj(exp))return 'expect must be an object';
+ for(const k of Object.keys(exp))if(JSON.stringify(cur==null?undefined:cur[k])!==JSON.stringify(exp[k]))return 'expect: '+k+' is '+JSON.stringify(cur&&cur[k])+', not '+JSON.stringify(exp[k]);
+ return null}
+function inboxRefuse(e,why){console.error('shared-log: '+e.type+' '+e.id+' refused: '+why);return inRejected(why)}
+function inboxWorkoutDelete(e){
+ if(typeof e.target!='string')return inRejected('no target');
+ const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
+ const i=wlog.findIndex(x=>x&&x.id===e.target);if(i<0)return inNoop('already gone');
+ const mm=expectMismatch(wlog[i],e.expect);if(mm)return inboxRefuse(e,mm);
+ wlog.splice(i,1);const r=inboxSave('dj-workout-log',wlog,{workout:true});if(r.r==='applied')writeWorkoutCtx();return r}
+function inboxFoodDelete(e){
+ if(typeof e.target!='string')return inRejected('no target');
+ const loc=findFoodEntry(e.target);if(!loc)return inNoop('already gone');
+ const mm=expectMismatch(loc.log[loc.idx],e.expect);if(mm)return inboxRefuse(e,mm);
+ const gone=loc.log.splice(loc.idx,1)[0];
+ const r=inboxSave(loc.key,loc.log,{today:loc.date===todayKey()});if(r.r==='applied'&&gone.photoQueued)photoQueueDel(gone.id);return r}
+function inboxWeighUpdate(e){ // target = the weigh-in's day (weigh-ins are one per day, keyed by it)
+ const blog=inboxList('dj-bw-log');if(!blog)return inRetry('weigh-ins unreadable');
+ const cur=blog.find(x=>x&&x.d===e.target);if(!cur)return inRetry('no weigh-in on '+e.target+' yet');
+ const mm=expectMismatch(cur,e.expect);if(mm)return inboxRefuse(e,mm);
+ const bad=validWeighIn(e.target,e.w);if(bad.length)return inboxRefuse(e,bad.join('; '));
+ if(cur.w===e.w)return inNoop('nothing new');
+ cur.w=e.w;return inboxSave('dj-bw-log',blog,{bw:true})}
+function inboxCardioPatch(e,del){
+ if(typeof e.target!='string')return inRejected('no target');
+ const clog=inboxList('dj-cardio-log');if(!clog)return inRetry('cardio log unreadable');
+ const i=clog.findIndex(x=>x&&x.id===e.target);
+ if(i<0)return del?inNoop('already gone'):inRetry('target not here yet');
+ const mm=expectMismatch(clog[i],e.expect);if(mm)return inboxRefuse(e,mm);
+ if(del)clog.splice(i,1);
+ else{if(e.activity!==undefined&&!(typeof e.activity=='string'&&e.activity))return inboxRefuse(e,'activity must be text');
+  if(e.min!==undefined&&!(typeof e.min=='number'&&isFinite(e.min)&&e.min>0))return inboxRefuse(e,'min must be a positive number');
+  if(e.activity!==undefined)clog[i].activity=e.activity;if(e.min!==undefined)clog[i].min=e.min}
+ return inboxSave('dj-cardio-log',clog,{cardio:true})}
+/* exercise-update {target: a name, renameTo?, ld?, region?, regions?, rx?, expect?}: ld / region / regions / rx change
+   one of DJ's custom exercises (updateUserExercise); renameTo renames it, or moves sets logged under a name the
+   library never had onto a library name (renameExercise). expect may name {rows: the sets under target, ld, region}. */
+function inboxExerciseUpdate(e){
+ if(typeof e.target!='string'||!e.target)return inRejected('no target');
+ const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
+ const u=userEx(e.target),rows=wlog.filter(x=>x&&x.exercise===e.target).length;
+ const fields=['ld','region','regions','rx'].filter(k=>e[k]!==undefined);
+ if(!fields.length&&e.renameTo===undefined)return inRejected('nothing to change');
+ if(!u&&!rows)return inNoop('already gone'); // nothing under that name: renamed or never logged
+ const mm=expectMismatch({rows,...(u?{ld:u.ld,region:u.region}:{})},e.expect);if(mm)return inboxRefuse(e,mm);
+ if(fields.length){if(!u)return inboxRefuse(e,'"'+e.target+'" is not one of your exercises: only those change ld / region / regions / rx');
+  const why=updateUserExercise(e.target,{ld:e.ld!==undefined?e.ld:u.ld,region:e.region!==undefined?e.region:u.region,
+   regions:e.regions!==undefined?e.regions:u.regions,rx:e.rx!==undefined?e.rx:u.rx});
+  if(why)return /storage full/.test(why)?inRetry(why):inboxRefuse(e,why)}
+ if(e.renameTo!==undefined){const r=renameExercise(e.target,e.renameTo);
+  if(r.why)return inboxRefuse(e,r.why);
+  if(r.failed)return inRetry('not every record saved (storage full): the rest is renamed next sync')}
+ return inApplied({workout:true})}
 function inboxWorkoutSummary(e){ // v144: the PC's post-workout summary (workout-summary.py) → dj-workout-summaries
  const why=summaryProblem(e);
  if(why){console.error('shared-log: workout-summary '+e.id+' malformed ('+why+') — ignored');return inRejected('malformed')}

@@ -163,6 +163,7 @@ def test_a_limit_sets_auto_retry_at_from_the_reset_and_wakes_the_draft_not_claud
     assert st['lastResult'] == 'filled' and st['autoRetryAt'] is None and st['failures'] == 0 and st['limit'] is False
     ups = [x for x in json.loads((tmp_path / 'shared-log.json').read_text(encoding='utf-8'))['entries'] if x.get('type') == 'food-update']
     assert len(ups) == 1 and ups[0]['date'] == D and ups[0]['target'] == 'f-1'
+    assert ups[0]['ifPending'] is True, 'v177: the count applies only while the meal is still pending (a meal counted on the phone stays)'
 
 
 def test_after_auto_retry_at_passes_the_meal_trigger_runs_claude_again(tmp_path, monkeypatch):
