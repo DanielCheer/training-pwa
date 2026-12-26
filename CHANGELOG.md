@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v187
+- One copy of every constant the phone and the PC scripts both read: `app/config.js` holds them in ONE strict-JSON
+  block, `SHARED` (`LOAD_TYPES`, `BW_MAX`, `SECTIONS`, `FOOD_DAY_ROLL_HOUR`, `FOOD_BACKDATE_DAYS`, `NUTRIENTS`,
+  `DRAFT_BIAS_MIN_N`, `IMPORTED_KEY`, `INBOX_STATUS_KEY`, `SUMMARY_LIMITS`), bound to the same JS names in the same
+  file. `food_common.load_shared()` parses it with `json.loads`; `load_nutrients`, `config_int`, `imported_key`,
+  `inbox_status_key`, `summary_common.load_limits` and `inbox.AppRules` read it instead of ten regexes over JS source.
+  A broken block reads as missing, so every worker stops with its config error.
+- The values Python still keeps its own copy of are pinned to their JS source, one test each
+  (`tests/test_shared_constants.py`): draft results, GPU skips, draft hold reasons, the device-id pattern, the inbox
+  states, the auto-fill states.
+- No behaviour change; the values are byte-identical (checked by evaluating both files). Workers read the file on each
+  run, so this takes effect without a restart.
+- Tests: `tests/test_shared_constants.py` (new); harness sections 42 and 70 and private §04 patch the JSON spelling.
+
 ## v186
 - The data files hold data; the engine derives. `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE`,
   `HOLD_END_WEEK` and every phase's date range moved from `data/program.js` to `app/schedule.js`. The Build phase is

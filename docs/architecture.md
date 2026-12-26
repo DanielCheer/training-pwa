@@ -61,7 +61,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 
 | File | Role |
 |---|---|
-| `app/config.js` | engine constants shared by every profile: load types, sections, nutrients, sync and draft timings, the inbox contract, `cfgFail`, `appBanner` |
+| `app/config.js` | engine constants shared by every profile: load types, sections, nutrients, sync and draft timings, the inbox contract, `cfgFail`, `appBanner`. v187: every constant the PC scripts read too sits in ONE strict-JSON block, `SHARED` (between `/*SHARED-BEGIN*/` and `/*SHARED-END*/`), parsed by `food_common.load_shared()` and bound to its JS names in the same file; a Python copy of any other value is pinned by `tests/test_shared_constants.py` |
 | `app/store.js` | v174: the one storage module: `readList` / `readObj` (the owner's data), `readCache` (copies of PC state files), `keysWithPrefix`, `lsSet` (the one write), the per-render parse memo, and the quarantine of an unreadable value |
 | `data/profile.js` | the person: goal, daily targets, food list, supplement stack, branding, `SERVER` |
 | `data/program.js` | the program: block dates, phases, targets, base weeks (`BASE_EPOCHS`), gym sessions, the Why section |

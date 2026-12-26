@@ -74,7 +74,7 @@ GPU_BUSY = ('gpu-busy', 'gpu-partial')
 GPU_RETRY_S = (60, 180)     # a busy GPU is retried after 60 s, then 180 s more; after that, on the next push
 TIMEOUT_RETRIES = 1         # a timed-out meal is asked once more before the run gives up
 TRANSIENT = {'ollama-down', 'timeout', 'http-error'} | set(GPU_BUSY)
-OK_RESULTS = ('drafted', 'empty', 'nothing-ready', 'nothing-usable')   # mirrors DRAFT_OK in app/config.js
+OK_RESULTS = ('drafted', 'empty', 'nothing-ready', 'nothing-usable')   # DRAFT_OK in app/config.js minus 'running' (pinned: tests/test_shared_constants.py)
 # The guard (draft_hold): drafts kept but not counted when they look like Qwen's known misses.
 DRAFT_PLACEHOLDER_KCAL = 1000   # its flat "I don't know" answer (bake-off 2026-10-18)
 HOLD_HISTORY_DAYS = 30          # history window: final meals on the food days before this one

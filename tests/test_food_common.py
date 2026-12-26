@@ -197,17 +197,18 @@ def test_valid_num(v, ok):
 def test_load_nutrients_reads_the_real_config():
     keys = fc.load_nutrients(fc.config_path(str(REPO)))
     src = (REPO / 'app' / 'config.js').read_text(encoding='utf-8')
-    block = src[src.index('const NUTRIENTS=['):]
-    block = block[:block.index('];')]
-    assert keys and all("k:'%s'" % k in block for k in keys)
-    assert len(keys) == block.count("{k:'"), 'every NUTRIENTS entry is picked up'
+    block = src[src.index('"NUTRIENTS":['):]
+    block = block[:block.index('\n ]')]
+    assert keys and all('"k":"%s"' % k in block for k in keys)
+    assert len(keys) == block.count('{"k":"'), 'every NUTRIENTS entry is picked up'
 
 
 def test_load_nutrients_parses_a_given_config(tmp_path):
     cfg = tmp_path / 'config.js'
-    cfg.write_text("const X=1;\nconst NUTRIENTS=[\n {k:'zinc',label:'Zinc'},\n {k:'iron',label:'Iron'}\n];\n", encoding='utf-8')
+    cfg.write_text('const SHARED=/*SHARED-BEGIN*/{"NUTRIENTS":[{"k":"zinc","label":"Zinc"},{"k":"iron","label":"Iron"}]}/*SHARED-END*/;\n',
+                   encoding='utf-8')
     assert fc.load_nutrients(str(cfg)) == ['zinc', 'iron']
-    cfg.write_text('const OTHER=[];', encoding='utf-8')
+    cfg.write_text('const SHARED=/*SHARED-BEGIN*/{"OTHER":[]}/*SHARED-END*/;', encoding='utf-8')
     assert fc.load_nutrients(str(cfg)) is None, 'no NUTRIENTS -> None (callers fail loud)'
     assert fc.load_nutrients(str(tmp_path / 'missing.js')) is None
 

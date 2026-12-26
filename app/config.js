@@ -1,5 +1,47 @@
 /* Engine configuration — constants the app logic reads (load types, sections, nutrients, sync
    timings, inbox contract). Not personal: shared by every profile. Loaded first, before data/*.js. */
+/* v187: SHARED — every constant the PC scripts read as well, in ONE strict-JSON block between the two markers
+   (double-quoted keys and strings, no comments, no trailing commas, no expressions). food_common.load_shared() parses
+   it with json.loads; each value is bound to its name further down, next to its explanation. A Python copy of any
+   value outside this block is pinned to its JS source by tests/test_shared_constants.py. */
+const SHARED=/*SHARED-BEGIN*/{
+ "LOAD_TYPES":{
+  "bar":{"pick":"Barbell","lbl":"bar","base":45,"dbl":true,"plates":true,"wMax":1000,"inc":5},
+  "trap":{"pick":"Trap bar","lbl":"trap bar","base":45,"dbl":true,"plates":true,"wMax":1000,"inc":5},
+  "ez":{"pick":"EZ bar","lbl":"EZ bar","base":25,"dbl":true,"plates":true,"entry":"total","wMax":500,"inc":5},
+  "sled":{"pick":"Plate machine / sled","lbl":"sled","base":0,"dbl":true,"plates":true,"wMax":2000,"inc":5},
+  "belt":{"pick":"Belt / lever machine","lbl":"belt/lever","base":0,"dbl":true,"plates":true,"wMax":1500,"inc":5},
+  "db":{"pick":"Dumbbells (per hand)","ph":"per hand (lb)","unit":"lb","perHand":true,"wMax":250,"inc":5},
+  "stack":{"pick":"Cable / stack machine","ph":"stack (lb)","unit":"lb","wMax":1000,"inc":5},
+  "held":{"pick":"Held implement (KB, plate)","ph":"implement (lb)","unit":"lb","wMax":250,"inc":5},
+  "box":{"pick":"Box (height)","ph":"box height (in)","unit":"in","wMax":72,"inc":null},
+  "bw":{"pick":"Bodyweight","optionalLoad":true,"wMax":300,"inc":5},
+  "hold":{"pick":"Timed hold (bodyweight)","optionalLoad":true,"effort":"sec","wMax":300,"inc":null},
+  "dbhold":{"pick":"Timed hold (dumbbells)","ph":"per hand (lb)","unit":"lb","perHand":true,"effort":"sec","wMax":250,"inc":null}
+ },
+ "BW_MAX":1000,
+ "SECTIONS":[
+  {"k":"warm","lbl":"Warmup","col":"var(--ye)"},
+  {"k":"power","lbl":"⚡ Power","col":"var(--or)"},
+  {"k":"main","lbl":"Main","col":"var(--cy)"},
+  {"k":"core","lbl":"Core/Hip","col":"var(--gr)"},
+  {"k":"prep","lbl":"🦶 Prep","col":"var(--pu)"},
+  {"k":"str","lbl":"Stretch","col":"var(--pu)","chkOnly":true,"vsuffix":" stretch","notes":true},
+  {"k":"cust","lbl":"Custom","col":"var(--cy)","custom":true},
+  {"k":"cardio","lbl":"🧖 Cardio","col":"var(--or)","special":"cardio","always":true}
+ ],
+ "FOOD_DAY_ROLL_HOUR":4,
+ "FOOD_BACKDATE_DAYS":7,
+ "NUTRIENTS":[
+  {"k":"sugar","label":"Sugar","ti":5,"tgt":[0,100],"kind":"ceil","col":"var(--pk)"},
+  {"k":"fiber","label":"Fiber","ti":6,"tgt":[35,45],"kind":"floor","col":"var(--lm)"},
+  {"k":"satf","label":"Sat fat","ti":7,"tgt":[0,31],"kind":"ceil","col":"var(--am)"}
+ ],
+ "DRAFT_BIAS_MIN_N":5,
+ "IMPORTED_KEY":"dj-shared-imported-ids",
+ "INBOX_STATUS_KEY":"dj-inbox-status",
+ "SUMMARY_LIMITS":{"items":4,"chars":240}
+}/*SHARED-END*/;
 /* ── Set-logging load types ─────────────────────────────────────────────────
    Every exercise is classified by HOW it's loaded so the log form captures the
    RIGHT number at entry: a barbell TOTAL vs plates-per-side (×2), a dumbbell
@@ -8,30 +50,19 @@
    Tags are keyed by exercise NAME — stable across the Monday rotation,
    overrides and gym sessions, unlike slot ids. A name absent from LD_BY_NAME falls
    back to today's plain "weight (lb)" input (safety net, nothing breaks). */
-/* v142: `pick` = the label in the custom-exercise form's load-type list (checked in sanityCheck). */
-const LOAD_TYPES={
- bar:  {pick:'Barbell', lbl:"bar",       base:45, dbl:true,  plates:true, wMax:1000, inc:5},
- trap: {pick:'Trap bar', lbl:"trap bar",  base:45, dbl:true,  plates:true, wMax:1000, inc:5},
- ez:   {pick:'EZ bar', lbl:"EZ bar",    base:25, dbl:true,  plates:true, entry:'total', wMax:500, inc:5}, // v135: typed total by default (DJ: "let me set the weight bro not plates")
- sled: {pick:'Plate machine / sled', lbl:"sled",      base:0,  dbl:true,  plates:true, wMax:2000, inc:5},   // plate machine, plates per side, base set per-machine
- belt: {pick:'Belt / lever machine', lbl:"belt/lever",base:0,  dbl:true,  plates:true, wMax:1500, inc:5},   // DJ's hip-thrust machine loads plates on BOTH sides → ×2 (confirmed by his notes, Fri + Sun 2026-07-26). Base editable per-machine.
- db:   {pick:'Dumbbells (per hand)', ph:"per hand (lb)",  unit:"lb", perHand:true, wMax:250, inc:5},
- stack:{pick:'Cable / stack machine', ph:"stack (lb)",     unit:"lb", wMax:1000, inc:5},
- held: {pick:'Held implement (KB, plate)', ph:"implement (lb)", unit:"lb", wMax:250, inc:5},
- box:  {pick:'Box (height)', ph:"box height (in)",unit:"in", wMax:72, inc:null},  // v180: a box height never auto-ramps
- bw:   {pick:'Bodyweight', optionalLoad:true, wMax:300, inc:5},  // reps-only; "+ add load" reveals an optional lb input (weighted pull-up, jump squat P2+)
- /* Timed holds (v127): `effort:'sec'` logs each set as SECONDS (`sec`, reps null) and the target says
-    "beat N s" — a hold never earns the reps-based "+weight". Load axis = the base type's. */
- hold:  {pick:'Timed hold (bodyweight)', optionalLoad:true, effort:'sec', wMax:300, inc:null},                      // plank, wall sit, Spanish squat: bodyweight hold, optional signed load
- dbhold:{pick:'Timed hold (dumbbells)', ph:"per hand (lb)", unit:"lb", perHand:true, effort:'sec', wMax:250, inc:null} // loaded hold, weight per hand (KB split-squat iso)
-};
+/* v142: `pick` = the label in the custom-exercise form's load-type list (checked in sanityCheck).
+   Per type: bar / trap / ez (v135: typed total by default) / sled (plates per side, base set per machine) / belt
+   (a plate-loaded lever: plates on both sides, ×2) load plates; db, dbhold are per hand; stack is the pin weight; held is
+   one implement; box is a height in inches; bw / hold are bodyweight (optionalLoad: "+ add load" reveals a signed lb
+   input, assisted is negative). v127 timed holds: `effort:'sec'` logs each set as seconds and never earns "+weight". */
+const LOAD_TYPES=SHARED.LOAD_TYPES;
 /* v176: wMax = the most a set of that type can weigh, in its unit (a typo guard, far above any real lift: a set
    heavier is refused with a reason, on the card and in the inbox). A signed type (optionalLoad: assisted is negative)
-   allows -wMax..wMax, every other type 0..wMax. inbox.py reads these lines. BW_MAX: a weigh-in's upper bound (lb).
+   allows -wMax..wMax, every other type 0..wMax. inbox.py reads them (SHARED). BW_MAX: a weigh-in's upper bound (lb).
    v180: inc = the step a lift of that type goes up by when REP_CAP reps earn it, in the type's unit (decision 12: +5 for
    bars, machines and per-hand dumbbells, as before); null = never auto-ramps (a box height; a timed hold progresses in
    time). TARGETS[name].inc overrides the step for one lift; TARGETS[name].noRamp:true turns its bump off (incFor). */
-const BW_MAX=1000;
+const BW_MAX=SHARED.BW_MAX;
 /* How a plate type's weight is entered (v135). Both store the TOTAL in `weight`; 'plates' also stores the
    stack. A plate type's `entry` is its default; each exercise then remembers the mode last used
    (loadModeFor, app/schedule.js). Validated in sanityCheck. */
@@ -42,17 +73,10 @@ const PLATE_SIZES=[45,25,10,5,2.5];
    render as simple check rows (no rx/log). Every section-keyed lookup (tabs, colors, content
    dispatch, exlog-key regex) derives from this — one place to add/rename/reorder a section.
    v146: the `custom` section is never in the program: it holds the date's custom workout (dj-custom-<date>,
-   app/schedule.js), so it sits before cardio, which must stay last (the empty-day fallback picks the last section). */
-const SECTIONS=[
- {k:"warm", lbl:"Warmup",   col:"var(--ye)"},
- {k:"power",lbl:"⚡ Power", col:"var(--or)"},
- {k:"main", lbl:"Main",     col:"var(--cy)"},
- {k:"core", lbl:"Core/Hip", col:"var(--gr)"},
- {k:"prep", lbl:"🦶 Prep",  col:"var(--pu)"},
- {k:"str",  lbl:"Stretch",  col:"var(--pu)", chkOnly:true, vsuffix:" stretch", notes:true},
- {k:"cust", lbl:"Custom",   col:"var(--cy)", custom:true},
- {k:"cardio",lbl:"🧖 Cardio",col:"var(--or)", special:"cardio", always:true} // not a per-day exercise list — its own tab after Stretch; renderContent drops the Cardio & Sauna logger here. `always` keeps the tab present on every day (segrow filter would otherwise drop a 0-length section).
-];
+   app/schedule.js), so it sits before cardio, which must stay last (the empty-day fallback picks the last section).
+   `cardio` (special) is not a per-day exercise list: renderContent drops the Cardio & Sauna logger there, and `always`
+   keeps its tab on every day. */
+const SECTIONS=SHARED.SECTIONS;
 /* v146 custom workout: the reserved session pick that means "the custom workout replaces today's program"
    (dj-session-<date> = this id; no program session may use it), and the most exercises one can hold. */
 const CUSTOM_SESSION_ID='custom',CUSTOM_MAX_EX=30;
@@ -96,26 +120,22 @@ const REP_RANGE=[5,6];                 // v180: the working range every set is t
 /* Correction backstop: a set note that reads like a units correction gets surfaced (correctionNotes). */
 const CORRECTION_RX=/each side|per side|(^|[^\dx×])[x×]2(?=$|[^\d])|not lbs?|\binch(es)?\b|miscalc/i; // boundaries so "3x20" / "pinching" don't false-flag
 
-const FOOD_DAY_ROLL_HOUR=4; // v116: the FOOD day rolls at 4 AM local — a meal eaten after midnight counts toward the previous day (DJ's rule). todayKey() is the food day; v182: the workout day (workoutDayKey) rolls at WORKOUT_DAY_ROLL_HOUR, below. autofill's nightly run is scheduled just after this hour.
+const FOOD_DAY_ROLL_HOUR=SHARED.FOOD_DAY_ROLL_HOUR; // v116: the FOOD day rolls at 4 AM local — a meal eaten after midnight counts toward the previous day (DJ's rule). todayKey() is the food day; v182: the workout day (workoutDayKey) rolls at WORKOUT_DAY_ROLL_HOUR, below. autofill's nightly run is scheduled just after this hour.
 if(!(Number.isInteger(FOOD_DAY_ROLL_HOUR)&&FOOD_DAY_ROLL_HOUR>=0&&FOOD_DAY_ROLL_HOUR<24))cfgFail('FOOD_DAY_ROLL_HOUR must be an integer 0–23');
 /* v182 (decision 9): the WORKOUT day rolls with the food day, so a set logged at 00:10 after a late session files
    under the session's date (the day it started), with its cards, checkmarks, swaps and notes. workoutDayKey(). */
 const WORKOUT_DAY_ROLL_HOUR=FOOD_DAY_ROLL_HOUR;
 if(!(Number.isInteger(WORKOUT_DAY_ROLL_HOUR)&&WORKOUT_DAY_ROLL_HOUR>=0&&WORKOUT_DAY_ROLL_HOUR<24))cfgFail('WORKOUT_DAY_ROLL_HOUR must be an integer 0–23');
 /* v151: how many food days back a meal can be dated — the Log a Meal day picker (today + this many earlier days), the
-   row re-date, and the PC's stated-day move (food_common.load_food_backdate_days reads this line). Since v158 the
+   row re-date, and the PC's stated-day move (food_common.load_food_backdate_days, from SHARED). Since v158 the
    inbox prunes only entries the phone acknowledged, so a backdated count is never pruned before the phone merges it. */
-const FOOD_BACKDATE_DAYS=7;
+const FOOD_BACKDATE_DAYS=SHARED.FOOD_BACKDATE_DAYS;
 if(!(Number.isInteger(FOOD_BACKDATE_DAYS)&&FOOD_BACKDATE_DAYS>=1))cfgFail('FOOD_BACKDATE_DAYS must be a whole number >= 1');
 
 /* Optional quality nutrients — Claude-estimated ONLY (DJ never enters these); pre-filled on
    FOODS staples, filled on logged meals via chat + the autofill task. Each line is independently
    removable. ti = its slot index in a FOODS tuple. kind: 'ceil' = target is a max, 'floor' = min. */
-const NUTRIENTS=[
- {k:'sugar',label:'Sugar',  ti:5,tgt:[0,100], kind:'ceil', col:'var(--pk)'},
- {k:'fiber',label:'Fiber',  ti:6,tgt:[35,45], kind:'floor',col:'var(--lm)'},
- {k:'satf', label:'Sat fat',ti:7,tgt:[0,31],  kind:'ceil', col:'var(--am)'}
-];
+const NUTRIENTS=SHARED.NUTRIENTS;
 
 /* Freshness monitors for the phone→PC push and the PC auto-fill run (status strip on the Meals tab). */
 const SYNC_STALE_H=24,AUTOFILL_STALE_H=36,AUTOFILL_OK=['filled','empty','already-filled','nothing-ready','running'];
@@ -126,7 +146,7 @@ const FILL_POLL_S=5,FILL_POLL_MAX_S=180;
 /* Local-model draft polling (awaitDrafts) and its overdue threshold. */
 /* v145: how many past meals need both a local estimate and a final count before the app shows the local model's
    usual error ("local estimates usually run ~X% low over N meals"). Display only: it never adjusts a number. */
-const DRAFT_BIAS_MIN_N=5;
+const DRAFT_BIAS_MIN_N=SHARED.DRAFT_BIAS_MIN_N;
 const DRAFT_POLL_S=3,DRAFT_POLL_MAX_S=600,DRAFT_OVERDUE_MIN=5,DRAFT_OK=['drafted','running','empty','nothing-ready','nothing-usable'];
 /* v132: draft-food.py's GPU skips (transient: it retries, then the next push does) and the guard's holds,
    in words for the meal row. A held draft keeps its number but is not counted. */
@@ -147,14 +167,14 @@ const DEVICE_ID_KEY='dj-device-id',DEVICE_ID_RX=/^[A-Za-z0-9_-]{8,64}$/,PUSH_PAY
    so a deleted meal never comes back; the age guards an id that is ever sent again). INBOX_STATUS_KEY = what the phone
    did with each entry still in the inbox, {id: {state, why?, at}} (state one of INBOX_STATES), pushed so the PC can
    tell applied from waiting from rejected (python inbox.py status). Bounded by the inbox, and by INBOX_STATUS_MAX. */
-const IMPORTED_KEY='dj-shared-imported-ids',INBOX_SYNC_KEY='inbox-sync';
-const INBOX_LEDGER_KEEP_DAYS=60,INBOX_STATUS_KEY='dj-inbox-status',INBOX_STATUS_MAX=400,INBOX_STATES=['applied','superseded','waiting','rejected'];
+const IMPORTED_KEY=SHARED.IMPORTED_KEY,INBOX_SYNC_KEY='inbox-sync';
+const INBOX_LEDGER_KEEP_DAYS=60,INBOX_STATUS_KEY=SHARED.INBOX_STATUS_KEY,INBOX_STATUS_MAX=400,INBOX_STATES=['applied','superseded','waiting','rejected'];
 if(!(Number.isInteger(INBOX_LEDGER_KEEP_DAYS)&&INBOX_LEDGER_KEEP_DAYS>=1&&Number.isInteger(INBOX_STATUS_MAX)&&INBOX_STATUS_MAX>=1))cfgFail('INBOX_LEDGER_KEEP_DAYS and INBOX_STATUS_MAX must be whole numbers >= 1');
 
 /* v144 post-workout summary (workout-summary.py): every list in it has at most `items` entries and every text at
-   most `chars` characters. summary_common.py reads these numbers from here (one copy of the rule). The phone
+   most `chars` characters. summary_common.py reads them from SHARED (one copy of the rule). The phone
    keeps the newest WORKOUT_SUMMARY_CAP summaries and, after End Workout, polls summary-state.json. */
-const SUMMARY_LIMITS={items:4,chars:240};
+const SUMMARY_LIMITS=SHARED.SUMMARY_LIMITS;
 const WORKOUT_SUMMARY_CAP=30,SUMMARY_POLL_S=10,SUMMARY_POLL_MAX_S=300;
 
 /* v150 car log (app/car.js, car-log.py): after a fill or odometer entry is added or confirmed, the app polls

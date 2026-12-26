@@ -69,14 +69,11 @@ def load_summary_cfg(app_dir):
 
 
 def load_limits(config_file):
-    """SUMMARY_LIMITS {items, chars} from app/config.js (one copy of the rule, the phone checks the same)."""
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            src = f.read()
-    except OSError:
-        return None
-    m = re.search(r'const SUMMARY_LIMITS=\{items:(\d+),chars:(\d+)\};', src)
-    return {'items': int(m.group(1)), 'chars': int(m.group(2))} if m else None
+    """SHARED.SUMMARY_LIMITS {items, chars} from app/config.js (one copy of the rule, the phone checks the same)."""
+    v = food_common.shared_value(config_file, 'SUMMARY_LIMITS', dict)
+    ok = v is not None and set(v) == {'items', 'chars'} and all(
+        isinstance(v[k], int) and not isinstance(v[k], bool) and v[k] > 0 for k in v)
+    return {'items': v['items'], 'chars': v['chars']} if ok else None
 
 
 def load_bias_min_n(config_file):

@@ -71,33 +71,30 @@ def program_path(app_dir):
 
 
 class AppRules:
-    """What app/config.js says, read once per call (one copy of each list: the phone reads the same lines).
+    """What app/config.js says, read once per call (v187: its SHARED block - one copy, the phone binds the same values).
     v176: plus the exercise library a set is checked against (the phone's ldOf): the program's LD_BY_NAME (sanityCheck
     makes every program exercise carry one) + the phone's custom exercises (the mirror's dj-user-exercises) + any the
     inbox defines (custom-session / day-edit entries, learn()). `today` = the local day (a weigh-in is never after it)."""
 
     def __init__(self, app_dir, today=None):
         cfg = food_common.config_path(app_dir)
-        src = _read(cfg) or ''
+        shared = food_common.load_shared(cfg) or {}   # v187: one strict-JSON block, the phone binds the same values
         self.today = today or datetime.now().strftime('%Y-%m-%d')
         self.nutrients = food_common.load_nutrients(cfg) or []
         self.limits = summary_common.load_limits(cfg)
-        m = re.search(r'const LOAD_TYPES=\{(.*?)\n\};', src, re.DOTALL)
-        rows = re.findall(r'^\s*(\w+)\s*:\s*\{([^\n]*)\}', m.group(1), re.M) if m else []
-        self.load_types = {k for k, _ in rows}
+        lt = shared.get('LOAD_TYPES') if isinstance(shared.get('LOAD_TYPES'), dict) else {}
+        self.load_types = set(lt)
         # per type: its unit ('lb' unless it names one), signed (optionalLoad: assisted is negative), wMax, label
-        self.types = {}
-        for k, body in rows:
-            u, w, lbl = re.search(r'unit:"(\w+)"', body), re.search(r'wMax:([0-9.]+)', body), re.search(r'lbl:"([^"]+)"', body)
-            self.types[k] = {'unit': u.group(1) if u else 'lb', 'signed': 'optionalLoad:true' in body,
-                             'wMax': float(w.group(1)) if w else None, 'lbl': lbl.group(1) if lbl else k}
-        m = re.search(r'const BW_MAX=([0-9.]+);', src)
-        self.bw_max = float(m.group(1)) if m else None
+        num = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+        self.types = {k: {'unit': t.get('unit') or 'lb', 'signed': t.get('optionalLoad') is True,
+                          'wMax': num(t.get('wMax')), 'lbl': t.get('lbl') or k}
+                      for k, t in lt.items() if isinstance(t, dict)}
+        self.bw_max = num(shared.get('BW_MAX'))
         self.library, self.library_error = self._load_library(app_dir)
-        m = re.search(r'const SECTIONS=\[(.*?)\n\];', src, re.DOTALL)
-        rows = re.findall(r'\{k:"(\w+)"([^\n]*)', m.group(1)) if m else []
+        secs = shared.get('SECTIONS') if isinstance(shared.get('SECTIONS'), list) else []
         # EDIT_SECS (app/schedule.js): every section that is not chkOnly, not special, not custom
-        self.edit_secs = [k for k, rest in rows if not re.search(r'chkOnly:true|special:|custom:true', rest)]
+        self.edit_secs = [s['k'] for s in secs if isinstance(s, dict) and isinstance(s.get('k'), str)
+                          and not (s.get('chkOnly') is True or 'special' in s or s.get('custom') is True)]
         self.ok = bool(self.nutrients and self.limits and self.load_types and self.edit_secs and self.bw_max
                        and all(t['wMax'] for t in self.types.values()))
 

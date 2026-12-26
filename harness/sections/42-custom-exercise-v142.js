@@ -67,6 +67,6 @@ ok(R.set&&R.set.exercise==='Cable Bicep Curl'&&R.set.ld==='stack'&&R.set.unit===
 ok(R.undone===R.found.n&&R.inbox==='Cable Bicep Curl','undo restores the program exercise; an inbox `swap` to the custom exercise applies');
 ok(R.hiddenLd==='stack'&&R.hiddenSame&&R.hiddenSearch&&R.hiddenResolves,'a hidden custom exercise leaves the picker but still resolves (load type, an applied swap)');
 ok(R.loaded.join()==='Cable Bicep Curl'&&n.errors.some(e=>/dj-user-exercises\[1\] ignored/.test(e))&&n.errors.some(e=>/dj-user-exercises\[2\] ignored/.test(e)),'malformed stored rows are skipped with a console error');
-const bad=run(MOD,2026,9,26,{patch:s=>s.replace("bw:   {pick:'Bodyweight', ","bw:   {")});
+const bad=run(MOD,2026,9,26,{patch:s=>s.replace('"bw":{"pick":"Bodyweight",','"bw":{') /* v187: LOAD_TYPES is JSON in SHARED */});
 ok(!bad.fatal&&bad.errors.some(e=>/LOAD_TYPES\.bw needs a pick label/.test(e)),'sanityCheck fail-louds on a load type without a pick label');
 };

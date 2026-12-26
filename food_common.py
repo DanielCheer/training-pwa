@@ -160,27 +160,46 @@ def load_defaults(app_dir):
     return text or None
 
 
-def load_nutrients(config_file):
-    """Nutrient keys come from app/config.js's NUTRIENTS config - never a hand-kept copy."""
+SHARED_BEGIN, SHARED_END = '/*SHARED-BEGIN*/', '/*SHARED-END*/'
+
+
+def load_shared(config_file):
+    """v187: app/config.js's SHARED block - every constant the phone and the PC scripts both read, one copy, parsed
+    as strict JSON. -> dict, or None when the file, a marker or valid JSON is missing (callers fail loud on None)."""
     try:
         with open(config_file, 'r', encoding='utf-8') as f:
             src = f.read()
     except OSError:
         return None
-    m = re.search(r'const NUTRIENTS=\[(.*?)\];', src, re.DOTALL)
-    keys = re.findall(r"\bk:'(\w+)'", m.group(1)) if m else []
-    return keys or None
+    a, b = src.find(SHARED_BEGIN), src.find(SHARED_END)
+    if a < 0 or b < a:
+        return None
+    try:
+        out = json.loads(src[a + len(SHARED_BEGIN):b])
+    except ValueError:
+        return None
+    return out if isinstance(out, dict) else None
+
+
+def shared_value(config_file, name, kind):
+    """One SHARED value of type `kind` (int excludes bool), or None."""
+    v = (load_shared(config_file) or {}).get(name)
+    if kind is int and isinstance(v, bool):
+        return None
+    return v if isinstance(v, kind) else None
+
+
+def load_nutrients(config_file):
+    """Nutrient keys come from SHARED.NUTRIENTS in app/config.js - never a hand-kept copy."""
+    rows = shared_value(config_file, 'NUTRIENTS', list) or []
+    keys = [r['k'] for r in rows if isinstance(r, dict) and isinstance(r.get('k'), str) and r['k']]
+    return keys if keys and len(keys) == len(rows) else None
 
 
 def config_int(config_file, name):
-    """An integer constant `const NAME=<digits>;` from app/config.js, or None when the file or the line is missing
-    (callers fail loud on None). One copy of each number: the phone reads the same line."""
-    try:
-        with open(config_file, 'r', encoding='utf-8') as f:
-            m = re.search(r'const %s=(\d+);' % re.escape(name), f.read())
-    except OSError:
-        return None
-    return int(m.group(1)) if m else None
+    """A whole-number SHARED constant from app/config.js, or None when the file or the value is missing (callers
+    fail loud on None). One copy of each number: the phone reads the same block."""
+    return shared_value(config_file, name, int)
 
 
 FORMULA_LEAD = ('=', '+', '-', '@', '\t', '\r')
@@ -858,23 +877,13 @@ def load_inbox_retention_days(app_dir):
 
 
 def imported_key(app_dir):
-    """The phone's inbox ledger key (IMPORTED_KEY in app/config.js: one copy of the name), or None."""
-    try:
-        with open(config_path(app_dir), 'r', encoding='utf-8') as f:
-            m = re.search(r"const IMPORTED_KEY='([^']+)'", f.read())
-    except OSError:
-        return None
-    return m.group(1) if m else None
+    """The phone's inbox ledger key (SHARED.IMPORTED_KEY in app/config.js: one copy of the name), or None."""
+    return shared_value(config_path(app_dir), 'IMPORTED_KEY', str) or None
 
 
 def inbox_status_key(app_dir):
-    """v175: the phone's acknowledgement key (INBOX_STATUS_KEY in app/config.js), or None."""
-    try:
-        with open(config_path(app_dir), 'r', encoding='utf-8') as f:
-            m = re.search(r"INBOX_STATUS_KEY='([^']+)'", f.read())
-    except OSError:
-        return None
-    return m.group(1) if m else None
+    """v175: the phone's acknowledgement key (SHARED.INBOX_STATUS_KEY in app/config.js), or None."""
+    return shared_value(config_path(app_dir), 'INBOX_STATUS_KEY', str) or None
 
 
 def ledger_ids(raw):

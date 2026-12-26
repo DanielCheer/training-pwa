@@ -33,7 +33,7 @@ ok(/to failure at 5–6 reps, \+weight when you get 7/.test(B.est),'the establis
 ok(B.hl==='45','the highlighted plate is PLATE_SIZES[0] (45)');
 // the same lifts with the settings changed: every number follows config, nothing is a literal
 const patch=s=>s
- .replace("unit:\"lb\", wMax:1000, inc:5},","unit:\"lb\", wMax:1000, inc:2.5},")
+ .replace('"unit":"lb","wMax":1000,"inc":5}','"unit":"lb","wMax":1000,"inc":2.5}')
  .replace('const REP_CAP=7;','const REP_CAP=8;').replace('const REP_RANGE=[5,6];','const REP_RANGE=[6,7];')
  .replace('const PLATE_SIZES=[45,25,10,5,2.5];','const PLATE_SIZES=[20,10,5,2.5];');
 const nr=run(MOD,2026,11,26,{probe:probeFor(true)});
@@ -44,12 +44,12 @@ const A=alt.probe;
 ok(A.stackT&&A.stackT[0]==='beat-reps','REP_CAP 8: 7 reps no longer earns the bump ('+A.stackT+')');
 ok(/to failure at 6–7 reps, \+weight when you get 8/.test(A.est),'the establish text follows REP_RANGE / REP_CAP');
 ok(A.hl==='20','the highlighted plate follows PLATE_SIZES[0]');
-const alt2=run(MOD,2026,11,26,{probe,patch:s=>s.replace("unit:\"lb\", wMax:1000, inc:5},","unit:\"lb\", wMax:1000, inc:2.5},")});
+const alt2=run(MOD,2026,11,26,{probe,patch:s=>s.replace('"unit":"lb","wMax":1000,"inc":5}','"unit":"lb","wMax":1000,"inc":2.5}')});
 ok(alt2.probe&&alt2.probe.stackT&&alt2.probe.stackT[1]===102.5,'LOAD_TYPES.stack.inc 2.5 → the stack lift steps 2.5 ('+(alt2.probe&&alt2.probe.stackT)+')');
 // fail loud: a type without inc, a TARGETS inc on a type that never ramps, a non-boolean noRamp, a bad REP_RANGE
 const INJECT='Object.assign(TARGETS,{"Box Jump":{t0:24,inc:2},"Pull-up":{t0:-20,noRamp:"yes"}});(function sanityCheck(){';
 const bad=run(MOD,2026,11,26,{patch:s=>s.replace('(function sanityCheck(){',INJECT).replace('const REP_RANGE=[5,6];','const REP_RANGE=[5,7];')});
-const noInc=run(MOD,2026,11,26,{patch:s=>s.replace("unit:\"in\", wMax:72, inc:null},","unit:\"in\", wMax:72},")});
+const noInc=run(MOD,2026,11,26,{patch:s=>s.replace('"unit":"in","wMax":72,"inc":null}','"unit":"in","wMax":72}')});
 const E=bad.errors.join('\n')+'\n'+noInc.errors.join('\n');
 ok(/LOAD_TYPES\.box needs inc/.test(E),'a load type without inc is a config error');
 ok(/"Box Jump" sets inc, but its load type \(box\) never auto-ramps/.test(E),'a TARGETS inc on a box lift is a config error');

@@ -598,8 +598,8 @@ def test_a_missing_backdate_bound_is_a_config_error(tmp_path, monkeypatch, line,
     af = stated_app(tmp_path, MEAL)
     cfg = tmp_path / 'app' / 'config.js'
     src = cfg.read_text(encoding='utf-8')
-    assert 'const FOOD_BACKDATE_DAYS=7;' in src
-    cfg.write_text(src.replace('const FOOD_BACKDATE_DAYS=7;', line), encoding='utf-8')
+    assert '"FOOD_BACKDATE_DAYS":7,' in src   # v187: the value lives in the SHARED block
+    cfg.write_text(src.replace('"FOOD_BACKDATE_DAYS":7,', line), encoding='utf-8')
     calls = []
     monkeypatch.setattr(af, 'run_claude', lambda p: calls.append(p) or (None, 'should not run'))
     assert af.main() == 1
