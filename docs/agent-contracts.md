@@ -21,14 +21,24 @@ The phone snapshots every `dj-` localStorage key and posts it after any change (
 foreground and right after End Workout; a backgrounded app flushes a pending push with `sendBeacon`.
 
 ```json
-{"v": 2, "pushedAt": "2026-10-26T15:00:00.000Z", "seq": 412, "day": "thu", "sec": "main",
- "phase": 1, "done": {"thumain0": true}, "ls": {"dj-workout-log": "[…]", "dj-foodlog-2026-10-26": "[…]"}}
+{"v": 3, "pushedAt": "2026-10-26T15:00:00.000Z", "seq": 412, "device": "d-<24 random base-36 characters>",
+ "day": "thu", "sec": "main", "phase": 1, "done": {"thumain0": true},
+ "ls": {"dj-workout-log": "[…]", "dj-foodlog-2026-10-26": "[…]"}}
 ```
 
 - `ls` maps each key to its raw string (JSON, except a few plain values).
 - `seq` is a persisted counter. The server refuses a snapshot whose `seq` is lower than the stored one with
   `409 {"state": "stale-seq", "seq": N}`; the app adopts `N` and retries once. An equal `seq` (a retry) is
-  accepted. `v` became 2 in v122, when `tueMode` was dropped.
+  accepted. `v` became 2 in v122, when `tueMode` was dropped, and 3 in v156, which added `device`.
+- **Device pinning (v156).** `device` is the install's random id (`dj-device-id`, made once; `^[A-Za-z0-9_-]{8,64}$`,
+  anything else is a `400`). The mirror is pinned to one id (`private/device-pin.json`, server state written by
+  `serve.py` and `tools/device-pin.py` only; rules in `pin_common.py`): the first id whose push passes the seq guard
+  without a `stale-seq` refusal first and carries a non-empty `dj-workout-log` or `dj-foodlog-<date>` is pinned once
+  its mirror is written. Pinned: any other id, or no id, is `409 {"state": "foreign-device"}` and nothing is written;
+  the pinned id still gets `stale-seq`. Unpinned: an id refused `stale-seq` is recorded (`staleSeen`) and refused
+  `foreign-device` afterwards; a push with no id is accepted (an app older than v156). The app adopts a `seq` only on
+  `stale-seq`; on `foreign-device` it stops pushing for the session and shows a banner. An unreadable pin file is
+  `503 {"state": "pin-unreadable"}` for every push. Re-pairing: `python tools/device-pin.py --show | --clear`.
 - `serve.py` keeps the previous snapshot as `device-logs.prev.json` (v155: rotated atomically, and not on an
   equal-`seq` retry, so `.prev` is never a copy of the current file). v155: it also keeps the day's last push as
   `private/snapshots/device-logs-<PC local date>.json`, pruned by count to the newest `snapshotDays` (private/server.json,

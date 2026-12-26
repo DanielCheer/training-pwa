@@ -248,27 +248,48 @@ function syncServerSyncedIds(){
    Fails silent offline like everything else here. Checkmarks are a snapshot as-of pushedAt;
    they now also persist per-day in dj-done-<localDayKey> (this push is just the live mirror). */
 let pushTO=null,pushSeq=+(localStorage.getItem('dj-push-seq')||0);
+/* v156: this install's id (DEVICE_ID_KEY), made once. null when it can't be stored (a full store): the push then
+   carries no id, so a one-session id can never become the pin and lock the real install out next launch. */
+function deviceId(){
+ const have=localStorage.getItem(DEVICE_ID_KEY);
+ if(typeof have=='string'&&DEVICE_ID_RX.test(have))return have;
+ const id=newDeviceId();
+ return lsSet(DEVICE_ID_KEY,id)&&localStorage.getItem(DEVICE_ID_KEY)===id?id:null}
+function newDeviceId(){
+ const a='0123456789abcdefghijklmnopqrstuvwxyz',r=new Uint8Array(24),c=globalThis.crypto;
+ if(c&&typeof c.getRandomValues=='function')c.getRandomValues(r);else for(let i=0;i<r.length;i++)r[i]=Math.floor(Math.random()*256);
+ return 'd-'+Array.from(r,b=>a[b%36]).join('')}
 function gatherDeviceLogs(){
+ const device=deviceId(); // first: a new id rides in `ls` too
  const ls={};
  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
   if(k&&k.startsWith('dj-'))ls[k]=localStorage.getItem(k)}
- return {v:2,pushedAt:new Date().toISOString(),seq:pushSeq+1,day,sec,phase,done:{...done},ls}} // v2 (v122): the dead Tuesday toggle's `tueMode` is gone
-/* The server refuses a snapshot older than the one it holds (409 {state:'stale-seq', seq}) — this phone's
-   counter fell behind (cleared site data, another device). Adopt max(stored, own) so the retry sends the
-   next number, and retry once. */
+ return {v:PUSH_PAYLOAD_V,pushedAt:new Date().toISOString(),seq:pushSeq+1,...(device?{device}:{}),day,sec,phase,done:{...done},ls}} // v3 (v156): + device; v2 (v122) dropped `tueMode`
+/* The server refuses a snapshot older than the one it holds (409 {state:'stale-seq', seq}) — this install's
+   counter fell behind (a sendBeacon flush, a lost answer). Adopt max(stored, own) so the retry sends the
+   next number, and retry once. v156: 409 {state:'foreign-device'} = the PC's mirror is pinned to another install
+   (this is a second browser, or a reinstall): never retried, no adoption, and nothing more is pushed this session
+   (pushBlocked), with a banner that stays. A server older than v156 never answers it. */
+let pushBlocked=false;
+const FOREIGN_DEVICE_MSG='This browser is not the paired device. Nothing was sent to the PC.';
+function blockPush(){
+ pushBlocked=true;clearTimeout(pushTO);pushTO=null;
+ console.error('push refused: '+FOREIGN_DEVICE_MSG);
+ appBanner('foreign-device',FOREIGN_DEVICE_MSG,'error')}
 function pushDeviceLogs(retried){ // resolves true/false (v116: Count now must know the PC really has the latest log)
- if(!serverHas('push'))return Promise.resolve(false);
+ if(!serverHas('push')||pushBlocked)return Promise.resolve(false);
  clearTimeout(pushTO);pushTO=null;
  return fetch('push-logs',{method:'POST',headers:{'Content-Type':'application/json',...CLIENT_HEADERS},body:JSON.stringify(gatherDeviceLogs())})
   .then(r=>{
-   if(r.status===409&&!retried)return r.json().then(d=>{
-    if(!(d&&d.state==='stale-seq'&&Number.isInteger(d.seq)&&d.seq>=0))return false;
+   if(r.status===409)return r.json().then(d=>{
+    if(d&&d.state==='foreign-device'){blockPush();return false}
+    if(retried||!(d&&d.state==='stale-seq'&&Number.isInteger(d.seq)&&d.seq>=0))return false;
     pushSeq=Math.max(d.seq,pushSeq);lsSet('dj-push-seq',String(pushSeq));
     return pushDeviceLogs(true)},()=>false);
    if(!r.ok)return false;pushSeq++;lsSet('dj-push-seq',String(pushSeq));
    lsSet('dj-push-last',new Date().toISOString());renderSyncStatus();return true}) // freshness monitor for the phone→PC half
   .catch(()=>false)}
-function schedulePush(){clearTimeout(pushTO);pushTO=setTimeout(()=>pushDeviceLogs(),4000)}
+function schedulePush(){if(pushBlocked)return;clearTimeout(pushTO);pushTO=setTimeout(()=>pushDeviceLogs(),4000)}
 /* v132: push now (a new meal — the PC can only draft what it has), and if that fails retry after each
    PUSH_RETRY_S delay; the `online` event and the next foreground sync cover anything longer. A newer call
    supersedes an older retry chain (each push sends the whole snapshot, so only the latest matters). */

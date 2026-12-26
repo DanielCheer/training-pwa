@@ -160,10 +160,12 @@ mirrors every `dj-` key; `food_common.py` reads them), so it stays `dj-` for eve
 
 ## Device push payload
 
-`POST /push-logs` body: `{v, pushedAt, seq, day, sec, phase, done, ls}`, where `ls` is every `dj-`
+`POST /push-logs` body: `{v, pushedAt, seq, device?, day, sec, phase, done, ls}`, where `ls` is every `dj-`
 localStorage key and `done` today's checkmarks. `v` is 2 since v122, which dropped `tueMode` (the old
-Tuesday full/short toggle). Nothing on the PC side reads `v`, `day`, `sec`, `phase` or `done`; the
-server checks `pushedAt`, `ls` and the integer `seq` (see docs/agent-contracts.md).
+Tuesday full/short toggle), and 3 since v156, which added `device`: the install's random id (`dj-device-id`, made
+once by `deviceId()` in `app/sync.js`; left out only when it cannot be stored). Nothing on the PC side reads `v`,
+`day`, `sec`, `phase` or `done`; the server checks `pushedAt`, `ls`, the integer `seq` and the device pin (see
+docs/agent-contracts.md §1).
 
 ## Meal log (v151 fields)
 

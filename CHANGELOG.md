@@ -2,6 +2,29 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v156
+Server (restart `serve.py`) + app:
+- Device pinning. Each install makes a random id once (`dj-device-id`) and sends it as `device` in the push body
+  (payload `v: 3`; the beacon cannot set headers). The PC pins its mirror to the first id whose push is in step with
+  the stored `seq` (no `stale-seq` refusal first) and carries a non-empty workout or food log. Any other id, or no id
+  once a pin exists, is `409 foreign-device` and `device-logs.json` is untouched. An id refused `stale-seq` while
+  nothing is pinned is remembered and refused from then on, so a fresh browser that adopts the stored `seq` can no
+  longer replace the mirror (the seq guard used to hand it the number it needed). State: `private/device-pin.json`,
+  rules: the new `pin_common.py`; an unreadable pin file refuses every push (`503 pin-unreadable`).
+- The app adopts a `seq` only on `stale-seq`. On `foreign-device` it does not retry, pushes nothing more that session
+  (no beacon either) and shows a banner that stays: "This browser is not the paired device. Nothing was sent to the
+  PC."
+- Re-pairing is PC-side only: `python tools/device-pin.py --show | --clear`.
+- Works in either deploy order: an old server ignores `device` (so the new app behaves as before), and the new server
+  accepts id-less pushes until the phone's first v156 push pins it.
+Docs: `threat-model.md`, `operations.md` (the paired device), `agent-contracts.md` §1, `data-contract.md`,
+`architecture.md`, `README.md`.
+Tests: harness P13 rewritten (it asserted the overwrite as correct): payload v3 with a stable id; `foreign-device` =
+one request, no adoption, banner, nothing more pushed; `stale-seq` then `foreign-device`; the paired install still
+adopts on `stale-seq`. pytest: foreign id with an adopted seq and an empty store refused byte-identical; no id once
+pinned; same id stale / equal; a stale-seen id never pinned; empty install not pinned; food day alone pins; malformed
+ids; unreadable pin file; `--show` / `--clear` then re-pin. No harness baseline change.
+
 ## v155
 Server (restart `serve.py`):
 - Dated PC snapshots of the device mirror. Every accepted push is also written, atomically, to

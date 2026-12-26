@@ -559,5 +559,107 @@ def test_snapshots_are_never_served(server, tmp_path, monkeypatch):
     monkeypatch.setattr(serve, 'local_day', lambda: '2026-12-25')
     assert push(server, {**PUSH, 'seq': 40})[0] == 200
     for path in ('/private/snapshots/device-logs-2026-12-25.json', '/snapshots/device-logs-2026-12-25.json',
-                 '/device-logs.prev.json', '/serve-error.log'):
+                 '/device-logs.prev.json', '/serve-error.log', '/private/device-pin.json', '/pin_common.py',
+                 '/tools/device-pin.py'):
         assert get_status(server, path) == 404, path
+
+
+# ---------- v156: device pinning ----------
+
+PHONE, OTHER = 'd-phone0000000000000000000', 'd-other0000000000000000000'
+LOGS = {'dj-workout-log': json.dumps([{'id': 's1', 'date': '2026-12-24', 'exercise': 'Squat', 'weight': 225, 'reps': 5}])}
+
+
+def device_pin_tool():
+    import importlib.util
+    from conftest import REPO
+    spec = importlib.util.spec_from_file_location('device_pin_under_test', REPO / 'tools' / 'device-pin.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def pinned_to(app_dir):
+    p = app_dir / 'private' / 'device-pin.json'
+    return json.loads(p.read_text(encoding='utf-8')).get('device') if p.exists() else None
+
+
+def pin_phone(srv, app_dir, seq=40):
+    assert push(srv, {**PUSH, 'v': 3, 'seq': seq, 'device': PHONE, 'ls': LOGS})[0] == 200
+    assert pinned_to(app_dir) == PHONE
+
+
+def test_a_foreign_install_with_an_adopted_seq_and_empty_storage_is_refused(server, tmp_path):
+    pin_phone(server, tmp_path)
+    before = (tmp_path / 'device-logs.json').read_bytes()
+    # an empty browser that adopted the stored seq (the old client's retry): seq is in step, the id is not the pin
+    status, body = push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': OTHER, 'ls': {}})
+    assert status == 409 and body == {'ok': False, 'state': 'foreign-device'}
+    assert (tmp_path / 'device-logs.json').read_bytes() == before, 'the mirror is byte-identical'
+    status, body = push(server, {**PUSH, 'seq': 41, 'ls': {}})
+    assert status == 409 and body['state'] == 'foreign-device', 'no device field once a pin exists: the same refusal'
+    assert (tmp_path / 'device-logs.json').read_bytes() == before
+
+
+def test_the_pinned_install_keeps_the_seq_rule(server, tmp_path):
+    pin_phone(server, tmp_path)
+    status, body = push(server, {**PUSH, 'v': 3, 'seq': 39, 'device': PHONE, 'ls': LOGS})
+    assert status == 409 and body == {'ok': False, 'state': 'stale-seq', 'seq': 40}, 'same id, stale seq: adopt and retry'
+    assert push(server, {**PUSH, 'v': 3, 'seq': 40, 'device': PHONE, 'ls': LOGS})[0] == 200, 'same id, equal seq (beacon)'
+    assert push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': PHONE, 'ls': {}})[0] == 200, 'the pinned phone may empty its own log'
+
+
+def test_an_id_refused_stale_seq_while_unpinned_is_never_pinned(server, tmp_path):
+    assert push(server, {**PUSH, 'seq': 40, 'ls': LOGS})[0] == 200, 'an app older than v156: no id, nothing pinned'
+    assert pinned_to(tmp_path) is None
+    status, body = push(server, {**PUSH, 'v': 3, 'seq': 1, 'device': OTHER, 'ls': LOGS})
+    assert status == 409 and body['state'] == 'stale-seq'
+    before = (tmp_path / 'device-logs.json').read_bytes()
+    status, body = push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': OTHER, 'ls': LOGS})
+    assert status == 409 and body['state'] == 'foreign-device', 'the adopted retry neither writes nor pins'
+    assert (tmp_path / 'device-logs.json').read_bytes() == before and pinned_to(tmp_path) is None
+    pin_phone(server, tmp_path, seq=40)
+
+
+def test_an_empty_install_is_accepted_but_not_pinned_while_unpinned(server, tmp_path):
+    assert push(server, {**PUSH, 'v': 3, 'seq': 1, 'device': OTHER, 'ls': {'dj-workout-log': '[]', 'dj-foodlog-2026-12-24': '[]'}})[0] == 200
+    assert pinned_to(tmp_path) is None
+    pin_phone(server, tmp_path, seq=2)
+
+
+def test_a_food_day_alone_is_enough_to_pin(server, tmp_path):
+    ls = {'dj-foodlog-2026-12-24': json.dumps([{'id': 'f1', 'n': 'eggs'}])}
+    assert push(server, {**PUSH, 'v': 3, 'seq': 1, 'device': PHONE, 'ls': ls})[0] == 200
+    assert pinned_to(tmp_path) == PHONE
+
+
+@pytest.mark.parametrize('dev', ['', 'short', 'x' * 65, 'd-has space-000000', 12345678, ['d-phone0000000000000000000']])
+def test_a_malformed_device_id_is_a_400(server, dev):
+    assert push(server, {**PUSH, 'v': 3, 'device': dev})[0] == 400
+
+
+def test_an_unreadable_pin_file_refuses_every_push(server, tmp_path):
+    pin_phone(server, tmp_path)
+    before = (tmp_path / 'device-logs.json').read_bytes()
+    (tmp_path / 'private' / 'device-pin.json').write_text('{torn', encoding='utf-8')
+    status, body = push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': PHONE, 'ls': LOGS})
+    assert status == 503 and body['state'] == 'pin-unreadable'
+    assert (tmp_path / 'device-logs.json').read_bytes() == before
+    assert 'device-pin' in (tmp_path / 'serve-error.log').read_text(encoding='utf-8')
+
+
+def test_clear_then_a_push_re_pins(server, tmp_path):
+    tool = device_pin_tool()
+    pin_phone(server, tmp_path)
+    assert push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': OTHER, 'ls': LOGS})[0] == 409
+    lines = []
+    assert tool.main(['--show', '--dir', str(tmp_path)], out=lines.append) == 0
+    assert PHONE in lines[0]
+    assert tool.main(['--clear', '--dir', str(tmp_path)], out=lines.append) == 0
+    assert pinned_to(tmp_path) is None
+    assert push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': OTHER, 'ls': LOGS})[0] == 200
+    assert pinned_to(tmp_path) == OTHER, 're-pinned by the next push with a log'
+    (tmp_path / 'private' / 'device-pin.json').write_text('{torn', encoding='utf-8')
+    assert tool.main(['--show', '--dir', str(tmp_path)], out=lines.append) == 1
+    assert tool.main(['--clear', '--dir', str(tmp_path)], out=lines.append) == 0, '--clear also repairs an unreadable file'
+    assert pinned_to(tmp_path) is None

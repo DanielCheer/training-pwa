@@ -15,6 +15,7 @@ script derives its paths from its own location, so the folder can live anywhere.
     food-defaults.md        shorthand → numbers for the meal estimator (required by autofill)
     server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"], "snapshotDays": 90}
     snapshots/              v155: device-logs-<YYYY-MM-DD>.json, the last push of each PC day (never served)
+    device-pin.json         v156: server state (which install the mirror is pinned to); never hand-edited
     summary-brief.md        the owner's rules for the post-workout summary (required by workout-summary.py)
     car-photos/             v150: gas-fill and odometer photos (never served; the evidence behind the sheet rows)
     harness/                private harness sections + the single-file baseline
@@ -138,6 +139,23 @@ The phone is the source of truth; the PC keeps copies of what it pushed:
 - Check: `python -c "import json; print(json.load(open('private/snapshots/device-logs-<today>.json'))['seq'])"` equals
   the same for `device-logs.json` after the phone's next push.
 
+## The paired device (v156)
+
+The PC's mirror accepts pushes from one browser install only: the first one whose push is in step with the stored
+`seq` and has a workout or food log (normally the phone's home-screen app, on its first v156 push). Safari and the
+home-screen app have separate storage, so Safari on the same phone is a different install and is refused.
+
+```bash
+python tools/device-pin.py --show    # the pinned id and since when, plus ids refused while unpinned
+python tools/device-pin.py --clear   # unpin; the next push from an install with a log pins it
+```
+
+- A refused browser shows "This browser is not the paired device. Nothing was sent to the PC." and pushes nothing
+  more that session. `serve-access.log` shows its `POST /push-logs 409`.
+- The real phone refused (a reinstall, cleared site data): its old data is in `private/snapshots/`; run `--clear`,
+  then open the app on the phone once. No restart needed (the server reads the pin on every push).
+- An unreadable `device-pin.json` refuses every push (`503`, a line in `serve-error.log`); `--clear` rewrites it.
+
 ## Pausing things
 
 | File in `<app>` | Effect |
@@ -166,7 +184,7 @@ The phone is the source of truth; the PC keeps copies of what it pushed:
 2. Run `node harness/harness.js` (with and without the overlay: `--demo`) and `python -m pytest -q`.
 3. Bump `VERSION` in `sw.js` for any shell change and add a `CHANGELOG.md` entry; without a new version,
    phones keep serving the old cached shell.
-4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py`, `food_common.py`, `summary_common.py`, `budget_common.py` or `car_common.py` changed (stop
+4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py`, `food_common.py`, `summary_common.py`, `budget_common.py`, `car_common.py` or `pin_common.py` changed (stop
    it; the watchdog restarts it within 5 minutes, or run the watchdog once).
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.

@@ -149,6 +149,10 @@ const DRAFT_SKIP_TXT={'gpu-busy':'PC GPU busy — retrying','gpu-partial':'PC GP
 const DRAFT_HOLD_TXT={'placeholder':'unsure','off-history':'unsure'};
 /* v132: a meal is pushed the moment it is added; a failed push is retried after each of these delays (s). */
 const PUSH_RETRY_S=[5,15,45];
+/* v156 device pinning: this install's random id (made once, sent as `device` in every push body; serve.py pins the
+   PC's mirror to one id, pin_common.py) and the push payload version that carries it. DEVICE_ID_RX is
+   pin_common.DEVICE_ID_RX. */
+const DEVICE_ID_KEY='dj-device-id',DEVICE_ID_RX=/^[A-Za-z0-9_-]{8,64}$/,PUSH_PAYLOAD_V=3;
 /* Shared-log inbox: the dedup key, and every entry `type` applySharedEntries() understands. */
 const IMPORTED_KEY='dj-shared-imported-ids';
 const KNOWN_INBOX_TYPES=['workout','workout-update','workout-drops','swap','custom-session','day-edit','cardio','weigh','food-move','food-update','workout-summary']; // every `type` branch in applySharedEntries(); a plain food entry has no type

@@ -134,6 +134,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
+| `dj-device-id` | v156: this install's random id, made once and sent as `device` with every push; the PC pins its mirror to one id |
 | `dj-car-log` | v150: gas fills and odometer readings for the PC to read and log (the request channel: photos, who paid, DJ's confirmed numbers; `docs/agent-contracts.md` §10). Done and cancelled entries trimmed to `CAR_LOG_KEEP`. The PC's answer is cached under `car-state` (not a `dj-` key, never pushed) |
 
 Every write goes through `lsSet()`, which turns a full store into a visible banner instead of a lost save.
@@ -168,6 +169,7 @@ allowlist identical.
 | `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), v138: the fallback while Claude is off, missing or backed off (spawned by `serve.py` after a push or a photo upload, or by a failed count); counted provisionally on the Today card only |
 | `car-log.py` | v150: **gas fills and odometer readings** — one headless `claude -p` call (Read only) per entry's photos, the checks against the sheet's own car summary, and one POST of the clean rows to the budget sheet's web app; anything uncertain goes back to the phone as a form (`car-state.json`). Rules in `car_common.py` (`load_car_cfg`, `car_work`, `validate_fill`, `fill_row`), shared with `serve.py` |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
+| `pin_common.py` | v156: the device pin's state file (`private/device-pin.json`) and its rule, shared by `serve.py` and `tools/device-pin.py` |
 | `food_common.py` | the helpers they share: `run_claude`, `append_inbox` and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
 The data paths, end to end:
@@ -176,7 +178,9 @@ The data paths, end to end:
   snapshot of every `dj-` key to `/push-logs`. `serve.py` writes it atomically to `device-logs.json`
   (keeping the previous one) and refuses a snapshot whose `seq` is older than the stored one. Agents read
   this file; it is never served. v155: each accepted push is also kept as that PC day's dated copy in
-  `private/snapshots/` (the newest `snapshotDays`, default 90), never served.
+  `private/snapshots/` (the newest `snapshotDays`, default 90), never served. v156: the mirror is pinned to one
+  install's `dj-device-id` (`pin_common.py`); any other browser gets `409 foreign-device`, never retried, and a
+  banner.
 - **PC → phone (inbox).** Agents append entries to `shared-log.json`. The app fetches it on load and on
   foreground and merges new entries by id: new meals, sets, weigh-ins, cardio, and patches to existing
   meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported.

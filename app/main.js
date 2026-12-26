@@ -100,7 +100,7 @@ if(HAS_SERVER){
    lastSharedSync=Date.now();
    fgSync()}
   else if(document.visibilityState==='visible')refreshDrafts();
-  else if(document.visibilityState==='hidden'&&pushTO!==null){
+  else if(document.visibilityState==='hidden'&&pushTO!==null&&!pushBlocked){ // v156: a refused install sends nothing
    /* app being backgrounded with a debounced push still pending — flush it now via
       sendBeacon (survives the page being suspended, unlike a fetch we'd never finish) */
    clearTimeout(pushTO);pushTO=null;

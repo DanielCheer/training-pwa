@@ -60,7 +60,17 @@ stored snapshot is refused (`409 stale-seq`), but that guard only orders pushes 
 stored `seq` and retries, so before v156 a second browser or a reset phone with empty storage **could** replace the
 mirror on its second request. v155: every accepted push is also kept as a dated copy on the PC
 (`private/snapshots/device-logs-<date>.json`, the newest `snapshotDays` days, default 90) and `.prev` is no longer
-rotated on an equal-`seq` retry, so one bad push can no longer destroy the last good copy. Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
+rotated on an equal-`seq` retry, so one bad push can no longer destroy the last good copy.
+v156: **device pinning**. Each install makes a random id once (`dj-device-id`) and sends it in the push body. The
+server pins its mirror to the first id whose push passes the seq guard without a `stale-seq` refusal first and carries
+a non-empty workout or food log (`pin_common.py`, state in `private/device-pin.json`). Any other id, or a push with no
+id once a pin exists, gets `409 foreign-device` and the mirror is untouched; an id refused `stale-seq` while nothing is
+pinned is remembered and refused from then on, so a fresh browser that adopts the stored `seq` can neither write nor
+pin. The app never retries a `foreign-device`, pushes nothing more that session and shows a banner. Re-pairing is
+PC-side only (`python tools/device-pin.py --clear`); no tap in any browser can take over the mirror. Residual: until
+the phone's first v156 push pins it, a push without an id (an app older than v156) is still accepted as before; the
+v155 snapshots cover that window. An unreadable `device-pin.json` refuses every push (`503 pin-unreadable`, fail
+closed). Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
 photo paths must match `food-photos/<safe name>`. Agents append to the inbox and never rewrite it.
 v150: the PC now WRITES to the budget sheet (`car-log.py`, through the script's POST with the key). Every row is
 checked in Python first (who paid, litres, dates, the odometer against the sheet's own readings), anything uncertain

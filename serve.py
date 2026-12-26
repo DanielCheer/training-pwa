@@ -9,6 +9,8 @@
 # Also POST /request-fill -> runs autofill-food.py now (the in-app "Count now" button).
 # v155: every accepted push is also kept as private/snapshots/device-logs-<PC date>.json (the day's last push; the
 # newest private/server.json snapshotDays, default 90, are kept) and the previous mirror rotates into .prev atomically.
+# v156: the mirror is pinned to one browser install (pin_common, private/device-pin.json): a push from any other
+# install is refused 409 foreign-device; re-pinning is PC-side only (tools/device-pin.py).
 # v150: POST /upload-car -> private/car-photos/ (never served back); after a push or a car-photo upload with car
 # work (car_common.car_work), car-log.py reads the photos, checks the numbers and posts the fill to the budget sheet.
 # v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
@@ -117,6 +119,7 @@ import food_common   # the same "does this meal need a draft" rule draft-food.py
 import summary_common  # v144: when a workout is due its summary (the same rule workout-summary.py checks)
 import budget_common  # v128: the budget sheet web app client (Money tab)
 import car_common     # v150: the car photo name and "what needs doing" rules (shared with car-log.py)
+import pin_common     # v156: which browser install may replace the mirror (private/device-pin.json)
 MONEY_CACHE_S  = 60    # s a month summary is reused: the Money tab re-fetches on every open
 _money_cache   = {}    # month -> (fetched epoch s, reply)
 FILL_MIN_GAP   = 60    # s between button-triggered runs
@@ -688,8 +691,11 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(body)
             if not isinstance(data, dict) or 'pushedAt' not in data or 'ls' not in data or not is_seq(data.get('seq')):
                 raise ValueError
+            if data.get('device') is not None and not pin_common.valid_device_id(data['device']):
+                raise ValueError   # v156: an id the app never makes
         except Exception:
             self.send_error(400); return
+        device = data.get('device')
         with LOCK:
             # Never let an older snapshot replace a newer one (equal is fine: the same push retried, or the push
             # after a sendBeacon flush, which sends seq+1 without advancing the phone's counter). The client adopts
@@ -701,7 +707,19 @@ class Handler(SimpleHTTPRequestHandler):
             except (OSError, ValueError):
                 stored_raw, stored = None, None
             stored_seq = stored.get('seq') if isinstance(stored, dict) and is_seq(stored.get('seq')) else None
-            if stored_seq is not None and data['seq'] < stored_seq:
+            # v156: device pinning (pin_common). The seq guard alone hands any newcomer the number it needs.
+            try:
+                pin = pin_common.load_pin(APP_DIR)
+            except pin_common.PinError as ex:
+                server_error('push refused: %s (fix it or run tools/device-pin.py --clear)' % ex)
+                self._json(503, {'ok': False, 'state': 'pin-unreadable'}); return
+            refusal, pin_new = pin_common.check_push(pin, device, stored_seq is not None and data['seq'] < stored_seq,
+                                                     data['ls'])
+            if refusal:
+                if pin_new is not None and not pin_common.save_pin(APP_DIR, pin_new):
+                    server_error('push: recording a stale-seq id in device-pin.json failed')
+                if refusal == 'foreign-device':
+                    self._json(409, {'ok': False, 'state': 'foreign-device'}); return
                 self._json(409, {'ok': False, 'state': 'stale-seq', 'seq': stored_seq}); return
             # v155: the stored mirror becomes .prev (atomically), but not on an equal-seq retry: that would turn .prev
             # into a copy of the current push. An unreadable mirror is never rotated over a good .prev.
@@ -710,6 +728,8 @@ class Handler(SimpleHTTPRequestHandler):
                     server_error('push: rotating device-logs.prev.json failed (seq %s -> %s)' % (stored_seq, data['seq']))
             if not food_common.atomic_write_bytes(DEVICE, body, prefix='.device-logs-'):
                 self.send_error(503); return
+            if pin_new is not None and not pin_common.save_pin(APP_DIR, pin_new):   # pinned only once the mirror holds it
+                server_error('push: pinning device %s failed (the next push tries again)' % device)
             snap = write_snapshot(body)   # v155: the dated PC copy; a failure is logged, the push still succeeds
         self._json(200, {"ok": True, "bytes": n, "snapshot": snap})
         self._count_or_draft(data.get('ls') or {})
