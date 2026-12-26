@@ -39,6 +39,16 @@ foreground and right after End Workout; a backgrounded app flushes a pending pus
   `foreign-device` afterwards; a push with no id is accepted (an app older than v156). The app adopts a `seq` only on
   `stale-seq`; on `foreign-device` it stops pushing for the session and shows a banner. An unreadable pin file is
   `503 {"state": "pin-unreadable"}` for every push. Re-pairing: `python tools/device-pin.py --show | --clear`.
+- **Restore (v159): `POST /restore {"device": id}` → the PC's copy, once.** The refused banner shows a restore code
+  (the id's last 6 characters, upper case; `pin_common.restore_code`). `tools/device-pin.py --grant-restore <code>
+  [--from YYYY-MM-DD] [--minutes N]` writes a one-time `grant` into `device-pin.json` (default 60 minutes). The
+  install whose id gives that code gets `200 {ok, source: "mirror" | "snapshot-<date>", pushedAt, seq, ls}`: the
+  mirror's (or that snapshot's) `ls` and the mirror's current `seq`; the grant is marked used before the answer is
+  sent. Otherwise `403 {"state": "no-grant" | "grant-used" | "grant-expired" | "wrong-device"}` and nothing changes;
+  `503 source-unreadable` keeps the grant. The app replaces its `dj-` keys with `ls` (its own `dj-device-id` stays),
+  sets `dj-push-seq` to `seq` last and reloads. The pin moves on that id's first push with `seq` above the served one
+  and a log (the restored store); until then every push from it is `foreign-device`, never `stale-seq`, so the empty
+  store it had cannot adopt a seq and overwrite the mirror. Same POST rules as §7 (JSON + `X-Train-Client`).
 - `serve.py` keeps the previous snapshot as `device-logs.prev.json` (v155: rotated atomically, and not on an
   equal-`seq` retry, so `.prev` is never a copy of the current file). v155: it also keeps the day's last push as
   `private/snapshots/device-logs-<PC local date>.json`, pruned by count to the newest `snapshotDays` (private/server.json,
@@ -447,4 +457,4 @@ Every POST needs the right `Content-Type` and the header `X-Train-Client: 1` (`/
 alone, because `sendBeacon` can't set headers). An `Origin`, when present, must be in
 `private/server.json` `{"allowedOrigins": [...]}` (same host when that file is absent). A cross-site page
 can't send any of these without a CORS preflight, which the server never grants. `/upload-car` (v150) is held to the
-same rules as `/upload-food`. See `docs/threat-model.md`.
+same rules as `/upload-food`, and `/restore` (v159, §1) to the same as `/request-fill`. See `docs/threat-model.md`.

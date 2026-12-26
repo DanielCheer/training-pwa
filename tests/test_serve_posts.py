@@ -663,3 +663,94 @@ def test_clear_then_a_push_re_pins(server, tmp_path):
     assert tool.main(['--show', '--dir', str(tmp_path)], out=lines.append) == 1
     assert tool.main(['--clear', '--dir', str(tmp_path)], out=lines.append) == 0, '--clear also repairs an unreadable file'
     assert pinned_to(tmp_path) is None
+
+
+# ---------- v159: restore the phone from the PC ----------
+
+NEW = 'd-newinstall00000000k3x9qz'   # its banner shows K3X9QZ
+
+
+def restore(srv, device=NEW, headers=None):
+    return post(srv, '/restore', json.dumps({'device': device}).encode(), headers or {**JSON_HDRS, **CLIENT})
+
+
+def grant(app_dir, code='k3x-9qz', *extra):
+    lines = []
+    rc = device_pin_tool().main(['--grant-restore', code, '--dir', str(app_dir), *extra], out=lines.append)
+    return rc, lines
+
+
+def test_restore_needs_a_grant(server, tmp_path):
+    pin_phone(server, tmp_path)
+    before = (tmp_path / 'private' / 'device-pin.json').read_bytes()
+    assert restore(server) == (403, {'ok': False, 'state': 'no-grant'})
+    assert (tmp_path / 'private' / 'device-pin.json').read_bytes() == before
+
+
+def test_restore_refuses_another_install_and_needs_the_client_header(server, tmp_path):
+    pin_phone(server, tmp_path)
+    assert grant(tmp_path)[0] == 0
+    assert restore(server, OTHER) == (403, {'ok': False, 'state': 'wrong-device'})
+    assert restore(server, headers=JSON_HDRS)[0] == 403, 'POST hardening: X-Train-Client required'
+    assert restore(server, 'bad id')[0] == 400
+    assert json.loads((tmp_path / 'private' / 'device-pin.json').read_text(encoding='utf-8'))['grant']['servedTo'] is None
+
+
+def test_a_granted_restore_is_served_once_and_the_pin_moves_on_its_restored_push(server, tmp_path):
+    pin_phone(server, tmp_path, seq=40)
+    mirror = json.loads((tmp_path / 'device-logs.json').read_text(encoding='utf-8'))
+    rc, lines = grant(tmp_path)
+    assert rc == 0 and 'K3X9QZ' in lines[0]
+    status, body = restore(server)
+    assert status == 200 and body['ok'] and body['seq'] == 40 and body['ls'] == mirror['ls'] and body['source'] == 'mirror'
+    assert restore(server) == (403, {'ok': False, 'state': 'grant-used'}), 'once'
+    assert pinned_to(tmp_path) == PHONE, 'not moved before the restored store arrives'
+    before = (tmp_path / 'device-logs.json').read_bytes()
+    # the empty store the install had before (or after a lost answer): never stale-seq (it would adopt), never pinned
+    for seq in (1, 40):
+        status, body = push(server, {**PUSH, 'v': 3, 'seq': seq, 'device': NEW, 'ls': {}})
+        assert (status, body['state']) == (409, 'foreign-device')
+    assert push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': NEW, 'ls': {}})[0] == 409, 'past the seq but no log'
+    assert (tmp_path / 'device-logs.json').read_bytes() == before
+    assert push(server, {**PUSH, 'v': 3, 'seq': 41, 'device': NEW, 'ls': dict(mirror['ls'])})[0] == 200, 'the restored store'
+    st = json.loads((tmp_path / 'private' / 'device-pin.json').read_text(encoding='utf-8'))
+    assert st['device'] == NEW and st['grant'] is None, 'the pin moved; the grant is spent'
+    assert push(server, {**PUSH, 'v': 3, 'seq': 42, 'device': PHONE, 'ls': LOGS})[0] == 409, 'the old install is foreign now'
+
+
+def test_restore_from_a_dated_snapshot(server, tmp_path):
+    pin_phone(server, tmp_path, seq=40)
+    snap = tmp_path / 'private' / 'snapshots' / 'device-logs-2026-12-20.json'
+    snap.write_text(json.dumps({'v': 3, 'seq': 12, 'pushedAt': '2026-12-20T20:00:00Z', 'ls': {'dj-workout-log': '[]', 'dj-x': 'old'}}), encoding='utf-8')
+    assert grant(tmp_path, 'K3X9QZ', '--from', '2026-12-01')[0] == 1, 'no such snapshot: refused at grant time'
+    assert grant(tmp_path, 'K3X9QZ', '--from', '2026-12-20')[0] == 0
+    status, body = restore(server)
+    assert status == 200 and body['source'] == 'snapshot-2026-12-20' and body['ls']['dj-x'] == 'old'
+    assert body['seq'] == 40, "the seq is the mirror's, so the restored push replaces it"
+
+
+def test_an_expired_grant_is_refused(server, tmp_path):
+    pin_phone(server, tmp_path)
+    assert grant(tmp_path)[0] == 0
+    p = tmp_path / 'private' / 'device-pin.json'
+    st = json.loads(p.read_text(encoding='utf-8'))
+    st['grant']['expiresAt'] = '2026-01-01T00:00:00Z'
+    p.write_text(json.dumps(st), encoding='utf-8')
+    assert restore(server) == (403, {'ok': False, 'state': 'grant-expired'})
+
+
+def test_grant_restore_refuses_a_bad_code_and_show_reports_the_grant(tmp_path):
+    assert grant(tmp_path, 'K3X9')[0] == 1 and grant(tmp_path, 'K3X9Q!')[0] == 1
+    assert grant(tmp_path, ' k3x 9qz ')[0] == 0
+    lines = []
+    assert device_pin_tool().main(['--show', '--dir', str(tmp_path)], out=lines.append) == 0
+    assert any('restore grant: code K3X9QZ from the mirror, open until' in x for x in lines), lines
+    assert device_pin_tool().main(['--from', '2026-12-20', '--show', '--dir', str(tmp_path)], out=lines.append) == 1
+
+
+def test_a_restore_is_never_served_from_an_unreadable_mirror_and_the_grant_is_kept(server, tmp_path):
+    pin_phone(server, tmp_path)
+    assert grant(tmp_path)[0] == 0
+    (tmp_path / 'device-logs.json').write_text('{torn', encoding='utf-8')
+    assert restore(server) == (503, {'ok': False, 'state': 'source-unreadable'})
+    assert json.loads((tmp_path / 'private' / 'device-pin.json').read_text(encoding='utf-8'))['grant']['servedTo'] is None

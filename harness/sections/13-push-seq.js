@@ -46,10 +46,10 @@ ok(r&&r.res===false&&r.sent.length===1&&r.stored==='3','a 409 without a usable s
 r=await scenario('foreign',[{status:409,body:{ok:false,state:'foreign-device'}},{status:200,body:{ok:true}}],0,{empty:true});
 ok(r&&r.res===false&&r.sent.length===1&&r.sent[0].seq===1,'foreign-device: exactly one request, no retry ('+(r&&r.sent.length)+')');
 ok(r&&r.stored===null&&!r.last,'foreign-device: no seq adopted, never marked synced');
-ok(r&&r.banner===BANNER,'foreign-device: the banner says so ("'+(r&&r.banner)+'")');
+ok(r&&r.banner===BANNER+' Restore code: '+r.id.slice(-6).toUpperCase(),'foreign-device: the banner says so, with this install\'s restore code (v159) ("'+(r&&r.banner)+'")');
 if(r){let again;r.C.pushDeviceLogs().then(v=>{again=v});r.C.schedulePush();await settle();
  ok(again===false&&r.sent.length===1,'foreign-device: nothing more is pushed this session (a later push, a scheduled one)')}
 // v156: while the PC is not pinned yet, it refuses a stale id once, then names it foreign on the adopted retry
 r=await scenario('adopted then foreign',[{status:409,body:{ok:false,state:'stale-seq',seq:40}},{status:409,body:{ok:false,state:'foreign-device'}}],0,{empty:true});
-ok(r&&r.res===false&&r.sent.map(s=>s.seq).join()==='1,41'&&r.banner===BANNER,'stale-seq then foreign-device on the retry: stops there with the banner ('+(r&&r.sent.map(s=>s.seq).join())+')');
+ok(r&&r.res===false&&r.sent.map(s=>s.seq).join()==='1,41'&&r.banner.startsWith(BANNER),'stale-seq then foreign-device on the retry: stops there with the banner ('+(r&&r.sent.map(s=>s.seq).join())+')');
 };

@@ -167,7 +167,8 @@ I didn't type.
 - No browser end-to-end tests in CI: the harness stubs the DOM. Visual checks are manual (headless Edge).
 - Inline `onclick` handlers rule out a strict Content-Security-Policy; delegated listeners would allow one.
 - One phone per install. Since v156 the PC's mirror is pinned to one browser install: any other browser's push is
-  refused (re-pairing is a PC-side command), and there is no multi-device merge.
+  refused (re-pairing is a PC-side command), and there is no multi-device merge. A phone that lost its data is
+  restored from the PC's copy after a PC-side grant (v159, `docs/operations.md`).
 - `localStorage` is capped at a few MB. A full store shows a banner, but old history isn't archived
   automatically yet.
 - The PC side assumes Windows for process flags and scheduling (Task Scheduler, a Startup launcher).

@@ -16,6 +16,8 @@
 # v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
 # --trigger=meal, or a poke to the run in flight); the local draft (draft-food.py) is the fallback while
 # that is off (private/server.json autofill.perMeal), the claude CLI is missing, or a failed count backed off.
+# v159: POST /restore -> the mirror's keys, once, to the install a PC-side grant names (tools/device-pin.py
+# --grant-restore); the pin moves when that install pushes the restored store (pin_common).
 # Every POST must carry the right Content-Type and the X-Train-Client header (push-logs: JSON alone, for
 # sendBeacon), and an Origin, when sent, must be allowed (private/server.json, else same-host): a page on
 # another origin can't make a browser send either without a CORS preflight, which this server never grants.
@@ -132,6 +134,7 @@ UPLOAD_TYPES   = ('image/', 'video/', 'application/octet-stream')
 # and a cross-origin page can't send application/json without a preflight anyway.
 POST_RULES = {'/push-logs':    (('application/json',), False),
               '/request-fill': (('application/json',), True),
+              '/restore':      (('application/json',), True),   # v159: a granted install fetches the PC's copy
               '/upload-food':  (UPLOAD_TYPES, True),
               '/upload-car':   (UPLOAD_TYPES, True),
               '/upload-video': (UPLOAD_TYPES, True)}
@@ -662,6 +665,46 @@ class Handler(SimpleHTTPRequestHandler):
             except OSError:
                 pass
 
+    def _restore(self):
+        """v159: POST /restore {device}. Served once, to the install a PC-side grant names (tools/device-pin.py
+        --grant-restore <code>): the mirror's (or the granted day's snapshot's) `ls` plus the mirror's current seq.
+        The grant is marked used before the answer is sent; the pin moves on that install's next push of the restored
+        store (pin_common.check_push). 403 {state} without a usable grant; nothing is changed then."""
+        try:
+            n = int(self.headers.get('Content-Length', ''))
+        except ValueError:
+            self.send_error(411); return
+        if n <= 0 or n > RESTORE_BODY_MAX:
+            self.send_error(413); return
+        body = self.rfile.read(n)
+        self._body_pending = len(body) != n
+        try:
+            device = json.loads(body).get('device')
+            if not pin_common.valid_device_id(device):
+                raise ValueError
+        except Exception:
+            self.send_error(400); return
+        with LOCK:
+            try:
+                pin = pin_common.load_pin(APP_DIR)
+            except pin_common.PinError as ex:
+                server_error('restore refused: %s' % ex)
+                self._json(503, {'ok': False, 'state': 'pin-unreadable'}); return
+            refusal, grant = pin_common.restore_decision(pin, device)
+            if refusal:
+                self._json(403, {'ok': False, 'state': refusal}); return
+            src = _restore_source(grant)
+            stored = food_common.read_json(DEVICE, retries=1)
+            seq = stored.get('seq') if isinstance(stored, dict) and is_seq(stored.get('seq')) else None
+            if src is None or seq is None:
+                server_error('restore for %s: the %s is missing or unreadable - grant kept' % (device, 'snapshot ' + grant['from'] if grant.get('from') else 'mirror'))
+                self._json(503, {'ok': False, 'state': 'source-unreadable'}); return
+            if not pin_common.save_pin(APP_DIR, pin_common.served_state(pin, device, seq)):
+                server_error('restore for %s: marking the grant used failed - not served' % device)
+                self._json(503, {'ok': False, 'state': 'pin-write'}); return
+            ls, pushed_at, label = src
+        self._json(200, {'ok': True, 'source': label, 'pushedAt': pushed_at, 'seq': seq, 'ls': ls})
+
     def _post(self):
         route = self.path.split('?')[0]
         if route not in POST_RULES:
@@ -679,6 +722,8 @@ class Handler(SimpleHTTPRequestHandler):
             if self._drain_body(MAX_BODY):   # no payload is used, but it must leave the connection
                 self._request_fill()
             return
+        if route == '/restore':
+            self._restore(); return
         try:
             n = int(self.headers.get('Content-Length', ''))
         except ValueError:
@@ -714,7 +759,7 @@ class Handler(SimpleHTTPRequestHandler):
                 server_error('push refused: %s (fix it or run tools/device-pin.py --clear)' % ex)
                 self._json(503, {'ok': False, 'state': 'pin-unreadable'}); return
             refusal, pin_new = pin_common.check_push(pin, device, stored_seq is not None and data['seq'] < stored_seq,
-                                                     data['ls'])
+                                                     data['ls'], seq=data['seq'])
             if refusal:
                 if pin_new is not None and not pin_common.save_pin(APP_DIR, pin_new):
                     server_error('push: recording a stale-seq id in device-pin.json failed')
@@ -735,6 +780,17 @@ class Handler(SimpleHTTPRequestHandler):
         self._count_or_draft(data.get('ls') or {})
         maybe_spawn_summary(data.get('ls') or {})   # v144: never raises (logs to summary.log)
         maybe_spawn_car(data.get('ls') or {})       # v150: never raises (logs to car.log)
+
+RESTORE_BODY_MAX = 4096   # {"device": id} - nothing else is read
+
+def _restore_source(grant):
+    """The store a restore serves: the mirror, or that day's snapshot (grant 'from'). -> (ls, pushedAt, label) or
+    None when it is missing or unreadable."""
+    path = DEVICE if not grant.get('from') else os.path.join(SNAPSHOT_DIR, 'device-logs-%s.json' % grant['from'])
+    d = food_common.read_json(path, retries=1)
+    if not isinstance(d, dict) or not isinstance(d.get('ls'), dict):
+        return None
+    return d['ls'], d.get('pushedAt'), ('snapshot-' + grant['from']) if grant.get('from') else 'mirror'
 
 def fill_log(msg):
     try:

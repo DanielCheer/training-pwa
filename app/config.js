@@ -65,12 +65,14 @@ function cfgFail(msg){
 
 /* Persistent in-app banners (stacked at the top, one per id; showing an id again updates it). tone
    'error' stays until reload; 'warn' has a dismiss button. */
-function appBanner(id,msg,tone){
+function appBanner(id,msg,tone,action){ // v159: action = {label, run} adds one button (the refused-device banner's Restore)
  try{let box=document.getElementById('banners');
   if(!box){box=document.createElement('div');box.id='banners';box.className='banners';document.body.appendChild(box)}
   let b=document.getElementById('banner-'+id);
   if(!b){b=document.createElement('div');b.id='banner-'+id;b.setAttribute('role','alert');box.appendChild(b)}
   b.className='banner '+(tone==='warn'?'warn':'error');b.textContent=msg;
+  if(action){const a=document.createElement('button');a.type='button';a.className='banner-act';a.textContent=action.label;
+   a.onclick=action.run;b.appendChild(a)}
   if(tone==='warn'){const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Dismiss');
    x.onclick=()=>b.remove();b.appendChild(x)}
  }catch(e){console.error('banner '+id+': '+msg)}}

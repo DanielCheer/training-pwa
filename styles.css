@@ -186,6 +186,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .banner{display:flex;align-items:center;gap:10px;justify-content:space-between;font:700 12px/1.5 -apple-system,sans-serif;padding:calc(9px + env(safe-area-inset-top)) 14px 9px;color:#fff;background:#7F1D1D}
 .banner.warn{background:#5A3A06}
 .banner button{color:#fff;font-size:14px;padding:4px 8px;background:transparent}
+.banner .banner-act{flex:none;font-size:12px;font-weight:700;border:1px solid rgba(255,255,255,.6);border-radius:8px;white-space:nowrap}
 
 /* v128 Money tab */
 .mrow{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:7px 0;border-top:1px solid var(--bd)}

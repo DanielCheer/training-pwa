@@ -334,7 +334,48 @@ const FOREIGN_DEVICE_MSG='This browser is not the paired device. Nothing was sen
 function blockPush(){
  pushBlocked=true;clearTimeout(pushTO);pushTO=null;
  console.error('push refused: '+FOREIGN_DEVICE_MSG);
- appBanner('foreign-device',FOREIGN_DEVICE_MSG,'error')}
+ const id=localStorage.getItem(DEVICE_ID_KEY),code=restoreCode(id); // v159: no stored id = nothing to restore to
+ if(code)appBanner('foreign-device',FOREIGN_DEVICE_MSG+' Restore code: '+code,'error',{label:'Restore from PC',run:()=>requestRestore()});
+ else appBanner('foreign-device',FOREIGN_DEVICE_MSG,'error')}
+/* v159: restore this install from the PC's copy. The owner reads the code off the banner and runs, on the PC,
+   `python tools/device-pin.py --grant-restore <code>`; "Restore from PC" then POSTs /restore, which serves the
+   mirror's keys once to this install. They replace this browser's dj- keys (its own dj-device-id stays), dj-push-seq
+   becomes the mirror's seq LAST (a restore that stopped half way can never confirm itself), and the page reloads;
+   its next push (seq + 1) is the restored store, which moves the PC's pin here. A server older than v159 answers
+   404: the banner says so and nothing changes. */
+function restoreCode(id){return typeof id=='string'&&DEVICE_ID_RX.test(id)&&/^[0-9a-z]{6}$/i.test(id.slice(-6))?id.slice(-6).toUpperCase():null}
+const RESTORE_MSGS={
+ unsupported:'The PC\'s server cannot restore yet (it needs a restart after the update). Nothing changed.',
+ refused:'The PC has not allowed this yet. On the PC run: python tools/device-pin.py --grant-restore CODE — then tap Restore again.',
+ offline:'Could not reach the PC. Nothing changed.',
+ bad:'The PC sent something that is not a restore. Nothing changed.',
+ full:'This browser\'s storage is full: the restore did not finish. Free space, then ask the PC for a new grant.',
+ error:'The PC could not serve the restore (see serve-error.log). Nothing changed.'};
+function requestRestore(){
+ const id=localStorage.getItem(DEVICE_ID_KEY),code=restoreCode(id);
+ if(!code)return Promise.resolve('no-id');
+ if(!confirm('Replace everything in this browser with the PC\'s copy of the paired phone\'s data?'))return Promise.resolve('cancelled');
+ return fetch('restore',{method:'POST',headers:{'Content-Type':'application/json',...CLIENT_HEADERS},body:JSON.stringify({device:id})})
+  .then(r=>{
+   if(r.status===404)return 'unsupported';
+   if(r.status===403)return 'refused';
+   if(!r.ok)return 'error';
+   return r.json().then(applyRestore,()=>'bad')},()=>'offline')
+  .then(res=>{
+   if(res==='restored'){location.reload();return res}
+   console.error('restore: '+res);
+   appBanner('restore',RESTORE_MSGS[res].replace('CODE',code),'warn');return res})}
+/* Apply a /restore answer {ls:{key: string}, seq}. -> 'restored' | 'bad' | 'full'. */
+function applyRestore(d){
+ if(!d||typeof d!='object'||!d.ls||typeof d.ls!='object'||!Number.isInteger(d.seq)||d.seq<0)return 'bad';
+ const keys=Object.keys(d.ls).filter(k=>k.startsWith('dj-')&&k!==DEVICE_ID_KEY&&k!=='dj-push-seq');
+ if(!keys.every(k=>typeof d.ls[k]=='string'))return 'bad';
+ const drop=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+  if(k&&k.startsWith('dj-')&&k!==DEVICE_ID_KEY&&!(k in d.ls))drop.push(k)}
+ drop.forEach(k=>{_lsMemo.delete(k);localStorage.removeItem(k)});
+ for(const k of keys)if(!lsSet(k,d.ls[k]))return 'full';
+ if(!lsSet('dj-push-seq',String(d.seq)))return 'full';
+ pushSeq=d.seq;return 'restored'}
 function pushDeviceLogs(retried){ // resolves true/false (v116: Count now must know the PC really has the latest log)
  if(!serverHas('push')||pushBlocked)return Promise.resolve(false);
  clearTimeout(pushTO);pushTO=null;

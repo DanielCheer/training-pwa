@@ -2,6 +2,30 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v159
+Server (restart `serve.py`) + app:
+- Restore the phone from the PC. Root cause: data flowed phone → PC only, so since v156 a wiped phone could be
+  refused but not repaired. The refused-device banner now shows a restore code (the install id's last 6 characters)
+  and a **Restore from PC** button. On the PC, `python tools/device-pin.py --grant-restore <code> [--from <date>]
+  [--minutes N]` writes a one-time grant (`grant` in `private/device-pin.json`, default 60 minutes).
+- `POST /restore {device}` (JSON + `X-Train-Client`, like every POST) serves the granted install the mirror's `ls`
+  (or that day's snapshot's) and the mirror's `seq`, once; `403 {state}` otherwise (no-grant, wrong-device,
+  grant-used, grant-expired) with nothing changed. The app replaces its `dj-` keys (keeping its own `dj-device-id`),
+  sets `dj-push-seq` last and reloads.
+- The pin moves to the restored install on its first push above the served seq that carries a log, not when the
+  restore is served: an answer that never arrived must not leave an empty install pinned. Until then that install's
+  pushes are refused `foreign-device`, never `stale-seq` (adopting the seq would let its empty store overwrite the
+  mirror).
+- Works against an older server: `/restore` is a 404 there, and the banner says the server needs a restart.
+Docs: `operations.md` (Restoring a phone that lost its data), `agent-contracts.md` §1 and §7, `threat-model.md`,
+`architecture.md`, README.
+Tests: pytest (7): no grant → 403; another install's id → 403, no client header → 403; granted → 200 once, then 403
+grant-used, the empty store's pushes refused foreign-device with the mirror byte-identical, the restored push → 200
+and the pin moved; from a snapshot; expired; bad codes and `--show`; an unreadable mirror keeps the grant. Harness
+P55 (new): the restored store renders the same day as the source and its next push is seq + 1 with its own id; old
+server / no grant / offline / malformed answers change nothing; a full store never sets the seq; the banner shows the
+code. P13's banner checks now include the code. No harness baseline change.
+
 ## v158
 PC (restart `serve.py`: it imports `food_common`) - the app only gets a comment change:
 - `inbox.py` is the one writer of `shared-log.json`. Root cause: the inbox was pruned by calendar date with no

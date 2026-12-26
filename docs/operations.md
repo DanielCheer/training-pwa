@@ -157,6 +157,27 @@ python tools/device-pin.py --clear   # unpin; the next push from an install with
   then open the app on the phone once. No restart needed (the server reads the pin on every push).
 - An unreadable `device-pin.json` refuses every push (`503`, a line in `serve-error.log`); `--clear` rewrites it.
 
+### Restoring a phone that lost its data (v159)
+
+Use this when the phone's home-screen app was reinstalled or its site data cleared: it opens empty and shows
+"This browser is not the paired device. … Restore code: K3X9QZ" with a **Restore from PC** button.
+
+```bash
+python tools/device-pin.py --grant-restore K3X9QZ                    # the current mirror (device-logs.json)
+python tools/device-pin.py --grant-restore K3X9QZ --from 2026-12-20  # or that day's snapshot in private/snapshots/
+python tools/device-pin.py --show                                    # the grant: open / served, waiting for its push
+```
+
+- Then tap **Restore from PC** on the phone and confirm. It replaces that browser's data with the PC's copy and
+  reloads; its next push moves the pin to it (`--show` names it, the grant is gone). Needs the v159 `serve.py`
+  (restarted); an older server answers "cannot restore yet" and nothing changes.
+- A grant is one use, for one code, for `--minutes` (default 60). A second tap after a success, a lost answer, an
+  expired grant or another browser's code all need a new grant; nothing on the phone changes until one is served.
+- A restore from a snapshot replaces the mirror at the restored install's first push (that is the point); the
+  mirror it replaced is then only in `device-logs.prev.json` (the restored push also becomes today's snapshot):
+  copy it aside first if it matters.
+- **Never rehearse this on the real phone** (rehearsing means wiping it); the tests run it against a temp-dir server.
+
 ## The inbox (v158)
 
 `shared-log.json` (PC → phone) is written only by `inbox.py` (docs/agent-contracts.md §2): the meal count and the

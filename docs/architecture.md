@@ -171,7 +171,7 @@ allowlist identical.
 | `car-log.py` | v150: **gas fills and odometer readings** — one headless `claude -p` call (Read only) per entry's photos, the checks against the sheet's own car summary, and one POST of the clean rows to the budget sheet's web app; anything uncertain goes back to the phone as a form (`car-state.json`). Rules in `car_common.py` (`load_car_cfg`, `car_work`, `validate_fill`, `fill_row`), shared with `serve.py` |
 | `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
 | `inbox.py` | v158: the **only writer of `shared-log.json`**: `add` (locked, shape-checked against what `app/sync.js` applies, `at`-stamped, prunes only acknowledged entries) for the scripts and chat sessions, `validate` (read-only report) |
-| `pin_common.py` | v156: the device pin's state file (`private/device-pin.json`) and its rule, shared by `serve.py` and `tools/device-pin.py` |
+| `pin_common.py` | v156: the device pin's state file (`private/device-pin.json`) and its rule, shared by `serve.py` and `tools/device-pin.py`; v159 the restore grant (`restore_code`, `restore_decision`) |
 | `food_common.py` | the helpers they share: `run_claude`, `append_inbox` (v158: called only through `inbox.py`; `file_lock`, the retention setting, the acknowledged-ids prune) and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
 The data paths, end to end:
@@ -182,7 +182,8 @@ The data paths, end to end:
   this file; it is never served. v155: each accepted push is also kept as that PC day's dated copy in
   `private/snapshots/` (the newest `snapshotDays`, default 90), never served. v156: the mirror is pinned to one
   install's `dj-device-id` (`pin_common.py`); any other browser gets `409 foreign-device`, never retried, and a
-  banner.
+  banner. v159: that banner's "Restore from PC" (`POST /restore`, after a PC-side grant) is the one PC → phone copy
+  of the whole store; the pin moves when the restored install pushes.
 - **PC → phone (inbox).** Agents append entries to `shared-log.json`. The app fetches it on load and on
   foreground and merges new entries by id: new meals, sets, weigh-ins, cardio, and patches to existing
   meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported. v157: one

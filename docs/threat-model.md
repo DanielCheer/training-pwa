@@ -70,7 +70,11 @@ pin. The app never retries a `foreign-device`, pushes nothing more that session 
 PC-side only (`python tools/device-pin.py --clear`); no tap in any browser can take over the mirror. Residual: until
 the phone's first v156 push pins it, a push without an id (an app older than v156) is still accepted as before; the
 v155 snapshots cover that window. An unreadable `device-pin.json` refuses every push (`503 pin-unreadable`, fail
-closed). Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
+closed). v159 **restore** (`POST /restore`) serves the whole mirror (including `dj-sheet-url`) to one install, so it
+is gated on the PC: only after `tools/device-pin.py --grant-restore <code>`, only to the install whose id ends in that
+6-character code, once, within the grant's minutes (default 60), under the same POST rules as every other endpoint.
+A tailnet client that knew a live code could pick an id ending in it; the code is shown only on the refused install's
+screen and the grant is short and single-use. The pin moves only when that install pushes the restored store. Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
 photo paths must match `food-photos/<safe name>`. Agents append to the inbox and never rewrite it.
 v150: the PC now WRITES to the budget sheet (`car-log.py`, through the script's POST with the key). Every row is
 checked in Python first (who paid, litres, dates, the odometer against the sheet's own readings), anything uncertain
