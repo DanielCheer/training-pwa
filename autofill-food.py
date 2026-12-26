@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
+import worker_common   # v188: the worker registry, paths and the draft wake rule
 import inbox   # v158: the one locked writer of shared-log.json
 from food_common import (MACROS, now_iso, formula_like, atomic_write as _atomic_write, read_json, RunLock,
                          load_nutrients as _load_nutrients, valid_num, fill_work, answered_ids,
@@ -51,11 +52,9 @@ DEVICE     = os.path.join(APP_DIR, 'device-logs.json')
 PREV       = os.path.join(APP_DIR, 'device-logs.prev.json')
 SHARED     = os.path.join(APP_DIR, 'shared-log.json')
 CONFIG     = config_path(APP_DIR)        # app/config.js: NUTRIENTS
-LOG        = os.path.join(APP_DIR, 'autofill.log')
-STATE      = os.path.join(APP_DIR, 'autofill-state.json')
-LOCK       = os.path.join(APP_DIR, 'autofill.lock')
-OFF        = os.path.join(APP_DIR, 'autofill.off')
-POKE       = os.path.join(APP_DIR, 'autofill.poke')   # serve.py touches it on every meal push/upload (activity)
+_P         = worker_common.WorkerPaths.of(APP_DIR, 'autofill')   # v188: one naming rule for every worker's files
+LOG, STATE, LOCK, OFF = _P.log, _P.state, _P.lock, _P.off
+POKE       = _P.poke   # serve.py touches it on every meal push/upload (activity)
 MAX_PASSES = 3                                        # a meal run re-counts when meals land mid-run, at most this often
 
 
@@ -148,7 +147,7 @@ def wait_quiet(quiet_s, cap_s=QUIET_MAX_S, clock=time.time, sleep=time.sleep, ac
 def wake_draft_fallback(ls):
     """After a failed Claude call: the local draft worker gives the waiting meals a ≈ number now."""
     try:
-        how = food_common.wake_draft(APP_DIR, ls, 'fallback')
+        how = worker_common.wake_draft(APP_DIR, ls, 'fallback')
         log('fallback: draft worker %s' % how)
     except Exception as ex:   # the count already failed loudly; a failed wake must not hide that
         log('ERROR: draft fallback failed: %r' % ex)

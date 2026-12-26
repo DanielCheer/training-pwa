@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
+import worker_common   # v188: the worker registry and paths
 import inbox   # v158: the one locked writer of shared-log.json
 import summary_common as sc
 from food_common import now_iso, read_json, RunLock, backoff_after_error, BACKOFF_KEYS, NO_BACKOFF
@@ -31,13 +32,10 @@ TRIGGER  = FLAGS.get('trigger', 'manual')
 DEVICE   = os.path.join(APP_DIR, 'device-logs.json')
 PREV     = os.path.join(APP_DIR, 'device-logs.prev.json')
 SHARED   = os.path.join(APP_DIR, 'shared-log.json')
-STATE    = os.path.join(APP_DIR, 'summary-state.json')
-AF_STATE = os.path.join(APP_DIR, 'autofill-state.json')
-DRAFT_STATE = os.path.join(APP_DIR, 'draft-state.json')
-AF_LOCK  = os.path.join(APP_DIR, 'autofill.lock')
-LOG      = os.path.join(APP_DIR, 'summary.log')
-LOCK     = os.path.join(APP_DIR, 'summary.lock')
-OFF      = os.path.join(APP_DIR, 'summary.off')
+_P, _AF  = worker_common.WorkerPaths.of(APP_DIR, 'summary'), worker_common.WorkerPaths.of(APP_DIR, 'autofill')   # v188
+STATE, LOG, LOCK, OFF = _P.state, _P.log, _P.lock, _P.off
+AF_STATE, AF_LOCK = _AF.state, _AF.lock
+DRAFT_STATE = worker_common.WorkerPaths.of(APP_DIR, 'draft').state
 CONFIG   = food_common.config_path(APP_DIR)
 CLAUDE_TIMEOUT = 300
 LOCK_STALE_S = 2 * CLAUDE_TIMEOUT + 300   # two calls (one retry) plus the wait for a meal count

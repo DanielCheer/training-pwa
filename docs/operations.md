@@ -63,7 +63,10 @@ phone-to-PC sync froze silently for days.
 It supervises a list of services (`services()`):
 
 - `serve.py` on its port.
-- A **separate Ollama instance** (`ollama-draft`) on `127.0.0.1:11435` for the local drafts. Its GPU is
+- A **separate Ollama instance** (`ollama-draft`) on `127.0.0.1:11435` for the local drafts. v188: the ports are
+  `private/server.json` `"ports": {"serve": 8000, "draft": 11435}` and the draft model `"draftModel"` (each optional;
+  the defaults are these values and `qwen3.8-27b-local`); a malformed entry is `FAULT ports-config` in the watchdog
+  (nothing starts), an exit with the reason from `serve.py`, and `config-error` in `draft-food.py`. Its GPU is
   `private/server.json` `draftGpu`: `{"uuid": "GPU-…", "name": "<as nvidia-smi prints it>", "pciId":
   "0000:2b:00.0", "minFreeMiB": N}` (pciId in the form Ollama's log uses; minFreeMiB = the free VRAM a
   draft needs before it loads the model: its measured full-offload footprint plus headroom). Missing or

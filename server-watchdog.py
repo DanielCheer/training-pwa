@@ -48,30 +48,38 @@ PYW = sys.executable if sys.executable.lower().endswith('pythonw.exe') \
 if not os.path.exists(PYW):
     PYW = sys.executable  # fall back to whatever launched us
 OLLAMA_EXE = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Ollama', 'ollama.exe')
-DRAFT_PORT = 11435
 sys.path.insert(0, APP)
 import food_common   # load_draft_gpu / nvidia_gpus / configured_gpu_problem: one GPU rule for watchdog + worker
+import worker_common   # v188: the ports (private/server.json "ports", defaults = 8000 / 11435)
 
 
-def draft_env(gpu):
-    """The draft Ollama's environment, pinned to the configured card by its uuid."""
+def draft_env(gpu, port):
+    """The draft Ollama's environment, pinned to the configured card by its uuid, on the configured port."""
     return {'CUDA_DEVICE_ORDER': 'PCI_BUS_ID', 'CUDA_VISIBLE_DEVICES': gpu['uuid'],
             'OLLAMA_VULKAN': '0', 'GGML_VK_VISIBLE_DEVICES': '-1',   # without these Ollama still sees the other card via Vulkan
-            'OLLAMA_HOST': '127.0.0.1:%d' % DRAFT_PORT, 'OLLAMA_KEEP_ALIVE': '1m',   # backstop only; draft-food.py sets keep_alive per request + unloads
+            'OLLAMA_HOST': '127.0.0.1:%d' % port, 'OLLAMA_KEEP_ALIVE': '1m',   # backstop only; draft-food.py sets keep_alive per request + unloads
             'OLLAMA_MAX_LOADED_MODELS': '1', 'OLLAMA_NUM_PARALLEL': '1'}
 
 
 def services():
     """The supervised services. The draft one carries its GPU from config (`gpu`), or `gpu_error` when the
     config is missing/bad - then it is never started (FAULT gpu-config), and there is no default card."""
-    draft = {'name': 'ollama-draft', 'port': DRAFT_PORT, 'cmd': [OLLAMA_EXE, 'serve'],
+    try:
+        ports, port_error = worker_common.load_ports(APP), None
+    except worker_common.WorkerConfigError as ex:   # v188: a bad "ports" entry starts nothing (FAULT ports-config)
+        ports, port_error = dict(worker_common.DEFAULT_PORTS), str(ex)
+    draft = {'name': 'ollama-draft', 'port': ports['draft'], 'cmd': [OLLAMA_EXE, 'serve'],
              'log': 'ollama-draft.log', 'off_file': 'draft.off', 'priority': BELOW_NORMAL_PRIORITY_CLASS}
     try:
         draft['gpu'] = food_common.load_draft_gpu(APP)
-        draft['env'] = draft_env(draft['gpu'])
+        draft['env'] = draft_env(draft['gpu'], ports['draft'])
     except food_common.GpuConfigError as ex:
         draft['gpu_error'] = str(ex)
-    return [{'name': 'serve.py', 'port': 8000, 'cmd': [PYW, 'serve.py']}, draft]
+    out = [{'name': 'serve.py', 'port': ports['serve'], 'cmd': [PYW, 'serve.py']}, draft]
+    if port_error:
+        for s in out:
+            s['port_error'] = port_error
+    return out
 
 
 def is_up(port):
@@ -122,6 +130,8 @@ def gpu_ok(devs, gpu):
 
 def start(svc):
     """Start one service detached; for a GPU service, prove it sees only the intended card."""
+    if svc.get('port_error'):
+        log("FAULT ports-config - %s not started: %s" % (svc['name'], svc['port_error'])); return
     if svc.get('gpu_error'):
         log("FAULT gpu-config - %s not started: %s" % (svc['name'], svc['gpu_error'])); return
     if not os.path.exists(svc['cmd'][0]):

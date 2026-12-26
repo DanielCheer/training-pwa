@@ -32,11 +32,8 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 def set_app_dir(app_dir):
     """Every on-disk path the server touches derives from the one app dir (set once, at startup)."""
-    global APP_DIR, PRIVATE_DIR, DEVICE, PREV, UPLOAD_DIR, FOOD_DIR, AUTOFILL, FILL_LOCK
-    global DRAFTER, DRAFT_STATE, DRAFT_LOCK, DRAFT_POKE, DRAFT_OFF, DRAFT_LOG, ALLOWED_ORIGINS, UPLOAD_BUDGET_FILE
-    global SHARED, FILL_STATE, FILL_POKE, FILL_OFF, FILL_LOG
-    global SUMMARIZER, SUMMARY_STATE, SUMMARY_LOCK, SUMMARY_OFF, SUMMARY_LOG
-    global CAR_DIR, CAR_WORKER, CAR_STATE, CAR_LOCK, CAR_POKE, CAR_OFF, CAR_LOG
+    global APP_DIR, PRIVATE_DIR, DEVICE, PREV, UPLOAD_DIR, FOOD_DIR, ALLOWED_ORIGINS, UPLOAD_BUDGET_FILE
+    global SHARED, WP, WLOG, CAR_DIR
     global SNAPSHOT_DIR, SNAPSHOT_DAYS, ERROR_LOG, ALLOWED_HOSTS
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
@@ -44,31 +41,11 @@ def set_app_dir(app_dir):
     PREV        = os.path.join(APP_DIR, 'device-logs.prev.json')
     UPLOAD_DIR  = os.path.join(APP_DIR, 'videos')
     FOOD_DIR    = os.path.join(APP_DIR, 'food-photos')
-    AUTOFILL    = os.path.join(APP_DIR, 'autofill-food.py')
-    FILL_LOCK   = os.path.join(APP_DIR, 'autofill.lock')   # written by autofill-food.py (carries staleAfter)
-    FILL_STATE  = os.path.join(APP_DIR, 'autofill-state.json')   # v138: its autoRetryAt = the Claude backoff
-    FILL_POKE   = os.path.join(APP_DIR, 'autofill.poke')    # touched on every meal push/upload: a live meal run counts again
-    FILL_OFF    = os.path.join(APP_DIR, 'autofill.off')
-    FILL_LOG    = os.path.join(APP_DIR, 'autofill.log')
     SHARED      = os.path.join(APP_DIR, 'shared-log.json')
-    DRAFTER     = os.path.join(APP_DIR, 'draft-food.py')    # v119: local-model draft for each new pending meal
-    DRAFT_STATE = os.path.join(APP_DIR, 'draft-state.json')
-    DRAFT_LOCK  = os.path.join(APP_DIR, 'draft.lock')
-    DRAFT_POKE  = os.path.join(APP_DIR, 'draft.poke')
-    DRAFT_OFF   = os.path.join(APP_DIR, 'draft.off')
-    DRAFT_LOG   = os.path.join(APP_DIR, 'draft.log')
-    SUMMARIZER    = os.path.join(APP_DIR, 'workout-summary.py')   # v144: the post-workout summary
-    SUMMARY_STATE = os.path.join(APP_DIR, 'summary-state.json')
-    SUMMARY_LOCK  = os.path.join(APP_DIR, 'summary.lock')
-    SUMMARY_OFF   = os.path.join(APP_DIR, 'summary.off')
-    SUMMARY_LOG   = os.path.join(APP_DIR, 'summary.log')
+    # v188: every worker's script / state / lock / poke / off / log by one rule, from the registry
+    WP          = worker_common.all_paths(APP_DIR)
+    WLOG        = {n: worker_common.make_log(p.log) for n, p in WP.items()}   # '<iso> [serve] msg' in that worker's log
     CAR_DIR    = os.path.join(PRIVATE_DIR, 'car-photos')   # v150: gas-fill / odometer photos - no GET route, ever
-    CAR_WORKER = os.path.join(APP_DIR, 'car-log.py')
-    CAR_STATE  = os.path.join(APP_DIR, 'car-state.json')    # written only by car-log.py; served no-store
-    CAR_LOCK   = os.path.join(APP_DIR, 'car.lock')
-    CAR_POKE   = os.path.join(APP_DIR, 'car.poke')
-    CAR_OFF    = os.path.join(APP_DIR, 'car.off')
-    CAR_LOG    = os.path.join(APP_DIR, 'car.log')
     SNAPSHOT_DIR = os.path.join(PRIVATE_DIR, 'snapshots')   # v155: one dated copy of the mirror per PC day (never served)
     ERROR_LOG  = os.path.join(APP_DIR, 'serve-error.log')     # v155: what the server could not do (a snapshot, a .prev)
     ALLOWED_ORIGINS = load_allowed_origins(os.path.join(PRIVATE_DIR, 'server.json'))
@@ -127,7 +104,6 @@ def load_snapshot_days(path):
         raise SystemExit('serve.py: %s "snapshotDays" must be a whole number >= 1' % path)
     return n
 
-set_app_dir(os.path.dirname(os.path.abspath(__file__)))
 MAX_BODY   = 2 * 1024 * 1024           # push-logs: full localStorage dump is ~100-200 KB worst case
 MAX_VIDEO  = 2 * 1024 * 1024 * 1024    # uploads: phone videos, be generous
 MAX_FOOD   = 15 * 1024 * 1024          # food photos: client downscales to ~1600px JPEG before upload
@@ -140,6 +116,8 @@ import summary_common  # v144: when a workout is due its summary (the same rule 
 import budget_common  # v128: the budget sheet web app client (Money tab)
 import car_common     # v150: the car photo name and "what needs doing" rules (shared with car-log.py)
 import pin_common     # v156: which browser install may replace the mirror (private/device-pin.json)
+import worker_common  # v188: the worker registry (paths, state files, logs, spawns), the ports
+set_app_dir(os.path.dirname(os.path.abspath(__file__)))   # after the imports: the worker paths come from worker_common
 MONEY_CACHE_S  = 60    # s a month summary is reused: the Money tab re-fetches on every open
 _money_cache   = {}    # month -> (fetched epoch s, reply)
 FILL_MIN_GAP   = 60    # s between button-triggered runs
@@ -306,8 +284,8 @@ function fail(job,why){
 # service worker never intercepts them, so they are always fresh (tests/test_sw_registry.py: never in sw.js SHELL,
 # and every state file the app fetches is listed here). LIVE_DIRS = photo / video folders, also never cached.
 SHELL_FILES  = {'', 'index.html', 'manifest.json', 'styles.css'}
-STATE_FILES  = {'shared-log.json', 'autofill-state.json', 'draft-state.json', 'summary-state.json',
-                'money.json', 'car-state.json'}   # v185: server-synced.json (the retired Sheet sync's channel) is gone
+STATE_FILES  = {'shared-log.json', 'money.json'} | worker_common.state_files()   # v188: every registered worker's state file
+# (v185: server-synced.json, the retired Sheet sync's channel, is gone)
 PAGE_FILES   = {'sw.js', 'upload'}   # the worker script itself (the browser fetches it past the worker) and the upload page
 PUBLIC_FILES = SHELL_FILES | STATE_FILES | PAGE_FILES
 LIVE_DIRS    = ('food-photos/', 'videos/')
@@ -440,7 +418,7 @@ class Handler(SimpleHTTPRequestHandler):
             if (rel == '' or rel.endswith('.html') or rel in ('sw.js', 'manifest.json')
                     or rel.startswith('app/') or rel.startswith('data/') or rel.endswith('.css')):
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
-            elif rel in ('money.json', 'car-state.json'):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
+            elif rel in ('money.json', os.path.basename(WP['car'].state)):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
                 self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
@@ -660,7 +638,7 @@ class Handler(SimpleHTTPRequestHandler):
         400 stale snapshot. The app then polls autofill-state.json for the result."""
         global _fill_last
         with LOCK:
-            if food_common.lock_live(FILL_LOCK):   # the same RunLock rule the agents use; autofill's own lock is the real guard
+            if food_common.lock_live(WP['autofill'].lock):   # the same RunLock rule the agents use; autofill's own lock is the real guard
                 self._json(409, {'ok': False, 'state': 'running'}); return
             wait = FILL_MIN_GAP - (time.time() - _fill_last)
             if wait > 0:
@@ -671,9 +649,7 @@ class Handler(SimpleHTTPRequestHandler):
                 age = None
             if age is None or age > FRESH_PUSH_S:
                 self._json(400, {'ok': False, 'state': 'stale-snapshot', 'ageS': None if age is None else round(age)}); return
-            subprocess.Popen([sys.executable, AUTOFILL, APP_DIR, '--trigger=request'], cwd=APP_DIR,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0))
+            food_common.spawn_detached(APP_DIR, os.path.basename(WP['autofill'].script), 'request')
             _fill_last = time.time()
         self._json(202, {'ok': True, 'state': 'started'})
 
@@ -686,15 +662,11 @@ class Handler(SimpleHTTPRequestHandler):
     def _maybe_spawn_draft(self, ls):
         """Wake draft-food.py if a pending meal needs a draft (a queued photo whose file already landed
         counts). A run in flight gets draft.poke instead, so a meal logged mid-run is picked up before it
-        exits (food_common.wake_draft - the rule autofill-food.py's fallback uses too)."""
+        exits (worker_common.wake_draft - the rule autofill-food.py's fallback uses too)."""
         try:
-            food_common.wake_draft(APP_DIR, ls, 'push')
+            worker_common.wake_draft(APP_DIR, ls, 'push')
         except Exception as ex:   # loud in the draft log, but the push already succeeded
-            try:
-                with open(DRAFT_LOG, 'a', encoding='utf-8') as f:
-                    f.write('%s [serve] ERROR: draft spawn failed: %r\n' % (food_common.now_iso(), ex))
-            except OSError:
-                pass
+            WLOG['draft']('ERROR: draft spawn failed: %r' % ex)
 
     def do_POST(self):
         self._body_pending = True   # cleared once the request body has been read in full
@@ -857,11 +829,7 @@ def _restore_source(grant):
     return d['ls'], d.get('pushedAt'), ('snapshot-' + grant['from']) if grant.get('from') else 'mirror'
 
 def fill_log(msg):
-    try:
-        with open(FILL_LOG, 'a', encoding='utf-8') as f:
-            f.write('%s [serve] %s\n' % (food_common.now_iso(), msg))
-    except OSError:
-        pass
+    WLOG['autofill'](msg)   # v188: worker_common.make_log
 
 def maybe_spawn_fill(ls):
     """v138: Claude counts each meal as it lands. True when Claude has it (a meal run spawned, a live run poked,
@@ -870,9 +838,9 @@ def maybe_spawn_fill(ls):
     missing, or a failed count set a backoff (autofill-state.json autoRetryAt) that has not passed."""
     try:
         cfg = food_common.load_autofill_cfg(APP_DIR)
-        if not cfg or not cfg['perMeal'] or os.path.exists(FILL_OFF) or not os.path.exists(AUTOFILL):
+        if not cfg or not cfg['perMeal'] or os.path.exists(WP['autofill'].off) or not os.path.exists(WP['autofill'].script):
             return False
-        st = food_common.read_json(FILL_STATE, retries=0)
+        st = food_common.read_json(WP['autofill'].state, retries=0)
         if food_common.claude_backed_off(st):
             return False
         if not food_common.find_claude():
@@ -882,12 +850,7 @@ def maybe_spawn_fill(ls):
         ready, _, _ = food_common.fill_work(ls, entries, find_photo=lambda d, e: food_common.uploaded_photo(APP_DIR, d, e))
         if not ready:
             return True
-        with open(FILL_POKE, 'a'):
-            pass
-        os.utime(FILL_POKE, None)   # activity: a waiting or running meal run counts again
-        if food_common.lock_live(FILL_LOCK):
-            return True
-        food_common.spawn_detached(APP_DIR, 'autofill-food.py', 'meal')
+        worker_common.spawn_if_work(APP_DIR, WP['autofill'], 'meal')   # the poke = activity: a waiting or running meal run counts again
         return True
     except food_common.AutofillConfigError as ex:
         fill_log('ERROR: %s - the local draft covers new meals' % ex); return False
@@ -895,11 +858,7 @@ def maybe_spawn_fill(ls):
         fill_log('ERROR: meal count spawn failed: %r - the local draft covers it' % ex); return False
 
 def summary_log(msg):
-    try:
-        with open(SUMMARY_LOG, 'a', encoding='utf-8') as f:
-            f.write('%s [serve] %s\n' % (food_common.now_iso(), msg))
-    except OSError:
-        pass
+    WLOG['summary'](msg)   # v188: worker_common.make_log
 
 # v144: ONE re-armable timer for the next moment a workout could become due its summary (lastSetAt + idleMin, or
 # a backoff's autoRetryAt). Armed on every push and at server start; a fire re-reads device-logs.json and checks
@@ -932,17 +891,16 @@ def maybe_spawn_summary(ls, now=None, trigger='push', timer=threading.Timer):
     fails because of it."""
     try:
         cfg = summary_common.load_summary_cfg(APP_DIR)
-        if not cfg or not cfg['enabled'] or os.path.exists(SUMMARY_OFF) or not os.path.exists(SUMMARIZER):
+        if not cfg or not cfg['enabled'] or os.path.exists(WP['summary'].off) or not os.path.exists(WP['summary'].script):
             arm_summary_timer(None); return 'off'
-        due, why, next_at = summary_common.summary_due(ls, food_common.read_json(SUMMARY_STATE, retries=0),
-                                                       food_common.read_json(FILL_STATE, retries=0), cfg, now,
+        due, why, next_at = summary_common.summary_due(ls, food_common.read_json(WP['summary'].state, retries=0),
+                                                       food_common.read_json(WP['autofill'].state, retries=0), cfg, now,
                                                        summary_common.inbox_view(APP_DIR, ls))   # v175: a lost summary is re-sent
         if not due:
             arm_summary_timer(next_at, now, timer); return 'not-due:' + why
         arm_summary_timer(None)
-        if food_common.lock_live(SUMMARY_LOCK):
+        if worker_common.spawn_if_work(APP_DIR, WP['summary'], trigger, poke=False) == 'running':
             return 'running'
-        food_common.spawn_detached(APP_DIR, 'workout-summary.py', trigger)
         summary_log('spawned workout-summary.py (%s)' % trigger)
         return 'spawned'
     except summary_common.SummaryConfigError as ex:
@@ -951,16 +909,12 @@ def maybe_spawn_summary(ls, now=None, trigger='push', timer=threading.Timer):
         summary_log('ERROR: summary spawn failed: %r' % ex); return 'error'
 
 def car_log(msg):
-    try:
-        with open(CAR_LOG, 'a', encoding='utf-8') as f:
-            f.write('%s [serve] %s\n' % (food_common.now_iso(), msg))
-    except OSError:
-        pass
+    WLOG['car'](msg)   # v188: worker_common.make_log
 
 def car_posted_since(t):
     """True when car-log.py posted a row to the budget sheet after epoch second t (car-state.json lastPostAt):
     a cached month summary from before that would show the card without the new fill."""
-    st = food_common.read_json(CAR_STATE, retries=0)
+    st = food_common.read_json(WP['car'].state, retries=0)
     at = food_common.parse_iso(st.get('lastPostAt')) if isinstance(st, dict) else None
     return bool(at and at.timestamp() >= int(t))   # lastPostAt has whole seconds: the same second counts as after
 
@@ -972,21 +926,17 @@ def maybe_spawn_car(ls, trigger='push', popen=None):
     -> 'off' | 'none' | 'poked' | 'spawned' | 'error'. Never raises: a push or upload never fails because of it."""
     try:
         cfg = car_common.load_car_cfg(APP_DIR)
-        if not cfg or not cfg['enabled'] or os.path.exists(CAR_OFF) or not os.path.exists(CAR_WORKER):
+        if not cfg or not cfg['enabled'] or os.path.exists(WP['car'].off) or not os.path.exists(WP['car'].script):
             return 'off'
-        st = food_common.read_json(CAR_STATE, retries=0)
+        st = food_common.read_json(WP['car'].state, retries=0)
         work = car_common.car_work(ls, st, lambda name: os.path.isfile(os.path.join(CAR_DIR, name)))
         reads = work['read']
-        if reads and (food_common.claude_backed_off(st) or food_common.claude_backed_off(food_common.read_json(FILL_STATE, retries=0))):
+        if reads and (food_common.claude_backed_off(st) or food_common.claude_backed_off(food_common.read_json(WP['autofill'].state, retries=0))):
             reads = []
         if not reads and not work['post']:
             return 'none'
-        with open(CAR_POKE, 'a'):
-            pass
-        os.utime(CAR_POKE, None)   # a live run re-scans before it exits
-        if food_common.lock_live(CAR_LOCK):
+        if worker_common.spawn_if_work(APP_DIR, WP['car'], trigger, popen=popen) == 'poked':   # a live run re-scans before it exits
             return 'poked'
-        (popen or food_common.spawn_detached)(APP_DIR, 'car-log.py', trigger)
         car_log('spawned car-log.py (%s: %d to read, %d to post)' % (trigger, len(reads), len(work['post'])))
         return 'spawned'
     except car_common.CarConfigError as ex:
@@ -1004,9 +954,14 @@ def make_server(app_dir=None, port=8000):
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(description='Serve the training app (loopback only).')
-    ap.add_argument('--port', type=int, default=8000)
+    ap.add_argument('--port', type=int, default=None, help='default: private/server.json "ports".serve, else 8000')
     ap.add_argument('--dir', default=None, help="app dir to serve (default: this file's folder)")
     a = ap.parse_args()
+    if a.port is None:
+        try:
+            a.port = worker_common.load_ports(os.path.abspath(a.dir) if a.dir else APP_DIR)['serve']   # v188
+        except worker_common.WorkerConfigError as ex:
+            sys.exit('serve.py: %s' % ex)   # fail loud: the watchdog logs FAULT ports-config for the same entry
     srv = make_server(a.dir, a.port)
     _summary_timer_fired('start')   # v144: a workout left idle while the server was down is summarised now (or the timer armed)
     print(f"serving {APP_DIR} on 127.0.0.1:{a.port} (static allowlist + POST /push-logs + /upload)"

@@ -1170,19 +1170,3 @@ def spawn_detached(app_dir, script, trigger):
     subprocess.Popen([sys.executable, os.path.join(app_dir, script), app_dir, '--trigger=' + trigger], cwd=app_dir,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0))
-
-
-def wake_draft(app_dir, ls, trigger, popen=None):
-    """Wake draft-food.py when a pending meal needs a draft: a run in flight gets draft.poke instead.
-    -> 'off' | 'none' | 'poked' | 'spawned'. The one rule serve.py (fallback after a push or upload) and
-    autofill-food.py (fallback after a failed count) share."""
-    if os.path.exists(os.path.join(app_dir, 'draft.off')) or not os.path.exists(os.path.join(app_dir, 'draft-food.py')):
-        return 'off'
-    ready, _ = draft_work(ls, read_json(os.path.join(app_dir, 'draft-state.json'), retries=0),
-                          find_photo=lambda d, e: uploaded_photo(app_dir, d, e))
-    if not ready:
-        return 'none'
-    if lock_live(os.path.join(app_dir, 'draft.lock')):
-        open(os.path.join(app_dir, 'draft.poke'), 'a').close(); return 'poked'
-    (popen or spawn_detached)(app_dir, 'draft-food.py', trigger)
-    return 'spawned'

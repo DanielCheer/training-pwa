@@ -104,7 +104,7 @@ append-only inbox the phone merges by id. Details: [architecture](docs/architect
 index.html  styles.css  sw.js  manifest.json   the shell
 app/        engine: config, diagrams, schedule, plan, food, sync, main
 data/       the person and the program (a fictional demo persona in this repo)
-serve.py  server-watchdog.py  autofill-food.py  draft-food.py  food_common.py  budget-apps-script.gs
+serve.py  server-watchdog.py  autofill-food.py  draft-food.py  food_common.py  worker_common.py  budget-apps-script.gs
 harness/    vm-based JS harness           tests/   pytest (server, agents, shell consistency)
 docs/       architecture, contracts, operations, design decisions, threat model
 ```

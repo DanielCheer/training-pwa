@@ -2,6 +2,19 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v188 (serve.py restart; the watchdog's port change takes effect at its next restart)
+- `worker_common.py`: the worker registry (`WORKERS`, one line per background worker) and `WorkerPaths` (script,
+  state file, lock, poke, off switch and log by one naming rule), one log maker (`make_log`), one `spawn_if_work`, and
+  `wake_draft` (moved from `food_common`). `serve.py` iterates the registry: 21 per-worker globals, three log
+  functions and three copies of the poke-lock-spawn sequence are gone, and `STATE_FILES` takes every worker's state
+  file from the registry. The four workers take their own paths from it.
+- Ports and the draft model are owner config: `private/server.json` `"ports": {"serve", "draft"}` and `"draftModel"`,
+  defaults = today's values (8000, 11435, `qwen3.8-27b-local`), so the live file needs no change. A malformed entry
+  is `FAULT ports-config` in the watchdog (nothing starts), an exit with the reason from `serve.py`, and
+  `config-error` in `draft-food.py`. `DRAFT_HOST` / `DRAFT_MODEL` env overrides stay.
+- Tests: `tests/test_workers.py` (every registered worker's state file is served and network-only; each worker's
+  paths come from the registry; spawns; ports and model; the watchdog).
+
 ## v187
 - One copy of every constant the phone and the PC scripts both read: `app/config.js` holds them in ONE strict-JSON
   block, `SHARED` (`LOAD_TYPES`, `BW_MAX`, `SECTIONS`, `FOOD_DAY_ROLL_HOUR`, `FOOD_BACKDATE_DAYS`, `NUTRIENTS`,

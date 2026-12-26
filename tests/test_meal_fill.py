@@ -16,6 +16,7 @@ import pytest
 
 from conftest import load_script, REPO, write_server_json, claude_stream
 import food_common as fc
+import worker_common
 
 D = '2026-12-08'
 
@@ -139,7 +140,7 @@ MEAL = [{'id': 'f-1', 'n': 'chicken rice bowl', 'pending': True, 'at': '2026-12-
 def test_a_limit_sets_auto_retry_at_from_the_reset_and_wakes_the_draft_not_claude(tmp_path, monkeypatch):
     af = make_app(tmp_path, MEAL)
     woke = []
-    monkeypatch.setattr(af.food_common, 'wake_draft', lambda app_dir, ls, trigger: woke.append((trigger, sorted(ls))) or 'spawned')
+    monkeypatch.setattr(af.worker_common, 'wake_draft', lambda app_dir, ls, trigger: woke.append((trigger, sorted(ls))) or 'spawned')
     calls = []
     monkeypatch.setattr(af, 'run_claude', lambda p: calls.append(p) or (None, LIMIT))
     before = (tmp_path / 'shared-log.json').read_bytes()
@@ -179,7 +180,7 @@ def test_after_auto_retry_at_passes_the_meal_trigger_runs_claude_again(tmp_path,
 
 def test_other_errors_back_off_and_double(tmp_path, monkeypatch):
     af = make_app(tmp_path, MEAL, trigger='task')
-    monkeypatch.setattr(af.food_common, 'wake_draft', lambda *a: 'none')
+    monkeypatch.setattr(af.worker_common, 'wake_draft', lambda *a: 'none')
     monkeypatch.setattr(af, 'run_claude', lambda p: (None, 'claude timed out after 600s'))
     t0 = datetime.now(timezone.utc)
     assert af.main() == 1
@@ -196,7 +197,7 @@ def test_skips_carry_forward_between_runs(tmp_path, monkeypatch):
                                                                   {'id': 'f-2', 'kcal': 1, 'p': 1, 'c': 1, 'f': 1}]), None))
     assert af.main() == 0
     # the next run has f-1 pending still but says nothing about it (a Claude error): the duplicateOf stays
-    monkeypatch.setattr(af.food_common, 'wake_draft', lambda *a: 'none')
+    monkeypatch.setattr(af.worker_common, 'wake_draft', lambda *a: 'none')
     monkeypatch.setattr(af, 'run_claude', lambda p: (None, 'claude error: boom'))
     assert af.main() == 1
     assert {'id': 'f-1', 'reason': 'estimator-skip: duplicate', 'duplicateOf': 'c-x'} in state(tmp_path)['skipped']
@@ -293,7 +294,7 @@ LS = {'dj-foodlog-' + D: json.dumps(MEAL)}
 
 def go(ls=LS):
     if not serve.maybe_spawn_fill(ls):
-        fc.wake_draft(serve.APP_DIR, ls, 'push')
+        worker_common.wake_draft(serve.APP_DIR, ls, 'push')
 
 
 def test_a_new_meal_spawns_the_claude_meal_run_not_the_draft(route, tmp_path):

@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import budget_common
 import car_common as cc
 import food_common
+import worker_common   # v188: the worker registry and paths
 from food_common import read_json, RunLock, backoff_after_error, BACKOFF_KEYS, NO_BACKOFF, claude_backed_off
 
 ARGS     = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -32,12 +33,9 @@ APP_DIR  = (ARGS[0] if ARGS else None) or os.path.dirname(os.path.abspath(__file
 TRIGGER  = FLAGS.get('trigger', 'manual')
 DEVICE   = os.path.join(APP_DIR, 'device-logs.json')
 PREV     = os.path.join(APP_DIR, 'device-logs.prev.json')
-STATE    = os.path.join(APP_DIR, 'car-state.json')
-AF_STATE = os.path.join(APP_DIR, 'autofill-state.json')
-LOG      = os.path.join(APP_DIR, 'car.log')
-LOCK     = os.path.join(APP_DIR, 'car.lock')
-OFF      = os.path.join(APP_DIR, 'car.off')
-POKE     = os.path.join(APP_DIR, 'car.poke')
+_P       = worker_common.WorkerPaths.of(APP_DIR, 'car')   # v188: one naming rule for every worker's files
+STATE, LOG, LOCK, OFF, POKE = _P.state, _P.log, _P.lock, _P.off, _P.poke
+AF_STATE = worker_common.WorkerPaths.of(APP_DIR, 'autofill').state
 PHOTO_REL = 'private/car-photos'          # relative to the app dir (v160: the Claude call runs in it and may Read only it)
 CAR_DIR  = os.path.join(APP_DIR, *PHOTO_REL.split('/'))
 CLAUDE_TIMEOUT = 300

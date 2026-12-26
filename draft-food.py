@@ -39,6 +39,7 @@ from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
+import worker_common   # v188: the worker registry and paths; the draft port and model (private/server.json)
 from food_common import (MACROS, now_iso, atomic_write, read_json, RunLock, load_nutrients, valid_num,
                          pending_food_entries, draft_inputs, draft_work, config_path, defaults_path, load_defaults,
                          uploaded_photo, load_draft_gpu, nvidia_gpus, GpuConfigError, meal_group)
@@ -51,14 +52,17 @@ DEVICE   = os.path.join(APP_DIR, 'device-logs.json')
 PREV     = os.path.join(APP_DIR, 'device-logs.prev.json')
 SHARED   = os.path.join(APP_DIR, 'shared-log.json')
 CONFIG   = config_path(APP_DIR)   # app/config.js: NUTRIENTS
-STATE    = os.path.join(APP_DIR, 'draft-state.json')
-LOG      = os.path.join(APP_DIR, 'draft.log')
-LOCK     = os.path.join(APP_DIR, 'draft.lock')
-POKE     = os.path.join(APP_DIR, 'draft.poke')
-OFF      = os.path.join(APP_DIR, 'draft.off')
+_P       = worker_common.WorkerPaths.of(APP_DIR, 'draft')   # v188: one naming rule for every worker's files
+STATE, LOG, LOCK, POKE, OFF = _P.state, _P.log, _P.lock, _P.poke, _P.off
 
-DRAFT_HOST        = os.environ.get('DRAFT_HOST', 'http://127.0.0.1:11435')
-DRAFT_MODEL       = os.environ.get('DRAFT_MODEL', 'qwen3.8-27b-local')
+# v188: the port and the model are owner config (private/server.json "ports".draft, "draftModel"; defaults in
+# worker_common); a malformed entry is a config-error in main(), never a guessed default.
+try:
+    _PORT, _MODEL, CFG_ERROR = worker_common.load_ports(APP_DIR)['draft'], worker_common.load_draft_model(APP_DIR), None
+except worker_common.WorkerConfigError as _ex:
+    _PORT, _MODEL, CFG_ERROR = worker_common.DEFAULT_PORTS['draft'], worker_common.DEFAULT_DRAFT_MODEL, str(_ex)
+DRAFT_HOST        = os.environ.get('DRAFT_HOST', 'http://127.0.0.1:%d' % _PORT)
+DRAFT_MODEL       = os.environ.get('DRAFT_MODEL', _MODEL)
 DRAFT_MAX_SIDE    = 896     # px; a 1600 px photo is ~12k vision tokens and overflows the context
 DRAFT_NUM_CTX     = 8192
 DRAFT_NUM_PREDICT = 900
@@ -491,6 +495,9 @@ def main():
         return 0
     nutrients = load_nutrients(CONFIG)
     st = load_state()
+    if CFG_ERROR:
+        log('ERROR: ' + CFG_ERROR)
+        save_state(st, 'config-error', error=CFG_ERROR); return 1
     if not nutrients:
         log('ERROR: NUTRIENTS config not found in ' + CONFIG)
         save_state(st, 'config-error', error='NUTRIENTS not found in app/config.js'); return 1
