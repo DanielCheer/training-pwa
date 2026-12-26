@@ -2,6 +2,19 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v161
+App:
+- A guardrail hold stays a hold after the lift has history (owner's decision 5). Root cause: the v112 rule "logged
+  history beats every seed" returned before the hold branch, so a lift with `TARGETS[name].hold` showed "go up" or
+  "beat the reps" from its first logged set and the guardrail vanished. `targetFor` now checks the hold first: with
+  history it reads "hold ~<last top weight> · <reason> — keep conservative", without it the seed (or "establish
+  light"); never `go-up` / `beat-reps`. The hold ends by removing it from `TARGETS`. The workout summary's context
+  reads the same function, so it gets the hold too.
+Docs: `design-decisions.md` (A guardrail hold beats logged history), the `TARGETS` comment in `data/program.js`.
+Tests: harness P56 (new): for every `TARGETS` name with a hold, no history → its seed; a prior set of `REP_CAP`+ reps
+or fewer → still `hold` at the last top weight with the reason in the text; a non-hold lift with the same history
+still goes up / beats the reps. No harness baseline change (no pinned snapshot date shows a hold lift with history).
+
 ## v160
 PC only (no restart: each worker is spawned fresh and imports `food_common`):
 - Headless Claude calls are sandboxed. Root cause: `run_claude` set the built-in tools but inherited everything

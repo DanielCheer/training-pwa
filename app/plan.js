@@ -11,7 +11,7 @@
    Fix: derive the target from the LAST LOGGED SESSION, using DJ's own progression rule — every set
    to failure at 5–6 reps, and when you get REP_CAP reps the weight goes up. So: hit 7+ → last
    weight + inc; otherwise repeat the weight and try to beat the reps. Seeds stay as the fallback
-   for lifts with no history. Works on the signed bw axis too: assisted −25 × 12 → −20 (less
+   for lifts with no history. A guardrail hold (TARGETS[name].hold) is not a seed: it wins over history (v161). Works on the signed bw axis too: assisted −25 × 12 → −20 (less
    assist), which is exactly the right direction. */
 function incFor(name){const t=TARGETS[name];return (t&&t.inc)||5}
 /* v152: a warm-up / hold set (`wu: true`, e.g. a 35 s hold with a 25 lb plate before the working sets) is logged and
@@ -40,18 +40,22 @@ function targetFor(name,sk){
  const T=(kind,weight,html,col)=>({kind,weight:weight==null?null:weight,unit:weight==null?null:unit,html,col,text:html.replace(/<[^>]*>/g,'')});
  const w=Math.min(Math.max(wkNow-BUILD_START,0),PHW[BUILD_PHASE]-1); // weeks into Build (0-based)
  const wkTag=inBuild?(PHW[BUILD_PHASE]>1?` <span style="color:${MU};font-weight:600">· wk ${w+1} of Build</span>`:''):` <span style="color:${MU};font-weight:600">· working weight</span>`;
- /* Real logged history beats every seeded number below — including a stale guardrail hold,
-    since what he actually lifted IS the current truth. Seeds/guardrails only apply with no history. */
+ /* v161 (decision 5): a guardrail hold is a reason NOT to progress, not a starting number, so it wins over logged
+    history until it is removed from TARGETS (that is where the decision to end it belongs). With history it holds the
+    last top weight; without, its seed (or "establish light"). It never returns go-up / beat-reps. */
  const hist=lastTopSetByName(name);
+ if(tg&&tg.hold){
+  const hw=hist?hist.weight:tg.t0;
+  return T('hold',hw,(hw!=null?'hold ~'+fmtTarget(name,hw):hist?'hold steady':'establish light')
+    +` <span style="color:${MU};font-weight:600">· ${typeof tg.hold=='string'?tg.hold+' — ':''}keep conservative</span>`,'var(--or)');
+ }
+ /* Real logged history beats every seeded number below: what he actually lifted IS the current truth. */
  if(hist){
   if(c.effort==='sec')return T('time',hist.weight,(hist.weight!=null?fmtTarget(name,hist.weight)+' · ':'')+'beat '+hist.sec+' s'
     +` <span style="color:${MU};font-weight:600">· hold longer before adding load</span>`,'var(--gr)'); // a hold progresses in TIME, never by the reps rule
   const earned=(hist.reps||0)>=REP_CAP,val=hist.weight+(earned?incFor(name):0);
   return T(earned?'go-up':'beat-reps',val,fmtTarget(name,val)+` <span style="color:${MU};font-weight:600">· ${earned?'you hit '+hist.reps+' last time — go up':'beat '+(hist.reps||'?')+' reps at this weight'}</span>`,'var(--gr)');
  }
- if(tg&&tg.hold)                                // guardrail lift (a string hold is the reason shown) — conservative, never ramp
-  return T('hold',tg.t0,(tg.t0!=null?'hold ~'+fmtTarget(name,tg.t0):'establish light')
-    +` <span style="color:${MU};font-weight:600">· ${typeof tg.hold=='string'?tg.hold+' — ':''}keep conservative</span>`,'var(--or)');
  if(tg&&tg.t0!=null){                           // seeded → current-week ramped number
   const val=tg.t0+(tg.inc||0)*w;
   // a NEGATIVE bw target is assistance (v106): progress is the assist shrinking, so say so instead of a week tag

@@ -149,3 +149,15 @@ litres × price.
 
 **Why.** The program changes often. A hardcoded copy of a config value looks right until the next change,
 then silently disagrees with it.
+
+## A guardrail hold beats logged history
+
+**Decision (v161, owner's decision 5).** A lift whose `TARGETS` entry has `hold` always shows a hold: with history at
+the last top weight ("hold ~<weight> · <reason> — keep conservative"), without it at its seed (or "establish light").
+It never says "go up" or "beat the reps". The hold ends when it is removed from `TARGETS`. Every other lift keeps the
+v112 rule: logged history beats the seed.
+
+**Why.** A hold is a reason not to progress (an injury, a rehab dose), not a starting number. The v112 rule put
+history first for every lift, which was right for seeds and wrong for holds: the first logged set made the guardrail
+vanish without anyone deciding to end it. The PC's workout summary reads the same `targetFor`, so it gets the hold
+too.

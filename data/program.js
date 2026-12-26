@@ -66,7 +66,8 @@ const MUSCLE_GROUPS={
 };
 
 /* Build-phase 🎯 seeds — t0 = week-1 load in the exercise's own log unit, inc = per-week bump,
-   hold = never ramp (the string is the reason shown). Logged history always beats the seed. */
+   hold = never ramp (the string is the reason shown). Logged history beats the seed, never a hold (v161):
+   a hold stays until it is removed from here. */
 const TARGETS={
  "Barbell Bench Press":{t0:135,inc:5},
  "Barbell Back Squat":{t0:185,inc:5},
