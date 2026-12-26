@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v173
+App:
+- New icon files, same three names: the same figure, in Bronze on paper (recoloured from each file's own pixels,
+  so the glyph and its edges are unchanged). A phone that already added the app keeps its old home-screen
+  icon; it does not need to be re-added.
+Server (needs a `serve.py` restart to take effect):
+- The video upload page (`/upload`) takes the app's palette (light, Bronze button and progress bar) and prints
+  each picked file's name as text (`textContent`), never as markup (S8).
+Docs:
+- README screenshots retaken from the static demo (fictional data) in the new theme.
+Tests: `tests/test_upload_page.py` (new): every colour on the upload page is a styles.css token value, its text
+and button meet AA, the status is a word, and the page's own script run under Node with a markup-like file name
+keeps it as text.
+
 ## v172
 App:
 - Body map: a third step, "also works", where the day has secondary-muscle data (the other muscles a custom

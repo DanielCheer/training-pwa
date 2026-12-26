@@ -10,10 +10,10 @@ every day, and every change ships with a test harness that proves what it did no
 **Live demo:** https://danielcheer.github.io/training-pwa/ (fictional data, stored only in your browser).
 
 <p>
-  <img src="docs/img/home.png" width="200" alt="Home tab (screenshot predates v141; retake): the block timeline and goal bars derived from the weigh-in log">
-  <img src="docs/img/plan-exercise.png" width="200" alt="Workout tab (was Plan; screenshot needs a retake): an exercise open with its animated diagram, a target from history and the plate picker">
-  <img src="docs/img/session-picker.png" width="200" alt="Workout tab (was Plan; screenshot needs a retake): today's gym-session picker above the day's sections">
-  <img src="docs/img/log-pending.png" width="200" alt="Meals tab (was Log; screenshot needs a retake): a counted meal, a pending one, and Meal History">
+  <img src="docs/img/home.png" width="200" alt="Home tab: the block timeline, the last workout summary, and goal bars derived from the weigh-in log">
+  <img src="docs/img/plan-exercise.png" width="200" alt="Workout tab: an exercise open with its animated diagram, a target from history and the set log">
+  <img src="docs/img/session-picker.png" width="200" alt="Workout tab: the day picker, the body map, and today's gym-session picker above the day's sections">
+  <img src="docs/img/log-pending.png" width="200" alt="Meals tab: today against target, a counted meal, a pending one, and Meal History">
 </p>
 
 More: [the week](docs/img/week.png) · [meal history](docs/img/meal-history.png) · [status strip](docs/img/status-strip.png)
