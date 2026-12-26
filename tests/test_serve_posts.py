@@ -465,3 +465,99 @@ def test_reads_wait_for_a_claude_backoff_but_posts_do_not(server, tmp_path, monk
     assert serve.maybe_spawn_car(ls, popen=lambda *a: spawned.append(a)) == 'none'
     ls = {'dj-car-log': json.dumps([car_entry(photos=0, confirmed={'paid': 0, 'pumpTotal': 5, 'litres': 4})])}
     assert serve.maybe_spawn_car(ls, popen=lambda *a: spawned.append(a)) == 'spawned'
+
+
+# ---------- v155: dated PC snapshots of the mirror; atomic .prev ----------
+
+def snapshots(app_dir):
+    d = app_dir / 'private' / 'snapshots'
+    return sorted(p.name for p in d.iterdir() if p.name.startswith('device-logs-')) if d.exists() else []
+
+
+def test_a_push_keeps_todays_snapshot_and_a_second_push_replaces_it(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(serve, 'local_day', lambda: '2026-12-25')
+    status, body = push(server, {**PUSH, 'seq': 40})
+    assert status == 200 and body['snapshot'] is True
+    assert snapshots(tmp_path) == ['device-logs-2026-12-25.json']
+    assert push(server, {**PUSH, 'seq': 41, 'ls': {'dj-bw-log': '["later"]'}})[0] == 200
+    assert snapshots(tmp_path) == ['device-logs-2026-12-25.json'], 'one file per PC day'
+    snap = (tmp_path / 'private' / 'snapshots' / 'device-logs-2026-12-25.json').read_bytes()
+    assert snap == (tmp_path / 'device-logs.json').read_bytes(), "the day's last push, byte for byte"
+    assert json.loads(snap)['seq'] == 41
+
+
+def test_snapshots_are_pruned_by_count_to_snapshot_days(server, tmp_path, monkeypatch):
+    import datetime as dt
+    (tmp_path / 'private' / 'snapshots' / 'manual-2026-12-25').mkdir(parents=True)
+    (tmp_path / 'private' / 'snapshots' / 'notes.txt').write_text('kept', encoding='utf-8')
+    day0 = dt.date(2026, 1, 1)
+    for i in range(91):
+        monkeypatch.setattr(serve, 'local_day', lambda d=day0 + dt.timedelta(days=i): d.isoformat())
+        assert push(server, {**PUSH, 'seq': 100 + i})[0] == 200
+    names = snapshots(tmp_path)
+    assert len(names) == serve.SNAPSHOT_DAYS == 90
+    assert names[0] == 'device-logs-2026-01-02.json' and names[-1] == 'device-logs-2026-04-01.json', 'the oldest went'
+    assert (tmp_path / 'private' / 'snapshots' / 'manual-2026-12-25').is_dir(), 'a hand-made folder is never pruned'
+    assert (tmp_path / 'private' / 'snapshots' / 'notes.txt').exists()
+
+
+def test_snapshot_days_comes_from_server_json(tmp_path):
+    (tmp_path / 'private').mkdir()
+    cfg = tmp_path / 'private' / 'server.json'
+    assert serve.load_snapshot_days(str(cfg)) == serve.SNAPSHOT_DAYS_DEFAULT == 90
+    cfg.write_text(json.dumps({'allowedOrigins': []}), encoding='utf-8')
+    assert serve.load_snapshot_days(str(cfg)) == 90
+    cfg.write_text(json.dumps({'snapshotDays': 7}), encoding='utf-8')
+    assert serve.load_snapshot_days(str(cfg)) == 7
+    for bad in (0, -1, 1.5, '30', True, None):
+        cfg.write_text(json.dumps({'snapshotDays': bad}), encoding='utf-8')
+        with pytest.raises(SystemExit):
+            serve.load_snapshot_days(str(cfg))
+
+
+def test_an_equal_seq_retry_leaves_prev_byte_identical(server, tmp_path):
+    assert push(server, {**PUSH, 'seq': 40, 'ls': {'dj-bw-log': '["A"]'}})[0] == 200
+    assert not (tmp_path / 'device-logs.prev.json').exists(), 'nothing to rotate on the first push'
+    assert push(server, {**PUSH, 'seq': 41, 'ls': {'dj-bw-log': '["B"]'}})[0] == 200
+    prev = (tmp_path / 'device-logs.prev.json').read_bytes()
+    assert json.loads(prev)['ls'] == {'dj-bw-log': '["A"]'}
+    assert push(server, {**PUSH, 'seq': 41, 'ls': {'dj-bw-log': '["C"]'}})[0] == 200, 'equal seq (a retry, or after a beacon)'
+    assert (tmp_path / 'device-logs.prev.json').read_bytes() == prev, '.prev is not turned into a copy of the current push'
+    assert json.loads((tmp_path / 'device-logs.json').read_text(encoding='utf-8'))['ls'] == {'dj-bw-log': '["C"]'}
+    assert push(server, {**PUSH, 'seq': 42, 'ls': {'dj-bw-log': '["D"]'}})[0] == 200
+    assert json.loads((tmp_path / 'device-logs.prev.json').read_text(encoding='utf-8'))['ls'] == {'dj-bw-log': '["C"]'}
+
+
+def test_an_unreadable_mirror_is_never_rotated_over_a_good_prev(server, tmp_path):
+    assert push(server, {**PUSH, 'seq': 40})[0] == 200
+    assert push(server, {**PUSH, 'seq': 41})[0] == 200
+    good = (tmp_path / 'device-logs.prev.json').read_bytes()
+    (tmp_path / 'device-logs.json').write_text('{torn', encoding='utf-8')
+    assert push(server, {**PUSH, 'seq': 42})[0] == 200
+    assert (tmp_path / 'device-logs.prev.json').read_bytes() == good
+
+
+def test_a_failed_snapshot_is_logged_and_the_push_still_succeeds(server, tmp_path, monkeypatch):
+    import food_common
+    real = food_common.os.replace
+
+    def refuse_snapshots(src, dst):
+        if 'snapshots' in str(dst):
+            raise PermissionError(13, 'held open', str(dst))
+        return real(src, dst)
+    monkeypatch.setattr(food_common.os, 'replace', refuse_snapshots)
+    status, body = push(server, {**PUSH, 'seq': 40})
+    assert status == 200 and body['ok'] is True and body['snapshot'] is False
+    assert json.loads((tmp_path / 'device-logs.json').read_text(encoding='utf-8'))['seq'] == 40, 'the mirror was written'
+    assert snapshots(tmp_path) == []
+    assert not [p for p in (tmp_path / 'private' / 'snapshots').iterdir() if p.suffix == '.tmp'], 'no temp file left behind'
+    log = (tmp_path / 'serve-error.log').read_text(encoding='utf-8')
+    assert 'snapshot' in log and 'failed' in log
+
+
+def test_snapshots_are_never_served(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(serve, 'local_day', lambda: '2026-12-25')
+    assert push(server, {**PUSH, 'seq': 40})[0] == 200
+    for path in ('/private/snapshots/device-logs-2026-12-25.json', '/snapshots/device-logs-2026-12-25.json',
+                 '/device-logs.prev.json', '/serve-error.log'):
+        assert get_status(server, path) == 404, path

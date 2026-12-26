@@ -175,7 +175,8 @@ The data paths, end to end:
 - **Phone → PC (device push).** After any change (4 s debounce), on load and on foreground, the app POSTs a
   snapshot of every `dj-` key to `/push-logs`. `serve.py` writes it atomically to `device-logs.json`
   (keeping the previous one) and refuses a snapshot whose `seq` is older than the stored one. Agents read
-  this file; it is never served.
+  this file; it is never served. v155: each accepted push is also kept as that PC day's dated copy in
+  `private/snapshots/` (the newest `snapshotDays`, default 90), never served.
 - **PC → phone (inbox).** Agents append entries to `shared-log.json`. The app fetches it on load and on
   foreground and merges new entries by id: new meals, sets, weigh-ins, cardio, and patches to existing
   meals or sets (`food-update`, `workout-update`, `food-move`). Unknown types are skipped, not imported.

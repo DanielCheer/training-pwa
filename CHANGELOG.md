@@ -2,6 +2,25 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v155
+Server (restart `serve.py`):
+- Dated PC snapshots of the device mirror. Every accepted push is also written, atomically, to
+  `private/snapshots/device-logs-<PC local date>.json` (the day's last push wins). The newest `snapshotDays` files are
+  kept (`private/server.json`, default 90), pruned by count, never by file age; only that file name is ever pruned.
+  Before this the only backup was one `.prev`, rotated on every push, so a second bad push destroyed the last good copy.
+- `device-logs.prev.json` rotates by an atomic replace and is skipped on an equal-`seq` retry (which used to turn `.prev`
+  into a copy of the current file). An unreadable mirror is never rotated over a good `.prev`.
+- A snapshot or `.prev` that cannot be written is a line in the new `serve-error.log`; the push still succeeds, and its
+  reply says `snapshot: false`.
+- `food_common.atomic_write_bytes` is the one atomic writer (the mirror used its own copy); it and `atomic_write` now
+  return False on any `OSError` from the replace instead of raising, as their docstrings said.
+App: cache bump only.
+Docs: `operations.md` (backups section, `serve-error.log`), `agent-contracts.md` §1, `architecture.md`,
+`threat-model.md` (the seq guard orders pushes; it never told devices apart).
+Tests: pytest (snapshot per day, prune by count to 90 with a moved clock, `snapshotDays` config, equal-seq `.prev`,
+unreadable mirror, failed snapshot → log + 200, snapshots never served, `atomic_write` never raises). Matrix:
+`docs/verification/v155-v159.md`.
+
 ## v154
 App:
 - Cache bump only, so the phone picks up a private data fix: the "3+3" shake chip is now "3+2" (3 scoops of whey

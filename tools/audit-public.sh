@@ -15,7 +15,7 @@ bad() { echo "FAIL: $*"; fail=1; }
 # 1. Expected list: the shell, the PC scripts, tests, docs. A new kind of file has to be added here on purpose.
 EXPECTED='^(\.gitattributes|\.gitignore|\.github/workflows/(ci|pages)\.yml|CHANGELOG\.md|LICENSE|README\.md'
 EXPECTED+='|index\.html|styles\.css|sw\.js|manifest\.json|app/[a-z]+\.js|data/(profile|program|overrides|seed)\.js'
-EXPECTED+='|icons/[a-z0-9-]+\.png|docs/[a-z-]+\.md|docs/img/[a-z-]+\.png'
+EXPECTED+='|icons/[a-z0-9-]+\.png|docs/[a-z-]+\.md|docs/img/[a-z-]+\.png|docs/verification/v[0-9]+-v[0-9]+\.md'
 EXPECTED+='|harness/harness\.js|harness/draft-calibration\.py|harness/baseline/demo\.json|harness/sections/[0-9]{2}-[a-z0-9-]+\.js'
 EXPECTED+='|tests/(conftest|test_[a-z_]+)\.py|tools/(precommit-pii|audit-public)\.sh'
 EXPECTED+='|(serve|server-watchdog|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common)\.py|(budget-)?apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt)$'

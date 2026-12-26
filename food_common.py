@@ -18,29 +18,47 @@ def now_iso():
     return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def atomic_write(path, data, prefix='.food-'):
-    """tmp + fsync + os.replace. Returns False (never raises) so callers can report write-error."""
+def atomic_write_bytes(path, data, prefix='.food-'):
+    """Write `data` (bytes) to path: tmp in the same folder + fsync + os.replace, retried while a reader holds the
+    destination open (Windows). Returns False, never raises (any OSError, any failed replace), so callers can report
+    write-error. The one copy of the rule: serve.py's device mirror, its .prev and its dated snapshots use it too."""
     try:
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=prefix, suffix='.tmp')
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix=prefix, suffix='.tmp')
     except OSError:   # missing / unwritable folder: report it like any other failed write
         return False
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=1)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
             f.flush(); os.fsync(f.fileno())
     except Exception:
-        try: os.unlink(tmp)
-        except OSError: pass
+        _unlink_quietly(tmp)
         return False
     for i in range(4):   # Windows: os.replace fails while a reader holds the dest open
         try:
             os.replace(tmp, path); return True
         except PermissionError:
             if i == 3:
-                try: os.unlink(tmp)
-                except OSError: pass
-                return False
+                break
             time.sleep(0.05)
+        except OSError:
+            break
+    _unlink_quietly(tmp)
+    return False
+
+
+def _unlink_quietly(path):
+    try: os.unlink(path)
+    except OSError: pass
+
+
+def atomic_write(path, data, prefix='.food-'):
+    """JSON-encode `data` and write it with atomic_write_bytes. Returns False (never raises) so callers can report
+    write-error."""
+    try:
+        raw = json.dumps(data, ensure_ascii=False, indent=1).encode('utf-8')
+    except (TypeError, ValueError):
+        return False
+    return atomic_write_bytes(path, raw, prefix)
 
 
 def read_json(path, retries=1):

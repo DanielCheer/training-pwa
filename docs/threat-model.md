@@ -56,8 +56,11 @@ paid model calls. Refused POSTs close the connection after a short lingering rea
 gets the error.
 
 **5. Corrupting the data.** Writes are atomic (temp file, fsync, replace, verify). A push older than the
-stored snapshot is refused (`409 stale-seq`), so a second device or a reset phone can't overwrite newer
-history. Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
+stored snapshot is refused (`409 stale-seq`), but that guard only orders pushes from one device: the app adopts the
+stored `seq` and retries, so before v156 a second browser or a reset phone with empty storage **could** replace the
+mirror on its second request. v155: every accepted push is also kept as a dated copy on the PC
+(`private/snapshots/device-logs-<date>.json`, the newest `snapshotDays` days, default 90) and `.prev` is no longer
+rotated on an equal-`seq` retry, so one bad push can no longer destroy the last good copy. Inbox entries are merged by id, field by field, with type checks; unknown entry types are skipped;
 photo paths must match `food-photos/<safe name>`. Agents append to the inbox and never rewrite it.
 v150: the PC now WRITES to the budget sheet (`car-log.py`, through the script's POST with the key). Every row is
 checked in Python first (who paid, litres, dates, the odometer against the sheet's own readings), anything uncertain

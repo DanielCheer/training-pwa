@@ -30,6 +30,27 @@ def test_atomic_write_reports_failure_instead_of_raising(tmp_path):
     assert sorted(f.name for f in tmp_path.iterdir()) == ['keep.json']
 
 
+def test_atomic_write_never_raises_when_the_replace_fails(tmp_path, monkeypatch):
+    """v155: the docstring's promise holds for any OSError from os.replace (a directory in the way, a locked file
+    that never frees), not only the retried PermissionError; the temp file is cleaned up and the target kept."""
+    p = tmp_path / 'keep.json'
+    p.write_text('{"keep": 1}', encoding='utf-8')
+
+    def boom(src, dst):
+        raise OSError(5, 'access denied', dst)
+    monkeypatch.setattr(fc.os, 'replace', boom)
+    assert fc.atomic_write(str(p), {'new': 1}) is False
+    assert fc.atomic_write_bytes(str(p), b'{}') is False
+    assert json.loads(p.read_text(encoding='utf-8')) == {'keep': 1}
+    assert sorted(f.name for f in tmp_path.iterdir()) == ['keep.json'], 'no .tmp left behind'
+
+
+def test_atomic_write_bytes_writes_the_exact_bytes(tmp_path):
+    p = tmp_path / 'mirror.json'
+    assert fc.atomic_write_bytes(str(p), b'{"seq": 1}\r\n', prefix='.m-') is True
+    assert p.read_bytes() == b'{"seq": 1}\r\n'
+
+
 def test_read_json_returns_none_for_missing_or_broken(tmp_path):
     assert fc.read_json(str(tmp_path / 'nope.json'), retries=0) is None
     (tmp_path / 'bad.json').write_text('{', encoding='utf-8')

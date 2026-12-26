@@ -29,8 +29,12 @@ foreground and right after End Workout; a backgrounded app flushes a pending pus
 - `seq` is a persisted counter. The server refuses a snapshot whose `seq` is lower than the stored one with
   `409 {"state": "stale-seq", "seq": N}`; the app adopts `N` and retries once. An equal `seq` (a retry) is
   accepted. `v` became 2 in v122, when `tueMode` was dropped.
-- `serve.py` keeps the previous snapshot as `device-logs.prev.json`. **Neither file is ever served**: the
-  snapshot contains `dj-sheet-url`, which is a credential for the owner's Google Sheet.
+- `serve.py` keeps the previous snapshot as `device-logs.prev.json` (v155: rotated atomically, and not on an
+  equal-`seq` retry, so `.prev` is never a copy of the current file). v155: it also keeps the day's last push as
+  `private/snapshots/device-logs-<PC local date>.json`, pruned by count to the newest `snapshotDays` (private/server.json,
+  default 90). The reply is `{ok, bytes, snapshot}`; `snapshot: false` means the dated copy failed (the reason is in
+  `serve-error.log`) while the push itself succeeded. **None of these files is ever served**: the snapshot contains
+  `dj-sheet-url`, which is a credential for the owner's Google Sheet.
 
 Reading it:
 

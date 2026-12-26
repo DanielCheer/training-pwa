@@ -7,6 +7,8 @@
 # Also POST /upload-food -> food-photos/ so meal pics ride with the food log (idempotent: the same bytes
 # again reuse the stored name; a landed photo wakes the draft worker).
 # Also POST /request-fill -> runs autofill-food.py now (the in-app "Count now" button).
+# v155: every accepted push is also kept as private/snapshots/device-logs-<PC date>.json (the day's last push; the
+# newest private/server.json snapshotDays, default 90, are kept) and the previous mirror rotates into .prev atomically.
 # v150: POST /upload-car -> private/car-photos/ (never served back); after a push or a car-photo upload with car
 # work (car_common.car_work), car-log.py reads the photos, checks the numbers and posts the fill to the budget sheet.
 # v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
@@ -31,6 +33,7 @@ def set_app_dir(app_dir):
     global SHARED, FILL_STATE, FILL_POKE, FILL_OFF, FILL_LOG
     global SUMMARIZER, SUMMARY_STATE, SUMMARY_LOCK, SUMMARY_OFF, SUMMARY_LOG
     global CAR_DIR, CAR_WORKER, CAR_STATE, CAR_LOCK, CAR_POKE, CAR_OFF, CAR_LOG
+    global SNAPSHOT_DIR, SNAPSHOT_DAYS, ERROR_LOG
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
     DEVICE      = os.path.join(APP_DIR, 'device-logs.json')
@@ -62,7 +65,10 @@ def set_app_dir(app_dir):
     CAR_POKE   = os.path.join(APP_DIR, 'car.poke')
     CAR_OFF    = os.path.join(APP_DIR, 'car.off')
     CAR_LOG    = os.path.join(APP_DIR, 'car.log')
+    SNAPSHOT_DIR = os.path.join(PRIVATE_DIR, 'snapshots')   # v155: one dated copy of the mirror per PC day (never served)
+    ERROR_LOG  = os.path.join(APP_DIR, 'serve-error.log')     # v155: what the server could not do (a snapshot, a .prev)
     ALLOWED_ORIGINS = load_allowed_origins(os.path.join(PRIVATE_DIR, 'server.json'))
+    SNAPSHOT_DAYS = load_snapshot_days(os.path.join(PRIVATE_DIR, 'server.json'))
     UPLOAD_BUDGET_FILE = os.path.join(PRIVATE_DIR, 'upload-budget.json')   # {date, bytes}: today's upload total
 
 def load_allowed_origins(path):
@@ -79,6 +85,25 @@ def load_allowed_origins(path):
     if not isinstance(origins, list) or not all(isinstance(o, str) and re.match(r'^https?://[^/\s]+$', o) for o in origins):
         raise SystemExit('serve.py: %s needs {"allowedOrigins": ["https://host[:port]", ...]}' % path)
     return frozenset(origins)
+
+SNAPSHOT_DAYS_DEFAULT = 90   # v155: dated mirror snapshots kept (private/server.json "snapshotDays" overrides)
+SNAPSHOT_RX = re.compile(r'^device-logs-(\d{4}-\d{2}-\d{2})\.json$')
+
+def load_snapshot_days(path):
+    """How many dated snapshots of the device mirror to keep: private/server.json "snapshotDays" (a whole number >= 1),
+    SNAPSHOT_DAYS_DEFAULT without the file or the key. A malformed value stops the server, like allowedOrigins: a
+    guess would either fill the disk or keep too few copies to recover from."""
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            cfg = json.load(f)
+    except FileNotFoundError:
+        return SNAPSHOT_DAYS_DEFAULT
+    if not isinstance(cfg, dict) or 'snapshotDays' not in cfg:
+        return SNAPSHOT_DAYS_DEFAULT
+    n = cfg['snapshotDays']
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+        raise SystemExit('serve.py: %s "snapshotDays" must be a whole number >= 1' % path)
+    return n
 
 set_app_dir(os.path.dirname(os.path.abspath(__file__)))
 MAX_BODY   = 2 * 1024 * 1024           # push-logs: full localStorage dump is ~100-200 KB worst case
@@ -114,7 +139,7 @@ def reserve_upload(n):
     with LOCK:
         if shutil.disk_usage(APP_DIR).free - n < DISK_FLOOR:
             return 'disk-floor'
-        day = time.strftime('%Y-%m-%d')
+        day = local_day()
         b = food_common.read_json(UPLOAD_BUDGET_FILE, retries=0)
         used = b['bytes'] if isinstance(b, dict) and b.get('date') == day and isinstance(b.get('bytes'), int) else 0
         if used + n > UPLOAD_DAY_BUDGET:
@@ -128,11 +153,45 @@ def refund_upload(n):
     """Give back the bytes of an upload that didn't land (same day only)."""
     with LOCK:
         b = food_common.read_json(UPLOAD_BUDGET_FILE, retries=0)
-        if isinstance(b, dict) and b.get('date') == time.strftime('%Y-%m-%d') and isinstance(b.get('bytes'), int):
+        if isinstance(b, dict) and b.get('date') == local_day() and isinstance(b.get('bytes'), int):
             food_common.atomic_write(UPLOAD_BUDGET_FILE, {'date': b['date'], 'bytes': max(0, b['bytes'] - n)}, prefix='.budget-')
 
 def is_seq(v):
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+def local_day():
+    """The PC's local date, YYYY-MM-DD (the upload budget's day and the snapshot's name). One function so a test
+    can move the clock."""
+    return time.strftime('%Y-%m-%d')
+
+def server_error(msg):
+    """One line in serve-error.log: something the server could not do that did not fail the request (a dated
+    snapshot, the .prev rotation). Never raises."""
+    try:
+        with open(ERROR_LOG, 'a', encoding='utf-8') as f:
+            f.write('%s %s\n' % (food_common.now_iso(), msg))
+    except OSError:
+        pass
+
+def write_snapshot(body):
+    """v155: keep the accepted push as private/snapshots/device-logs-<PC local date>.json (the day's last push wins),
+    then prune to the newest SNAPSHOT_DAYS dated files, counted by name, never by file age. Only that file name
+    pattern is ever pruned (a hand-made folder there is left alone). Atomic like the mirror. -> True, or False after
+    logging why (the push itself still succeeds)."""
+    try:
+        os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+    except OSError as ex:
+        server_error('snapshot: cannot create %s: %r' % (SNAPSHOT_DIR, ex)); return False
+    name = 'device-logs-%s.json' % local_day()
+    if not food_common.atomic_write_bytes(os.path.join(SNAPSHOT_DIR, name), body, prefix='.snap-'):
+        server_error('snapshot: writing %s failed' % name); return False
+    try:
+        dated = sorted(n for n in os.listdir(SNAPSHOT_DIR) if SNAPSHOT_RX.match(n))
+        for old in dated[:-SNAPSHOT_DAYS]:
+            os.unlink(os.path.join(SNAPSHOT_DIR, old))
+    except OSError as ex:
+        server_error('snapshot: pruning failed: %r' % ex)   # the new copy is on disk: still a success
+    return True
 
 def content_type_ok(header, accepted):
     mt = (header or '').split(';', 1)[0].strip().lower()
@@ -632,31 +691,27 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             self.send_error(400); return
         with LOCK:
-            # Never let an older snapshot replace a newer one: a phone that lost its dj-push-seq (cleared site
-            # data, a second device, a stale tab) would otherwise overwrite the log the PC agents read. Equal
-            # is fine (the same push retried). The client adopts the stored seq and retries once.
-            stored = food_common.read_json(DEVICE, retries=0)
+            # Never let an older snapshot replace a newer one (equal is fine: the same push retried, or the push
+            # after a sendBeacon flush, which sends seq+1 without advancing the phone's counter). The client adopts
+            # the stored seq and retries once, so this guard orders pushes; it does not tell devices apart.
+            try:
+                with open(DEVICE, 'rb') as f:
+                    stored_raw = f.read()
+                stored = json.loads(stored_raw)
+            except (OSError, ValueError):
+                stored_raw, stored = None, None
             stored_seq = stored.get('seq') if isinstance(stored, dict) and is_seq(stored.get('seq')) else None
             if stored_seq is not None and data['seq'] < stored_seq:
                 self._json(409, {'ok': False, 'state': 'stale-seq', 'seq': stored_seq}); return
-            if os.path.exists(DEVICE):
-                shutil.copyfile(DEVICE, PREV)  # junk-POST insurance
-            fd, tmp = tempfile.mkstemp(dir=APP_DIR, prefix='.device-logs-', suffix='.tmp')
-            with os.fdopen(fd, 'wb') as f:
-                f.write(body); f.flush(); os.fsync(f.fileno())
-            for i in range(4):  # Windows: os.replace fails if a reader holds the dest open
-                try:
-                    os.replace(tmp, DEVICE); break
-                except PermissionError:
-                    if i == 3:
-                        os.unlink(tmp); self.send_error(503); return
-                    time.sleep(0.05)
-        resp = json.dumps({"ok": True, "bytes": n}).encode()
-        self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(resp)))
-        self.end_headers()
-        self.wfile.write(resp)
+            # v155: the stored mirror becomes .prev (atomically), but not on an equal-seq retry: that would turn .prev
+            # into a copy of the current push. An unreadable mirror is never rotated over a good .prev.
+            if isinstance(stored, dict) and stored_seq != data['seq']:
+                if not food_common.atomic_write_bytes(PREV, stored_raw, prefix='.device-logs-'):
+                    server_error('push: rotating device-logs.prev.json failed (seq %s -> %s)' % (stored_seq, data['seq']))
+            if not food_common.atomic_write_bytes(DEVICE, body, prefix='.device-logs-'):
+                self.send_error(503); return
+            snap = write_snapshot(body)   # v155: the dated PC copy; a failure is logged, the push still succeeds
+        self._json(200, {"ok": True, "bytes": n, "snapshot": snap})
         self._count_or_draft(data.get('ls') or {})
         maybe_spawn_summary(data.get('ls') or {})   # v144: never raises (logs to summary.log)
         maybe_spawn_car(data.get('ls') or {})       # v150: never raises (logs to car.log)

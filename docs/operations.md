@@ -13,7 +13,8 @@ script derives its paths from its own location, so the folder can live anywhere.
     data/profile.js program.js overrides.js seed.js
     manifest.json
     food-defaults.md        shorthand → numbers for the meal estimator (required by autofill)
-    server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"]}
+    server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"], "snapshotDays": 90}
+    snapshots/              v155: device-logs-<YYYY-MM-DD>.json, the last push of each PC day (never served)
     summary-brief.md        the owner's rules for the post-workout summary (required by workout-summary.py)
     car-photos/             v150: gas-fill and odometer photos (never served; the evidence behind the sheet rows)
     harness/                private harness sections + the single-file baseline
@@ -123,6 +124,20 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
   `python car-log.py <scratch> --trigger=manual` on a seeded `device-logs.json`. `curl -i
   http://127.0.0.1:8011/private/car-photos/<name>` must be a 404.
 
+## Backups of the phone's data (v155)
+
+The phone is the source of truth; the PC keeps copies of what it pushed:
+
+- `device-logs.json`: the latest push. `device-logs.prev.json`: the one before it (not rotated by an equal-`seq` retry).
+- `private/snapshots/device-logs-<YYYY-MM-DD>.json`: the last push of each PC local day, written atomically after the
+  mirror. The newest `snapshotDays` files are kept (`private/server.json`, a whole number >= 1, default 90; a malformed
+  value stops the server); older ones are deleted by count, never by file age, and only files with that exact name
+  pattern are touched (a hand-made folder there, such as `manual-<date>/`, is left alone). About 0.3 MB a day.
+- A snapshot that cannot be written is a line in `serve-error.log` and `"snapshot": false` in the push reply; the push
+  still succeeds.
+- Check: `python -c "import json; print(json.load(open('private/snapshots/device-logs-<today>.json'))['seq'])"` equals
+  the same for `device-logs.json` after the phone's next push.
+
 ## Pausing things
 
 | File in `<app>` | Effect |
@@ -137,6 +152,7 @@ the last set), or from its one timer when that moment comes; see `docs/agent-con
 | File | Written by | Contents |
 |---|---|---|
 | `serve-access.log` | serve.py | one line per request |
+| `serve-error.log` | serve.py | v155: what the server could not do without failing the request (a dated snapshot, the `.prev` rotation) |
 | `server-watchdog.log` | watchdog | faults, restarts, daily heartbeat |
 | `ollama-draft.log` | the model server | its own log, rotated at 5 MB (the watchdog reads it for the GPU check); `ollama-3070.log` is the pre-v132 one |
 | `autofill.log`, `autofill-state.json` | autofill-food.py | one line per counted meal and errors with the call's cost; the status strip's state |
