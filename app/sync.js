@@ -114,7 +114,12 @@ function applySharedEntries(entries){
   appBanner('inbox-ledger','⚠ The record of what the PC already sent ('+IMPORTED_KEY+') could not be read, so nothing new was imported. Nothing was changed.','error');
   out.stopped='ledger unreadable';return out}
  const status=[]; // v175: [id, state, why] for the acknowledgement channel
- for(const e of entries){
+ /* v176: an entry that must wait for another one in the same file (a set under an exercise a later custom-session
+    defines, an update before its target) is tried again in the same sync once something else applied: passes repeat
+    while they make progress (each pass applies at least one entry, so at most one per entry). */
+ let todo=entries;
+ for(let pass=0,progress=true;progress&&todo.length&&!out.stopped;pass++){progress=false;const again=[];
+ for(const e of todo){
   if(!e||typeof e.id!='string'||imported.has(e.id))continue;
   if(e.type!==undefined&&!Object.prototype.hasOwnProperty.call(INBOX_HANDLERS,e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);status.push([e.id,'waiting','unknown type '+e.type+' (needs a newer app)']);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
   if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');status.push([e.id,'rejected','no valid date']);continue}
@@ -124,11 +129,15 @@ function applySharedEntries(entries){
    console.error('shared-log: '+(e.type||'meal')+' '+e.id+' failed ('+String(err&&err.message||err)+') — rejected, not retried');
    appBanner('inbox-error','⚠ An update from the PC could not be applied ('+(e.type||'meal')+' '+e.id+') and was skipped. Ask for it again.','warn');
    res=inRejected('threw')}
-  out.results.push({id:e.id,r:res.r,why:res.why});status.push([e.id,inboxStatusState(res),res.why]);
-  if(res.r==='retry')continue;
+  const row={id:e.id,r:res.r,why:res.why},at=pass?out.results.findIndex(x=>x.id===e.id):-1;
+  if(at>=0)out.results[at]=row;else out.results.push(row); // one result per entry: its last pass
+  status.push([e.id,inboxStatusState(res),res.why]);
+  if(res.r==='retry'){again.push(e);continue}
+  progress=true;
   imported.set(e.id,localDayKey());
   if(!saveImportedLedger(imported)){out.stopped='ledger not saved (store full)';break}
   Object.keys(res.t||{}).forEach(k=>{if(res.t[k]&&INBOX_TOUCH[k])out[INBOX_TOUCH[k]]=true})}
+ todo=again}
  if(!out.stopped&&(compactLedger(imported,entries)||imported.legacy)&&!saveImportedLedger(imported))out.stopped='ledger not saved (store full)';
  out.ledgerSize=imported.size;
  if(!saveInboxStatus(status,entries))console.error('shared-log: '+INBOX_STATUS_KEY+' not saved — the PC will see these entries as not yet acknowledged');
@@ -136,24 +145,17 @@ function applySharedEntries(entries){
 
 /* ── One handler per type (shapes: docs/agent-contracts.md §2) ── */
 function inboxWorkout(e){ // Claude-reported sets (e.g. told in chat) merge into the real workout log
- if(typeof e.exercise!='string')return inRetry('no exercise'); // as before v157: left unrecorded
  if(e.wu!==undefined&&typeof e.wu!='boolean'){console.error('shared-log: workout '+e.id+' wu must be true or false — not logged (a set is never guessed to be a warm-up or a working set)');return inRejected('wu')}
  const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
  if(wlog.some(x=>x&&x.id===e.id))return inNoop('already logged');
+ const {rec,problems,unknown}=validWorkoutEntry(e); // v176: the card's check (validSetInput)
+ if(unknown)return inRetry('"'+e.exercise+'" is not in the exercise library yet (a custom-session or day-edit entry defines it)'); // it may be defined by a later entry
+ if(problems.length){console.error('shared-log: workout '+e.id+' refused: '+problems.join('; '));return inRejected(problems.join('; '))}
  const wu=e.wu===true; // v152: a warm-up / hold set — logged, never a working set (isWorkSet)
- const extra={};
- if(e.unit=='lb'||e.unit=='in')extra.unit=e.unit;
- if(typeof e.ld=='string'&&LOAD_TYPES[e.ld])extra.ld=e.ld;
- if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))extra.plates={base:e.plates.base,side:e.plates.side};
- const timedIn=typeof e.sec=='number'&&isFinite(e.sec)&&e.sec>0;
+ if(e.plates&&typeof e.plates=='object'&&typeof e.plates.base=='number'&&Array.isArray(e.plates.side)&&e.plates.side.every(n=>typeof n=='number'))rec.plates={base:e.plates.base,side:e.plates.side};
  if(e.drops!==undefined){const d=validDrops(e.drops); // v136: drops ride on the set; never on a timed one, nor a warm-up (v152)
-  if(d&&!timedIn&&!wu)extra.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(!d?'malformed':timedIn?'on a timed set':'on a warm-up set')+' — the set is logged without them')}
- wlog.push({id:e.id,date:e.date,day:e.day||'',exercise:e.exercise,
-  weight:typeof e.weight=='number'?e.weight:null,
-  sets:typeof e.sets=='number'?e.sets:1,
-  reps:typeof e.reps=='number'?e.reps:null,
-  ...(timedIn?{sec:e.sec}:{}), // a timed hold (v127)
-  ...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...(wu?{wu:true}:{}),...extra,src:'c'});
+  if(d&&rec.sec==null&&!wu)rec.drops=d;else console.error('shared-log: workout '+e.id+' drops '+(!d?'malformed':rec.sec!=null?'on a timed set':'on a warm-up set')+' — the set is logged without them')}
+ wlog.push({...rec,...(typeof e.note=='string'&&e.note?{note:e.note}:{}),...(wu?{wu:true}:{}),src:'c'});
  return inboxSave('dj-workout-log',wlog,{workout:true})}
 function inboxWorkoutUpdate(e){ // correct an existing logged set in place, by entry id (weight/reps/unit/ld/note/plates; v152 wu)
  if(typeof e.target!='string')return inRejected('no target');
@@ -200,7 +202,7 @@ function inboxCardio(e){ // stairmaster/sauna minutes reported by Claude
  clog.push({id:e.id,date:e.date,activity:e.activity,min:e.min});
  return inboxSave('dj-cardio-log',clog,{cardio:true})}
 function inboxWeigh(e){ // Sunday fasted weigh-in reported by Claude (bodyweight log has no other Claude->phone path)
- if(typeof e.w!='number'||!isFinite(e.w)||e.w<=0)return inRejected('malformed');
+ const bad=validWeighIn(e.date,e.w);if(bad.length){console.error('shared-log: weigh '+e.id+' refused: '+bad.join('; '));return inRejected(bad.join('; '))}
  const blog=inboxList('dj-bw-log');if(!blog)return inRetry('weigh-ins unreadable');
  if(blog.some(x=>x&&x.d===e.date))return inSuperseded('a weigh-in for that day exists'); // one per day — a manual entry is never doubled
  blog.push({d:e.date,w:e.w});blog.sort((a,b)=>b.d.localeCompare(a.d));

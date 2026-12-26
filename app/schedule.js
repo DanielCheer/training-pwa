@@ -59,6 +59,8 @@ function baseDaysFor(dk){return epochFor(dk).days}
 
 const WD_KEYS=["sun","mon","tue","wed","thu","fri","sat"];
 function wdKeyOf(dk){const p=String(dk||'').split('-');return WD_KEYS[new Date(+p[0],+p[1]-1,+p[2],12).getDay()]}
+/* v176: a real calendar day YYYY-MM-DD (2026-02-30 is not). The one check: sets, weigh-ins, the inbox. */
+function isRealDay(d){return typeof d=='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&fmtDayKey(new Date(d+'T12:00:00'))===d}
 /* The real date of weekday k in the DAYS week (it starts at DAYS[0].k) that contains refDk (default
    today). The day tabs ARE that week, so a tab other than today's resolves epochs, overrides and picks
    on the date it stands for — Friday's tab on a Thursday shows Friday's program, not Thursday's era. */
@@ -448,8 +450,12 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  SECTIONS.filter(s=>!s.special&&!s.custom).forEach(s=>{if(!Array.isArray((GYM_REST.secs||{})[s.k]))cfgFail('GYM_REST.secs.'+s.k+' must be an array (empty) — a rest pick blanks every section.')});
  Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.effort!=null&&c.effort!=='sec')cfgFail('LOAD_TYPES.'+k+'.effort must be "sec" or absent.');
   if(!(typeof c.pick=='string'&&c.pick))cfgFail('LOAD_TYPES.'+k+' needs a pick label (the custom-exercise form lists it).');
-  if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.')});
+  if(c.entry!=null&&!(c.plates&&LOAD_ENTRY_MODES.includes(c.entry)))cfgFail('LOAD_TYPES.'+k+'.entry must be one of '+LOAD_ENTRY_MODES.join('/')+' on a plate type, or absent.');
+  if(!(typeof c.wMax=='number'&&isFinite(c.wMax)&&c.wMax>0))cfgFail('LOAD_TYPES.'+k+' needs wMax, the heaviest set it allows (v176).')});
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
+ // v176: every program exercise has a load type, so LD_BY_NAME (+ the custom exercises) IS the library a set is checked
+ // against, on the phone and by inbox.py (which reads LD_BY_NAME from the program file)
+ [...programLibrary().keys()].forEach(n=>{if(!LD_BY_NAME[n])cfgFail('The program exercise "'+n+'" has no load type in LD_BY_NAME — a set logged under it would be refused.')});
  MON_VARIANTS.forEach((v,i)=>chk(v,'mon variant '+(i+1)));
  // v139: shake presets are FOODS lists — every name must be a FOODS row, every serving count positive, ids unique
  if(!Array.isArray(SHAKE_PRESETS))cfgFail('SHAKE_PRESETS must be a list ([] hides the shake chips).');

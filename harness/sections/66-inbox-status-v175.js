@@ -42,7 +42,7 @@ if(n.fatal){ok(false,'threw '+n.fatal.split('\n')[0]);return}
 const R=n.probe,J=JSON.stringify,S=R.first;
 const want={'s-ok':'applied','s-sup':'superseded','s-new':'waiting','s-nodate':'rejected','s-bad':'rejected'};
 ok(Object.keys(want).every(k=>S[k]&&S[k].state===want[k]&&typeof S[k].at=='string'),'(1) one status row per result: applied, superseded, waiting, rejected '+J(S));
-ok(/newer app/.test((S['s-new']||{}).why||'')&&/date/.test((S['s-nodate']||{}).why||'')&&/malformed/.test((S['s-bad']||{}).why||''),'(1) each row says why');
+ok(/newer app/.test((S['s-new']||{}).why||'')&&/date/.test((S['s-nodate']||{}).why||'')&&/above 0/.test((S['s-bad']||{}).why||''),'(1) each row says why');
 ok(R.ledgerFirst&&!Array.isArray(R.ledgerFirst)&&R.ledgerFirst['s-ok']===R.ledgerFirst['s-bad']&&!('s-new' in R.ledgerFirst),'the ledger is {id: day}; a waiting entry is not in it '+J(R.ledgerFirst));
 ok(R.keptAt,'(1) a row keeps its time while its state stays the same');
 ok(R.newAt,'(1) a row whose state changes is re-stamped');

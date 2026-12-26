@@ -37,6 +37,14 @@ def _text(v):
     return isinstance(v, str) and v != ''
 
 
+def _whole(v):
+    """A whole number >= 1, as the phone's Number.isInteger(n) && n >= 1 (5.0 is whole; True is not a number)."""
+    return _num(v) and float(v).is_integer() and v >= 1
+
+
+WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')   # date.weekday() order; the phone's WD_KEYS by day
+
+
 def _real_date(v):
     if not (isinstance(v, str) and DATE_RX.match(v)):
         return False
@@ -47,25 +55,82 @@ def _real_date(v):
         return False
 
 
-class AppRules:
-    """What app/config.js says, read once per call (one copy of each list: the phone reads the same lines)."""
+def _read(path):
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return f.read()
+    except OSError:
+        return None
 
-    def __init__(self, app_dir):
+
+def program_path(app_dir):
+    """The program file the app is served (serve.py's overlay rule): private/data/program.js when private/data/
+    exists, else the public demo data/program.js. Never a fallback from one to the other."""
+    priv = os.path.join(app_dir, 'private', 'data')
+    return os.path.join(priv if os.path.isdir(priv) else os.path.join(app_dir, 'data'), 'program.js')
+
+
+class AppRules:
+    """What app/config.js says, read once per call (one copy of each list: the phone reads the same lines).
+    v176: plus the exercise library a set is checked against (the phone's ldOf): the program's LD_BY_NAME (sanityCheck
+    makes every program exercise carry one) + the phone's custom exercises (the mirror's dj-user-exercises) + any the
+    inbox defines (custom-session / day-edit entries, learn()). `today` = the local day (a weigh-in is never after it)."""
+
+    def __init__(self, app_dir, today=None):
         cfg = food_common.config_path(app_dir)
-        try:
-            with open(cfg, 'r', encoding='utf-8') as f:
-                src = f.read()
-        except OSError:
-            src = ''
+        src = _read(cfg) or ''
+        self.today = today or datetime.now().strftime('%Y-%m-%d')
         self.nutrients = food_common.load_nutrients(cfg) or []
         self.limits = summary_common.load_limits(cfg)
         m = re.search(r'const LOAD_TYPES=\{(.*?)\n\};', src, re.DOTALL)
-        self.load_types = set(re.findall(r'^\s*(\w+)\s*:\s*\{', m.group(1), re.M)) if m else set()
+        rows = re.findall(r'^\s*(\w+)\s*:\s*\{([^\n]*)\}', m.group(1), re.M) if m else []
+        self.load_types = {k for k, _ in rows}
+        # per type: its unit ('lb' unless it names one), signed (optionalLoad: assisted is negative), wMax, label
+        self.types = {}
+        for k, body in rows:
+            u, w, lbl = re.search(r'unit:"(\w+)"', body), re.search(r'wMax:([0-9.]+)', body), re.search(r'lbl:"([^"]+)"', body)
+            self.types[k] = {'unit': u.group(1) if u else 'lb', 'signed': 'optionalLoad:true' in body,
+                             'wMax': float(w.group(1)) if w else None, 'lbl': lbl.group(1) if lbl else k}
+        m = re.search(r'const BW_MAX=([0-9.]+);', src)
+        self.bw_max = float(m.group(1)) if m else None
+        self.library, self.library_error = self._load_library(app_dir)
         m = re.search(r'const SECTIONS=\[(.*?)\n\];', src, re.DOTALL)
         rows = re.findall(r'\{k:"(\w+)"([^\n]*)', m.group(1)) if m else []
         # EDIT_SECS (app/schedule.js): every section that is not chkOnly, not special, not custom
         self.edit_secs = [k for k, rest in rows if not re.search(r'chkOnly:true|special:|custom:true', rest)]
-        self.ok = bool(self.nutrients and self.limits and self.load_types and self.edit_secs)
+        self.ok = bool(self.nutrients and self.limits and self.load_types and self.edit_secs and self.bw_max
+                       and all(t['wMax'] for t in self.types.values()))
+
+    @staticmethod
+    def _load_library(app_dir):
+        """-> ({name: ld}, None) or (None, why)."""
+        prog = program_path(app_dir)
+        m = re.search(r'const LD_BY_NAME=\{(.*?)\n\};', _read(prog) or '', re.DOTALL)
+        if not m:
+            return None, 'no LD_BY_NAME in %s' % os.path.relpath(prog, app_dir)
+        lib = dict(re.findall(r'"((?:[^"\\]|\\.)+)"\s*:\s*"(\w+)"', m.group(1)))
+        dev = food_common.read_json(os.path.join(app_dir, 'device-logs.json'), retries=0)
+        ls = dev.get('ls') if isinstance(dev, dict) and isinstance(dev.get('ls'), dict) else {}
+        try:
+            user = json.loads(ls.get('dj-user-exercises') or '[]')
+        except ValueError:
+            user = []
+        for u in user if isinstance(user, list) else []:
+            if isinstance(u, dict) and _text(u.get('n')) and _text(u.get('ld')):
+                lib.setdefault(u['n'], u['ld'])
+        return lib, None
+
+    def learn(self, entries):
+        """Exercises the inbox defines (a custom-session's `exercises`, a day-edit's `add`, with their ld) count as in
+        the library for every set in the same file: the phone applies a set that waited for one in the sync that
+        brings the definition (app/sync.js, v176)."""
+        if self.library is None:
+            return
+        for e in entries:
+            if isinstance(e, dict) and e.get('type') in ('custom-session', 'day-edit'):
+                for x in e.get('exercises' if e['type'] == 'custom-session' else 'add') or []:
+                    if isinstance(x, dict) and _text(x.get('n')) and x.get('ld') in self.load_types:
+                        self.library.setdefault(x['n'], x['ld'])
 
 
 def _drops_ok(d):
@@ -110,23 +175,52 @@ def _v_meal(e, r):
 
 
 def _v_workout(e, r):
-    p = []
-    if not _text(e.get('exercise')):
+    """v176: the phone's validSetInput / validWorkoutEntry (app/plan.js), the same rules in the same order."""
+    p, name = [], e.get('exercise')
+    if not _text(name):
         p.append('exercise is required')
     if 'wu' in e and not isinstance(e['wu'], bool):
         p.append('wu must be true or false')
-    for k in ('weight', 'reps'):
-        if k in e and not (e[k] is None or _num(e[k])):
-            p.append('%s must be a number or null' % k)
-    if 'sets' in e and not _num(e['sets']):
-        p.append('sets must be a number')
-    timed = 'sec' in e
-    if timed and not (_num(e['sec']) and e['sec'] > 0):
-        p.append('sec must be a positive number of seconds')
+    ld = None
+    if _text(name):
+        if r.library is None:
+            p.append('the exercise library could not be read (%s)' % r.library_error)
+        else:
+            ld = r.library.get(name)
+            if ld is None:
+                p.append('"%s" is not in the exercise library: the program (LD_BY_NAME), the phone\'s custom exercises, '
+                         'or one a custom-session / day-edit entry in the inbox defines (send that first)' % name)
+    c = r.types.get(ld) if ld else None
+    if _real_date(e.get('date')) and e.get('day') is not None:
+        wd = WEEKDAYS[datetime.strptime(e['date'], '%Y-%m-%d').weekday()]
+        if e['day'] != wd:
+            p.append('day must be %s (the weekday of %s; leave it out and it is derived)' % (wd, e['date']))
+    if 'sets' in e and (e['sets'] is True or e['sets'] != 1):
+        p.append('one entry per set: sets must be 1 (send N entries for N sets)')
+    timed = e.get('sec') is not None
+    if timed:
+        if not _whole(e['sec']):
+            p.append('sec must be a whole number of seconds >= 1')
+        if e.get('reps') is not None:
+            p.append('a timed set has no reps')
+    elif not _whole(e.get('reps')):
+        p.append('reps must be a whole number >= 1')
+    w = e.get('weight')
+    if w is not None:
+        if not _num(w):
+            p.append('weight must be a number or null')
+        elif c:
+            lo = -c['wMax'] if c['signed'] else 0
+            if w < lo or w > c['wMax']:
+                p.append('weight %s %s is outside %g-%g %s for a %s set' % (w, c['unit'], lo, c['wMax'], c['unit'], c['lbl']))
+            if 'unit' in e and e['unit'] != c['unit']:
+                p.append('unit must be %s (the %s load type\'s)' % (c['unit'], ld))
     if 'unit' in e and e['unit'] not in ('lb', 'in'):
         p.append("unit must be 'lb' or 'in'")
     if 'ld' in e and e['ld'] not in r.load_types:
         p.append('ld must be one of %s' % ', '.join(sorted(r.load_types)))
+    elif 'ld' in e and ld and e['ld'] != ld:
+        p.append('ld must be %s (the exercise\'s load type; leave it out and it is derived)' % ld)
     if 'plates' in e and not _plates_ok(e['plates']):
         p.append('plates must be {base: number, side: [numbers]}')
     if 'note' in e and not isinstance(e['note'], str):
@@ -206,7 +300,11 @@ def _v_cardio(e, r):
 
 
 def _v_weigh(e, r):
-    return [] if _num(e.get('w')) and e['w'] > 0 else ['w must be a positive number']
+    """v176: the phone's validWeighIn (app/food.js): above 0, at most BW_MAX lb, not after today."""
+    p = [] if _num(e.get('w')) and 0 < e['w'] <= r.bw_max else ['w must be above 0 and at most %g lb' % r.bw_max]
+    if _real_date(e.get('date')) and e['date'] > r.today:
+        p.append('%s is in the future' % e['date'])
+    return p
 
 
 def _v_food_move(e, r):
@@ -270,8 +368,9 @@ def check(entries, existing, rules):
     """Every problem with a batch, as 'id: problem' lines: each entry's shape, plus a repeated id (in the batch or
     already in the file)."""
     if not rules.ok:
-        return ['app/config.js: NUTRIENTS / SUMMARY_LIMITS / LOAD_TYPES / SECTIONS not found - cannot check entries']
+        return ['app/config.js: NUTRIENTS / SUMMARY_LIMITS / LOAD_TYPES (with wMax) / SECTIONS / BW_MAX not found - cannot check entries']
     have = {x.get('id') for x in existing if isinstance(x, dict)}
+    rules.learn(list(existing) + list(entries))
     out, seen = [], set()
     for i, e in enumerate(entries):
         eid = e.get('id') if isinstance(e, dict) else None
@@ -308,7 +407,8 @@ def validate_file(app_dir, now=None):
         return ['%s is unreadable or has no entries list' % shared_path], []
     rules, entries, problems, seen = AppRules(app_dir), shared['entries'], [], set()
     if not rules.ok:
-        return ['app/config.js: NUTRIENTS / SUMMARY_LIMITS / LOAD_TYPES / SECTIONS not found - cannot check entries'], []
+        return ['app/config.js: NUTRIENTS / SUMMARY_LIMITS / LOAD_TYPES (with wMax) / SECTIONS / BW_MAX not found - cannot check entries'], []
+    rules.learn(entries)
     for i, e in enumerate(entries):
         eid = e.get('id') if isinstance(e, dict) else None
         label = eid if isinstance(eid, str) and eid else '#%d' % i

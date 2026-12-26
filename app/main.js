@@ -72,6 +72,7 @@ function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS
  const o=loadHomeOpen(),v=!!el.open;if(o[k]===v)return; // applyHomeOpen's own toggles write nothing new
  o[k]=v;lsSet('dj-home-open',JSON.stringify(Object.fromEntries(HOME_SECS.filter(s=>typeof o[s]=='boolean').map(s=>[s,o[s]]))))}
 applyHomeOpen();
+migrateSetLoadFields(); // v176: once, before the first render reads the log
 renderBW();
 renderWorkoutStats();
 renderSummaryCard();

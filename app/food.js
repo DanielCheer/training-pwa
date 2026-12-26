@@ -1,9 +1,19 @@
 /* app/food.js — bodyweight + cardio logs, the food log, meal capture (pending meals, photos queued in IndexedDB), local drafts, the auto-fill status strip, Meal History and the food CSV. */
 /* Weekly bodyweight log — Home, Sunday-morning weigh-ins, localStorage only, this phone. */
 function loadBW(){return readList('dj-bw-log')}
+/* v176: the one weigh-in check (the Home box, the row edit, the inbox; inbox.py mirrors it): a real day, not after
+   today, and a weight above 0 and at most BW_MAX lb. raw = what was typed, for the message. -> the problems ([] = fine). */
+function validWeighIn(d,w,raw){const p=[];
+ if(!isRealDay(d))p.push('pick a real date');else if(d>localDayKey())p.push(d+' is in the future');
+ if(!(typeof w=='number'&&isFinite(w)))p.push((raw!=null?'"'+raw+'"':'that')+' isn\'t a weight in lb');
+ else if(!(w>0&&w<=BW_MAX))p.push('a weigh-in is above 0 and at most '+BW_MAX+' lb');
+ return p}
 function saveBW(){
- const inp=$("bwIn"),v=parseFloat(inp.value);if(!v||v<=0)return;
- const d=localDayKey(),entries=loadBW(); // local date + dedup: one weigh-in per day, so a re-weigh (or a Claude-pushed entry) isn't doubled
+ const inp=$("bwIn"),raw=String(inp.value).trim(),v=parseNumIn(raw,-Infinity,Infinity);if(raw==='')return;
+ const d=localDayKey(),bad=validWeighIn(d,v,raw),er=$("bwErr");
+ if(er)er.textContent=bad.length?'Not saved: '+bad.join(' · ')+'.':'';
+ if(bad.length){inp.focus&&inp.focus();return}
+ const entries=loadBW(); // local date + dedup: one weigh-in per day, so a re-weigh (or a Claude-pushed entry) isn't doubled
  const ex=entries.find(e=>e.d===d);
  if(ex)ex.w=v;else entries.push({d,w:v});
  entries.sort((a,b)=>b.d.localeCompare(a.d));
@@ -13,16 +23,13 @@ function delBW(i){const entries=loadBW();entries.splice(i,1);lsSet('dj-bw-log',J
 /* Weigh-in edit — an inline form on the row (date + weight), replacing the old date-only prompt().
    Invalid input keeps the old entry and says why; one weigh-in per date stays the rule. */
 let _bwEditD=null; // date key of the weigh-in row being edited
-const BW_MAX=1000;
 function editBW(i){const cur=loadBW()[i];if(!cur)return;_bwEditD=cur.d;renderBW();const el=$("bwe-w");if(el&&el.focus)el.focus()}
 function cancelBWEdit(){_bwEditD=null;renderBW()}
 function saveBWEdit(){
  const entries=loadBW(),cur=entries.find(e=>e.d===_bwEditD),dEl=$("bwe-d"),wEl=$("bwe-w"),er=$("bwe-err");
  if(!cur||!dEl||!wEl)return cancelBWEdit();
- const nd=dEl.value.trim(),w=parseNumIn(wEl.value,0.1,BW_MAX),bad=[];
- if(!/^\d{4}-\d{2}-\d{2}$/.test(nd)||fmtDayKey(new Date(nd+'T12:00:00'))!==nd)bad.push('pick a real date');
- else if(nd!==cur.d&&entries.some(e=>e.d===nd))bad.push('there is already a weigh-in on '+nd);
- if(w==null)bad.push('"'+wEl.value.trim()+'" isn\'t a weight in lb');
+ const nd=dEl.value.trim(),w=parseNumIn(wEl.value,-Infinity,Infinity),bad=validWeighIn(nd,w,wEl.value.trim());
+ if(!bad.length&&nd!==cur.d&&entries.some(e=>e.d===nd))bad.push('there is already a weigh-in on '+nd);
  if(bad.length){if(er)er.textContent=bad.join(' · ')+' — nothing changed.';return}
  cur.d=nd;cur.w=w;_bwEditD=null;
  entries.sort((a,b)=>b.d.localeCompare(a.d));

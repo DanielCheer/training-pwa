@@ -22,6 +22,8 @@ def app(tmp_path, entries=(), acked=None, server=None):
     d = assert_tmp(tmp_path)
     (d / 'app').mkdir(parents=True, exist_ok=True)
     (d / 'app' / 'config.js').write_text((REPO / 'app' / 'config.js').read_text(encoding='utf-8'), encoding='utf-8')
+    (d / 'data').mkdir(exist_ok=True)   # v176: the exercise library (LD_BY_NAME) a set is checked against: the demo program
+    (d / 'data' / 'program.js').write_text((REPO / 'data' / 'program.js').read_text(encoding='utf-8'), encoding='utf-8')
     (d / 'shared-log.json').write_text(json.dumps({'v': 1, 'entries': list(entries)}), encoding='utf-8')
     if acked is not None:
         (d / 'device-logs.json').write_text(json.dumps({'v': 3, 'seq': 1, 'pushedAt': 'x',
@@ -95,10 +97,12 @@ def test_at_is_stamped_on_write_and_kept_when_given(tmp_path):
 
 VALID = [
     MEAL,
-    {'id': 'c-w1', 'type': 'workout', 'date': '2026-12-24', 'day': 'thu', 'exercise': 'Back Squat', 'weight': 225,
+    {'id': 'c-w1', 'type': 'workout', 'date': '2026-12-24', 'day': 'thu', 'exercise': 'Barbell Back Squat', 'weight': 225,
      'sets': 1, 'reps': 5, 'unit': 'lb', 'ld': 'bar', 'drops': [{'weight': 185, 'reps': 6}]},
-    {'id': 'c-w2', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Plank', 'weight': None, 'sets': 1,
+    {'id': 'c-w2', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Hollow Hold', 'weight': None, 'sets': 1,
      'reps': None, 'sec': 45, 'wu': True},
+    {'id': 'c-w3', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Band Pull-Apart', 'reps': 15},   # defined by c-cs1 below
+    {'id': 'c-w4', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Pull-up', 'weight': -40, 'reps': 6, 'unit': 'lb'},   # assisted
     {'id': 'u-w1', 'type': 'workout-update', 'date': '2026-12-24', 'target': 'c-w1', 'reps': 6, 'wu': None},
     {'id': 'c-d1', 'type': 'workout-drops', 'date': '2026-12-24', 'target': 'c-w1', 'drops': [{'weight': None, 'reps': 8}]},
     {'id': 'c-sw1', 'type': 'swap', 'date': '2026-12-24', 'slot': 'main1', 'from': 'Leg Press', 'to': 'Hack Squat'},
@@ -138,7 +142,22 @@ def test_every_type_the_phone_handles_has_a_valid_example_that_passes(tmp_path):
     ({'id': 'c-x', 'type': 'swap', 'date': '2026-12-24', 'slot': 'str0', 'from': 'a', 'to': 'b'}, 'slot must be'),
     ({'id': 'c-x', 'type': 'custom-session', 'date': '2026-12-24', 'exercises': [{'n': 'New', 'ld': 'bar'}]}, 'both ld and region'),
     ({'id': 'c-x', 'type': 'day-edit', 'date': '2026-12-24', 'add': [{'n': 'Calf Raise', 'sec': 'cardio'}]}, 'sec must be one of'),
-    ({'id': 'c-x', 'type': 'weigh', 'date': '2026-12-24', 'w': 0}, 'positive'),
+    ({'id': 'c-x', 'type': 'weigh', 'date': '2026-12-24', 'w': 0}, 'above 0'),
+    # v176: the card's set check (validSetInput), on the PC
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Mystery Press', 'reps': 5}, 'not in the exercise library'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'day': 'mon', 'exercise': 'Barbell Row', 'reps': 5}, 'day must be thu'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'sets': 3, 'reps': 5}, 'sets must be 1'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'reps': 5.5}, 'reps must be a whole number'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'reps': 0}, 'reps must be a whole number'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'reps': None}, 'reps must be a whole number'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'reps': 5, 'weight': 1350}, 'outside 0-1000 lb'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'reps': 5, 'weight': -45}, 'outside 0-1000 lb'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Box Jump', 'reps': 5, 'weight': 24, 'unit': 'lb'}, 'unit must be in'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'reps': 5, 'ld': 'db'}, 'ld must be bar'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Hollow Hold', 'sec': 30.5}, 'whole number of seconds'),
+    ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Hollow Hold', 'sec': 30, 'reps': 3}, 'a timed set has no reps'),
+    ({'id': 'c-x', 'type': 'weigh', 'date': '2026-12-24', 'w': 1480}, 'at most 1000 lb'),
+    ({'id': 'c-x', 'type': 'weigh', 'date': '2099-01-04', 'w': 170}, 'in the future'),
     ({'id': 'c-x', 'type': 'food-move', 'date': '2026-12-24', 'from': '2026-12-24', 'target': 'f'}, 'different from date'),
     ({'id': 'c-x', 'type': 'food-update', 'date': '2026-12-24', 'target': 'f', 'photo': '../x.jpg'}, 'photo must be'),
     ({'id': 'ws-x', 'type': 'workout-summary', 'date': '2026-12-24', 'sets': 3, 'sections': {'headline': 'x'}}, 'sections: shape'),
@@ -326,3 +345,29 @@ def test_status_fails_loud_without_a_mirror(tmp_path):
     d = app(tmp_path, [MEAL])
     out = []
     assert inbox.main(['status', '--dir', str(d)], out=out.append) == 2 and out[0].startswith('FAILED: device-logs.json')
+
+
+# ---------- v176: the library a set is checked against ----------
+
+SET = {'id': 'c-s1', 'type': 'workout', 'date': '2026-12-24', 'reps': 8}
+
+
+def test_a_set_under_a_custom_exercise_from_the_mirror_or_the_inbox_is_accepted(tmp_path):
+    d = app(tmp_path)
+    (d / 'device-logs.json').write_text(json.dumps({'v': 3, 'seq': 1, 'pushedAt': 'x', 'ls': {
+        'dj-user-exercises': json.dumps([{'n': 'back extension', 'ld': 'bw', 'region': 'lowback'}])}}), encoding='utf-8')
+    assert inbox.add(str(d), [dict(SET, exercise='back extension')], now=NOW)[0] == 'ok', "the phone's own custom exercise"
+    defined = {'id': 'c-cs9', 'type': 'custom-session', 'date': '2026-12-24', 'exercises': [{'n': 'Sled Push', 'ld': 'sled', 'region': 'quad'}]}
+    assert inbox.add(str(d), [dict(SET, id='c-s2', exercise='Sled Push'), defined], now=NOW)[0] == 'ok', 'defined in the same batch'
+    assert inbox.add(str(d), [dict(SET, id='c-s3', exercise='Sled Push', weight=180)], now=NOW)[0] == 'ok', 'defined earlier in the file'
+    st, _, problems = inbox.add(str(d), [dict(SET, id='c-s4', exercise='Sled Push', weight=2500)], now=NOW)
+    assert st == 'invalid' and 'outside 0-2000 lb' in problems[0], 'and checked against its load type: ' + str(problems)
+
+
+def test_the_library_follows_the_served_program(tmp_path):
+    d = app(tmp_path)
+    assert inbox.program_path(str(d)) == str(d / 'data' / 'program.js')
+    (d / 'private' / 'data').mkdir(parents=True)
+    assert inbox.program_path(str(d)) == str(d / 'private' / 'data' / 'program.js'), 'the overlay, as serve.py serves it'
+    st, _, problems = inbox.add(str(d), [dict(SET, exercise='Barbell Row')], now=NOW)
+    assert st == 'invalid' and 'could not be read' in problems[0], 'an overlay without a program: fail closed, no fallback'

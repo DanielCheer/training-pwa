@@ -498,13 +498,60 @@ function alsoInSlotHtml(id){const e=exAt(id);if(!e)return '';const slot=swapSlot
  const names=new Set();loadSwaps(today).forEach(x=>{if(x.slot===slot){names.add(x.from);names.add(x.to)}});names.delete(cur);
  const sets=loadWorkoutLog().filter(s=>s&&s.date===today&&s.day===day&&s.exercise!==cur&&(names.has(s.exercise)||s.slot===slot));
  return sets.length?`<div class="small" style="color:var(--mu);padding:2px 2px 4px">also in this slot today: ${sets.map(s=>escHtml(s.exercise)+' '+fmtSetShort(s)).join(', ')}</div>`:''}
+/* v176: the ONE check of a set record, used by addSet (the card), the inbox's workout handler and mirrored by inbox.py
+   (_v_workout): the exercise has a load type (the program's LD_BY_NAME or a custom exercise: the library), a real date,
+   day = that date's weekday, sets = 1 (one row per set: a writer with N sets sends N rows), whole reps >= 1 — or, for a
+   timed set, whole seconds >= 1 and no reps — a weight that is null or within its load type's bounds (wMax; signed for
+   an optionalLoad type), ld = the exercise's load type, and unit = that type's unit whenever there is a weight.
+   -> the problems, as short reasons ([] = fine). Old rows are never re-checked: they are history (migrateSetLoadFields
+   fills what can be filled). */
+function validSetInput(r){const p=[],whole=n=>Number.isInteger(n)&&n>=1;
+ const t=typeof r.exercise=='string'?ldOf(r.exercise):null,c=t?LOAD_TYPES[t]:null;
+ if(!c)p.push((typeof r.exercise=='string'&&r.exercise?'"'+r.exercise+'"':'the exercise')+' is not in the exercise library');
+ if(!isRealDay(r.date))p.push('the date is not a real day');else if(r.day!==wdKeyOf(r.date))p.push('day must be '+wdKeyOf(r.date)+' (the weekday of '+r.date+')');
+ if(r.sets!==1)p.push('one row per set (sets must be 1)');
+ if(r.sec!=null){if(!whole(r.sec))p.push('seconds must be a whole number of at least 1');if(r.reps!=null)p.push('a timed set has no reps')}
+ else if(!whole(r.reps))p.push('reps must be a whole number of at least 1');
+ if(r.weight!=null){
+  if(!(typeof r.weight=='number'&&isFinite(r.weight)))p.push('the weight is not a number');
+  else if(c){const lo=c.optionalLoad?-c.wMax:0,u=c.unit||'lb';
+   if(r.weight<lo||r.weight>c.wMax)p.push(r.weight+' '+u+' is outside '+lo+'–'+c.wMax+' '+u+' for a '+(c.lbl||c.pick).toLowerCase()+' set');
+   if(r.unit!==u)p.push('unit must be '+u)}}
+ if(c&&r.ld!==t)p.push('ld must be '+t+' (the exercise\'s load type)');
+ return p}
+/* v176: the inbox's workout entry -> {rec, problems}. The record is built the way addSet builds one: day, ld and unit are
+   derived (from the date and the exercise) when the entry leaves them out, and must agree when it gives them. */
+function validWorkoutEntry(e){
+ const t=typeof e.exercise=='string'?ldOf(e.exercise):null,c=t?LOAD_TYPES[t]:null,timed=e.sec!=null;
+ const rec={id:e.id,date:e.date,day:e.day!=null?e.day:(isRealDay(e.date)?wdKeyOf(e.date):''),exercise:e.exercise,
+  weight:e.weight===undefined?null:e.weight,sets:e.sets===undefined?1:e.sets,reps:e.reps===undefined?null:e.reps,
+  ...(timed?{sec:e.sec}:{}),...(e.ld!==undefined?{ld:e.ld}:t?{ld:t}:{})};
+ if(e.unit!==undefined)rec.unit=e.unit;else if(rec.weight!=null&&c)rec.unit=c.unit||'lb';
+ return {rec,problems:validSetInput(rec),unknown:!c}}
+/* v176: one-time, logged fill of ld / unit on rows logged before every row carried them (the card has stamped both
+   since v135; old inbox sets did not). A row whose exercise is not in the library is REPORTED, never changed (its name
+   is repaired with an exercise-update rename, v177). The outcome is kept in dj-migrations (pushed: the PC sees it). */
+const MIGRATIONS_KEY='dj-migrations';
+function migrateSetLoadFields(){const done=readObj(MIGRATIONS_KEY),k='v176-set-load-fields';
+ if(done[k]||isQuarantined(MIGRATIONS_KEY))return null;
+ const log=loadWorkoutLog();if(isQuarantined('dj-workout-log'))return null;
+ const out={at:new Date().toISOString(),ld:0,unit:0,unknown:{}};
+ log.forEach(e=>{if(!e||typeof e!='object')return;const t=ldOf(e.exercise);
+  if(!t){out.unknown[e.exercise]=(out.unknown[e.exercise]||0)+1;return} // reported, never changed
+  if(!e.ld){e.ld=t;out.ld++}
+  if(e.weight!=null&&!e.unit){e.unit=LOAD_TYPES[e.ld]&&LOAD_TYPES[e.ld].unit||'lb';out.unit++}});
+ if((out.ld||out.unit)&&!lsSet('dj-workout-log',JSON.stringify(log)))return null; // not saved: tried again next launch
+ done[k]=out;if(!lsSet(MIGRATIONS_KEY,JSON.stringify(done)))return null;
+ console.info('migration '+k+': filled ld on '+out.ld+' and unit on '+out.unit+' rows; left '+Object.values(out.unknown).reduce((a,b)=>a+b,0)+' rows under names not in the library: '+JSON.stringify(out.unknown));
+ return out}
 function addSet(id){
  const rEl=$("setr-"+id);if(!rEl)return;
  /* A set is stamped with today's date, so it only belongs on today's tab: on another tab it would file
     under the wrong weekday. Training another day's session today is what the session chips are for. */
  const wd=wdKeyOf(localDayKey());
  if(day!==wd){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Log sets on today's tab (${(DAYS.find(d=>d.k===wd)||{}).l||wd}) — pick this session there if you're training it today.</div>`;return}
- const n=parseInt(rEl.value);if(!n){rEl.focus();return} // reps, or seconds for a timed hold (or a warm-up hold, v152)
+ const raw=String(rEl.value).trim();if(!raw){rEl.focus();return}
+ const n=/^\d+$/.test(raw)?Number(raw):NaN; // reps, or seconds for a timed hold (or a warm-up hold, v152); v176: a fraction or text is refused by validSetInput, never truncated
  const name=exName(id);if(!name)return;
  const t=ldOf(name),c=t?LOAD_TYPES[t]:null,wu=wuOn(id),bySec=wuEffort(id,name)==='sec'; // seconds: a timed hold, or a warm-up hold (v152)
  const wEl=$("setw-"+id);
@@ -527,6 +574,8 @@ function addSet(id){
  if(t)entry.ld=t;
  if(weight!=null)entry.unit=(c&&c.unit)||'lb';
  if(plates)entry.plates=plates;
+ const bad=validSetInput(entry);
+ if(bad.length){const el=$("setlist-"+id);if(el)el.innerHTML=`<div class="small" role="alert" style="color:var(--or);padding:4px 2px">Not logged: ${escHtml(bad.join(' · '))}.</div>`+setListHtml(id);rEl.focus&&rEl.focus();return} // v176: the reps stay typed
  const log=loadWorkoutLog();log.push(entry);
  if(!lsSet('dj-workout-log',JSON.stringify(log))){renderSetList(id);return} // v174: not saved (full, or the log is unreadable and kept): the reps stay typed
  writeWorkoutCtx({setAt:new Date().toISOString()}); // v144: what the PC's workout summary reads

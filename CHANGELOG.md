@@ -2,6 +2,30 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v176
+App:
+- One check for a set, on the card and in the inbox: `validSetInput` (app/plan.js) — the exercise is in the library
+  (the program's `LD_BY_NAME` or a custom exercise), a real date, `day` = its weekday, `sets` = 1, whole reps ≥ 1
+  (or whole seconds for a timed set), a weight within its load type's new `wMax` bound (signed for bodyweight), and
+  `ld` / `unit` from the load type. Before, the card took `parseInt` of the reps box (5.5 became 5) and any weight,
+  and the inbox stored what it was sent (sets: 7, no unit, a day that was not the date's weekday).
+- The card shows the reason inline ("Not logged: …") and keeps the reps typed. The inbox rejects a bad set with a
+  status row (v175); `day`, `ld` and `unit` are derived when an entry leaves them out.
+- A set under a name the phone does not know yet waits (status `waiting`) and applies in the sync that brings the
+  `custom-session` / `day-edit` entry defining it: the inbox now repeats its pass while entries keep applying.
+- Weigh-ins: one `validWeighIn` for the Home box, the row edit and the inbox — above 0, at most `BW_MAX` (moved to
+  app/config.js), not after today. The Home box shows why a weigh-in was not saved.
+- One-time, logged fill of `ld` / `unit` on old rows (recorded in the new pushed `dj-migrations` key). Rows under
+  names not in the library are reported there and left exactly as they were.
+- sanityCheck: every load type needs `wMax`; every program exercise needs a load type in `LD_BY_NAME`.
+PC:
+- `inbox.py` refuses the same sets and weigh-ins: it reads the library from the program the app is served (the
+  private overlay when there is one, no fallback), the mirror's custom exercises and any defined in the inbox.
+Docs: agent-contracts §2 (`workout`, `weigh` rows, the example), data-contract (`LD_BY_NAME`), architecture.
+Tests: harness P67 (new); P66's malformed weigh-in reason; private §38 (the new error line), §50 (the 12/19 sets wait
+for their exercises, then apply), §55 (seeds the custom exercise the phone has); pytest: 15 refusal cases, the
+library sources.
+
 ## v175
 App:
 - The phone says what it did with each inbox entry. `dj-inbox-status` = `{id: {state, why?, at}}` (applied,
