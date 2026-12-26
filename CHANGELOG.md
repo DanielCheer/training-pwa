@@ -2,6 +2,25 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v172
+App:
+- Body map: a third step, "also works", where the day has secondary-muscle data (the other muscles a custom
+  exercise names, v153); programme days stay two-step. The figures sit under one image whose label names the
+  muscles, with a legend in words underneath ("Main", and "Also works" when it shows). A day with no map shows
+  no legend.
+- Call-outs (Why, cue, note, the phase banner) are one family: a tint, an edge and a 3 px left rule, body-colour
+  text. The toast has an accent left rule; the rest timer is paper at rest and the accent while it runs, and it
+  now sits above the nav plus the home indicator; the page ends far enough down that the last card scrolls
+  clear of it, and a toast shows above it.
+- Banners: a config error uses the same `.banner` class as the other alerts (no inline style).
+- Money calendar: its marks are classes; spending on an off day is olive, solid-edged and shows "!" before the
+  amount; an over-budget line says "over". Empty lists ("Nothing logged yet", "None listed") are a dashed box.
+- The meal box is three lines tall, so its placeholder is no longer clipped at phone width.
+- The second shades and softened inks kept by v168 for a no-change tokenisation are gone; every use names its
+  role token.
+Tests: P64 (new): the map (two/three steps, legend, label, `mapAlso`), `cfgFail`'s class, the calendar, the
+call-outs, the timer/toast/page-end layout, and rule 7 (no second-shade tokens). No harness baseline change.
+
 ## v171
 App:
 - Never colour alone. With Bronze near the muted text and the olive caution ink, every coloured mark now also

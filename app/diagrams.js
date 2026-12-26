@@ -271,10 +271,19 @@ upback:[1,"e",30,30,10,6],deltR:[1,"e2",17,27,4.5,4,43,27,4.5,4],lats:[1,"e2",22
    v153: deltR (rear delts) sits on the back view where deltF sits on the front. */
 const RG_LABELS={chest:'Chest',deltF:'Front delts',bic:'Biceps',abs:'Abs',hipfx:'Hip flexors',quad:'Quads',add:'Adductors',
  upback:'Upper back',deltR:'Rear delts',lats:'Lats',lowback:'Lower back',tri:'Triceps',glute:'Glutes',ham:'Hamstrings',calf:'Calves'};
-function bodySVG(view,hot){
+/* v172: three steps — main (hot), also works (sec), rest — where the day has secondary-muscle data (a custom exercise's
+   `regions`, v153); two steps elsewhere. The figure is decorative to a screen reader: bodyMapHtml names the muscles. */
+function bodySVG(view,hot,also){also=also||[];
  let r="";
- for(const[k,v]of Object.entries(RG)){if(v[0]!=view)continue;const h=hot.includes(k)?" hot":"";
+ for(const[k,v]of Object.entries(RG)){if(v[0]!=view)continue;const h=hot.includes(k)?" hot":also.includes(k)?" sec":"";
   if(v[1]=="e")r+=`<ellipse class="rg${h}" cx="${v[2]}" cy="${v[3]}" rx="${v[4]}" ry="${v[5]}"/>`;
   else r+=`<ellipse class="rg${h}" cx="${v[2]}" cy="${v[3]}" rx="${v[4]}" ry="${v[5]}"/><ellipse class="rg${h}" cx="${v[6]}" cy="${v[7]}" rx="${v[8]}" ry="${v[9]}"/>`;}
  const outline=`<circle class="bod" cx="30" cy="14" r="6"/><path class="bod" d="M20 24 Q30 20 40 24 L42 48 Q30 52 18 48 Z"/><line class="bod" x1="19" y1="26" x2="13" y2="46"/><line class="bod" x1="41" y1="26" x2="47" y2="46"/><line class="bod" x1="25" y1="50" x2="24" y2="76"/><line class="bod" x1="35" y1="50" x2="36" y2="76"/><line class="bod" x1="24" y1="76" x2="24" y2="90"/><line class="bod" x1="36" y1="76" x2="36" y2="90"/>`;
- return `<svg viewBox="0 0 60 100">${r}${outline}<text class="lab" x="30" y="99">${view?"BACK":"FRONT"}</text></svg>`}
+ return `<svg viewBox="0 0 60 100" aria-hidden="true">${r}${outline}<text class="lab" x="30" y="99">${view?"BACK":"FRONT"}</text></svg>`}
+/* The day's map: both figures under one role="img" whose aria-label names the muscles, plus a legend in words (the
+   middle step is faint against the card, 2.27:1 — the legend and the label carry it, never the shade alone). */
+function bodyMapHtml(main,also){main=main||[];also=(also||[]).filter(k=>!main.includes(k));
+ const names=ks=>ks.filter(k=>RG_LABELS[k]).map(k=>RG_LABELS[k]).join(', ');
+ const label=main.length?'Muscles worked: '+names(main)+' (main)'+(also.length?'; '+names(also)+' (also works)':''):'No muscle map for this day';
+ return `<div class="mmfig" role="img" aria-label="${label}">${bodySVG(0,main,also)}${bodySVG(1,main,also)}</div>`
+  +(main.length?`<div class="legend"><span><i class="lg1"></i>Main</span>${also.length?'<span><i class="lg2"></i>Also works</span>':''}</div>`:'')}

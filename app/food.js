@@ -41,7 +41,7 @@ function renderBW(){
  el.innerHTML=entries.length?entries.map((e,i)=>{
   const prev=entries[i+1],delta=prev?+(e.w-prev.w).toFixed(1):null;
   const dtxt=delta==null?"":(delta>=0?`+${delta}`:delta);
-  const dcol=delta==null?"var(--mu)":delta<0?"var(--info-b)":delta>0.75?"var(--or)":"var(--gr)";
+  const dcol=delta==null?"var(--mu)":delta<0?"var(--info)":delta>0.75?"var(--or)":"var(--gr)";
   if(e.d===_bwEditD)return `<div class="logentry">${bwEditForm(e)}</div>`;
   return `<div class="logentry"><div style="flex:1"><div class="logdate" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" onclick="editBW(${i})">${e.d}</div><div class="logtxt"><b style="font-size:16px">${e.w}</b> lb${delta!=null?` <span style="color:${dcol};font-weight:700;font-size:12.5px">${dtxt} lb</span>`:""}</div></div><button class="del" aria-label="Delete weigh-in" onclick="delBW(${i})">×</button></div>`
  }).join(""):`<div class="small" style="margin-top:2px">No weigh-ins yet — log Sunday morning's number here.</div>`}
@@ -61,7 +61,7 @@ function delCardio(id){lsSet('dj-cardio-log',JSON.stringify(loadCardioLog().filt
 function renderCardio(){
  const el=$("cardioList");if(!el)return;
  const log=loadCardioLog();
- if(!log.length){el.innerHTML='<div class="small" style="margin-top:6px">Nothing logged yet.</div>';return}
+ if(!log.length){el.innerHTML='<div class="empty">Nothing logged yet.</div>';return}
  const byDate={};for(const e of log)(byDate[e.date]=byDate[e.date]||[]).push(e);
  const dates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a));
  el.innerHTML=dates.map(d=>`<div style="margin-top:9px"><div class="logdate">${fmtHistDate(d)} <span style="color:var(--dim);font-weight:600">${d}</span></div>${byDate[d].map(e=>`<div class="logentry" style="padding:5px 10px"><span style="flex:1" class="small"><b style="color:var(--tx)">${escHtml(e.activity)}</b> · ${e.min} min</span><button class="del" aria-label="Delete entry" onclick="delCardio('${e.id}')">×</button></div>`).join('')}</div>`).join('');
@@ -161,7 +161,7 @@ function renderFoodLog(){
    :`<div class="small">${e.kcal} kcal · ${e.p}g P · ${e.c}g C · ${e.f}g F</div>${draftCompareHtml(e)}${mealDayNoteHtml(e)}`;
   if(e.id===_foodEdit)return `<div class="logentry" style="align-items:flex-start">${thumb}${foodEditForm(e)}<button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${i})">×</button></div>`;
   return `<div class="logentry" style="align-items:center">${thumb}<div style="flex:1;cursor:pointer" onclick="editFoodLogEntry(${i})"><div class="logtxt" style="font-weight:700;text-decoration:underline dotted;text-underline-offset:3px">${escHtml(mealLabel(e))}${e.src=='c'?' <span class="flag" style="background:var(--cy-tint);color:var(--cy)">C</span>':''}</div>${sub}</div><button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${i})">×</button></div>`;
- }).join(""):`<div class="small">Nothing logged yet today.</div>`;
+ }).join(""):`<div class="empty">Nothing logged yet today.</div>`;
  if(_foodEdit){restoreFormState(kept);const er=$("fe-err");if(er&&keptErr)er.textContent=keptErr}
  hydrateQueuedThumbs(listEl);
  renderMealDayMsg(); // its "Move to today" waits on a queued photo, which an upload re-render clears

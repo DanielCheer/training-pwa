@@ -8,7 +8,11 @@ The app has two halves that share no code and talk only through files and three 
   block of `styles.css` and nothing else: every colour anywhere (CSS, markup, JS templates, data files) is a
   `var(--token)` defined there (v168; harness section 62 enforces it). The theme is light only (v169: warm
   paper, Bronze accent); section 62 also holds the contrast matrix and keeps the theme-color meta, both
-  manifests and `--bg` in step.
+  manifests and `--bg` in step. No mark carries its meaning by colour alone (v171–v172, sections 63–64): a
+  warm-up row says "not counted", a drop says "↘ Drop", the active tab has an indicator, off-day spending has a
+  "!". The body map (`bodyMapHtml`, app/diagrams.js) has a third "also works" step only where the day holds
+  secondary-muscle data (a custom exercise's `regions`, `mapAlso` in app/schedule.js), with a legend in words
+  and an `aria-label` naming the muscles.
 - **The companion server and agents** (`serve.py`, `server-watchdog.py`, `autofill-food.py`,
   `draft-food.py`, `workout-summary.py`, `car-log.py`, `food_common.py`, `summary_common.py`, `car_common.py`): Python standard library only. They run on the owner's PC, reachable
   from the phone over a private Tailscale network. They are optional: the public demo runs without them.

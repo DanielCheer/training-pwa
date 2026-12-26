@@ -212,6 +212,11 @@ function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(na
    region ranking; the body map of a custom workout lights primary regions only (applyCustom), for both kinds. */
 function regionsOf(name){const e=exLibrary().get(name)||{};if(e.region)return [e.region,...(e.regions||[])];
  const tags=e.t||[];return Object.keys(MUSCLE_GROUPS).filter(r=>MUSCLE_GROUPS[r].some(t=>tags.includes(t)))}
+/* v172 (decision 4): the body map's "also works" step — the other muscles (`regions`, v153) of the custom exercises on
+   the day, minus the day's main regions. Program exercises carry no secondary data, so a programme day stays two-step. */
+function mapAlso(D){const lib=exLibrary(),main=D.map||[],out=new Set();
+ Object.values(D.secs||{}).forEach(list=>(list||[]).forEach(e=>{const u=e&&lib.get(e.n);if(u&&u._user)(u.regions||[]).forEach(r=>{if(!main.includes(r))out.add(r)})}));
+ return [...out]}
 function primaryRegion(name){const e=exLibrary().get(name)||{};if(e.region)return e.region;
  for(const t of e.t||[]){const r=Object.keys(MUSCLE_GROUPS).find(r=>MUSCLE_GROUPS[r].includes(t));if(r)return r}return null}
 /* Same-muscle options: every exercise that works NAME's primary region; those whose own primary region it
@@ -573,7 +578,7 @@ function renderDay(){
  const D=dayObj(day);
  $("dfocus").textContent=D.focus;
  $("dmeta").textContent="⏰ "+D.time+" · finish: "+(D.fin||"stairmaster 10–20 min → sauna 15–20 min");
- $("mmap").innerHTML=bodySVG(0,D.map)+bodySVG(1,D.map);
+ $("mmap").innerHTML=bodyMapHtml(D.map,mapAlso(D));
  const tt=$("sessRow");
  /* v114: on TODAY's tab, in an epoch with sessionPicker, this row is the gym-session picker — tap
     whichever session you're doing, on whatever day you're in the gym. A weekday that names a default

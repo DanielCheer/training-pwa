@@ -6,12 +6,12 @@
      the four surfaces (bg, card, card2, raised) and on its own tint, and --on-accent to 4.5:1 on every ink as a
      fill. Bronze sits close to the muted text and to the olive caution ink, so links, ghost buttons and the active
      tab never rely on colour alone (underline / weight / indicator), and caution is carried by a tint, a word and
-     an edge, never by a bare olive mark next to a bronze one. The "-b"/"-c"/... tokens were second dark shades
-     of one role (v168); they point at their role token here. */
+     an edge, never by a bare olive mark next to a bronze one. v172: the v168 second shades ("-b"/"-c"/...) and the
+     softened callout inks are gone; every use names its role token (section 62 rule 7). */
   color-scheme:light;
   /* surfaces */
   --bg:#F3EEE4; --card:#FBF8F2; --card2:#EFE8DB; --raised:#FFFDF9; --navbg:#F8F4EC;
-  --raised-b:var(--raised); --inset:var(--bg); --inset-b:var(--bg);
+  --inset:var(--bg); /* a sunken well inside a card (the set log) */
   /* text */
   --tx:#2A2520; --mu:#5F574D; --dim:#6F6558; /* --dim: faint TEXT, still >= 4.5:1 on all four surfaces */
   /* lines */
@@ -19,24 +19,18 @@
   --track:#E0D7C7; /* empty bar/timeline track (not text) */
   /* inks: text on paper AND fills under --on-accent. --cy is the accent (Bronze), the only primary fill. */
   --cy:#7A5426; --cy-press:#5A3D1A; --gr:#3F6B2A; --or:#B23A12; --ye:#6A6200; --pu:#7B3F8C; --rd:#9A1F3D; --info:#2F5F8A;
-  --info-b:var(--info);
   --focus:#7A5426;
   /* the three optional-nutrient series (bar fills with a label) */
   --pk:#A3326B; --lm:#55650F; --am:#8E520A;
   /* text on a filled control */
-  --on-accent:#FFFDF8; --on-strong:var(--on-accent); --on-strong-line:rgba(255,253,248,.6);
+  --on-accent:#FFFDF8; --on-accent-line:rgba(255,253,248,.6);
   /* tints (a tinted background for an ink) and lines (its border, decorative) */
-  --cy-tint:#EFE3D1; --cy-tint-b:var(--cy-tint); --cy-line:#D3BC98;
-  --gr-tint:#E2ECD8; --gr-tint-b:var(--gr-tint); --gr-tint-c:var(--gr-tint); --gr-line:#A9BE98;
-  --or-tint:#F6E2D6; --or-tint-b:var(--or-tint); --or-tint-c:var(--or-tint); --or-line:#E2AE95;
-  --ye-tint:#EEEBCB; --ye-tint-b:var(--ye-tint); --ye-tint-c:var(--ye-tint); --ye-tint-d:var(--ye-tint); --ye-tint-e:var(--ye-tint);
-  --ye-line:#BDB66A; --ye-line-b:var(--ye-line); --ye-line-c:var(--ye-line);
+  --cy-tint:#EFE3D1; --cy-line:#D3BC98;
+  --gr-tint:#E2ECD8; --gr-line:#A9BE98;
+  --or-tint:#F6E2D6; --or-line:#E2AE95;
+  --ye-tint:#EEEBCB; --ye-line:#BDB66A;
   --pu-tint:#ECE1EE; --rd-tint:#F6DEE0;
-  --info-tint:#DDE8F1; --info-tint-b:var(--info-tint); --info-line:#A9BFD6;
-  /* prose inside callouts: plain text on the light tints */
-  --tx-soft:var(--tx); --tx-soft-b:var(--tx); --gr-soft:var(--tx); --ye-soft:var(--tx); --ye-soft-b:var(--tx); --ye-soft-c:var(--tx); --rd-soft:var(--rd);
-  /* persistent alert banners */
-  --alert:var(--rd); --alert-warn:var(--ye);
+  --info-tint:#DDE8F1; --info-line:#A9BFD6;
   /* movement diagrams: ink lines on raised paper, the moving part in the accent */
   --dia-bg:var(--raised); --dia-ink:var(--tx); --dia-eq:var(--bd-strong); --dia-eqf:var(--card2); --dia-gnd:#B9AD98; --dia-ghost:#C9BDA8; --dia-trc:#D3C8B5;
   /* body map */
@@ -54,7 +48,7 @@
 
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);overscroll-behavior-y:contain;touch-action:manipulation;-webkit-font-smoothing:antialiased}
-body{padding-bottom:84px;max-width:520px;margin:0 auto}
+body{padding-bottom:calc(140px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}/* v172: the last card scrolls clear of the nav AND the floating timer */
 /* Form controls are 16px everywhere: iOS Safari auto-zooms the page when a control under 16px gets
    focus, and a page left zoomed pans sideways. Sizes live here only, never inline on a control. */
 input,select,textarea{font-size:16px}
@@ -87,6 +81,7 @@ a{color:var(--cy);font-weight:700;text-decoration:underline;text-underline-offse
 /* v170 inputs: raised paper, a strong outline, 16 px (iOS no-zoom) */
 .inp,.exlog textarea,.stage textarea,.ef input,.mealday,.wuk{min-height:46px;min-width:0;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-sm);padding:0 12px;color:var(--tx);font-family:inherit;font-weight:600}
 textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize:vertical;font-weight:500;line-height:1.45}
+#mealText{min-height:calc(3 * 1.45em + 24px)}/* v172: the placeholder is three lines at phone width; two rows clipped it */
 .inp::placeholder,.exlog textarea::placeholder,.stage textarea::placeholder,.ef input::placeholder{color:var(--dim);font-weight:500}
 .inp.grow{flex:1}
 /* v170 call-outs: a tinted box with a left rule and a heading WORD; the hue is never the only signal */
@@ -175,7 +170,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .car{color:var(--dim);font-size:11px}
 .exb{display:none;padding:0 13px 13px;border-top:1px solid var(--bd)}
 .ex.open .exb{display:block}
-.dia{background:var(--dia-bg);border:1px solid var(--bd);border-radius:10px;margin:10px 0;display:flex;justify-content:center;padding:6px;position:relative;cursor:pointer}
+.dia{background:var(--dia-bg);border:1px solid var(--bd);border-radius:var(--r-md);margin:10px 0;display:flex;justify-content:center;padding:6px;position:relative;cursor:pointer}
 .dia svg{width:100%;max-width:250px;height:auto}
 .dia line,.dia circle,.dia path{stroke:var(--dia-ink);stroke-width:2.6;stroke-linecap:round;fill:none}
 .dia .eq{stroke:var(--dia-eq);stroke-width:2.2}
@@ -187,37 +182,43 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .dia .trc{stroke:var(--dia-trc);stroke-dasharray:2 4;stroke-width:1.3}
 .smb{position:absolute;top:6px;right:8px;font-size:9.5px;font-weight:800;letter-spacing:1px;color:var(--dim);border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
 .dia.slow .smb{color:var(--cy);border-color:var(--cy)}
-.vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;padding:10px;background:var(--raised-b);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-size:13.5px;font-weight:700;text-decoration:none}
+.vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;min-height:46px;padding:0 12px;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--tx);font-size:14px;font-weight:700;text-decoration:none}/* a link styled as a button: its border is the cue */
 .vbtn b{color:var(--rd)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
-.chip{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:7px;background:var(--cy-tint-b);color:var(--cy)}
-.why{font-size:13.5px;color:var(--tx-soft-b);line-height:1.6;background:var(--card2);border-left:3px solid var(--gr);border-radius:8px;padding:10px 12px;margin-bottom:8px}
-.cue{font-size:13.5px;color:var(--ye-soft);line-height:1.6;background:var(--ye-tint-c);border-left:3px solid var(--ye);border-radius:8px;padding:10px 12px}
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:var(--r-xs);background:var(--cy-tint);border:1px solid var(--cy-line);color:var(--cy)}/* a static muscle tag (not interactive) */
+.why{font-size:13.5px;color:var(--tx);line-height:1.6;background:var(--gr-tint);border:1px solid var(--gr-line);border-left:3px solid var(--gr);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:8px}/* v172 call-out family: tint + edge + a lead word ("Why:") */
+.cue{font-size:13.5px;color:var(--tx);line-height:1.6;background:var(--ye-tint);border:1px solid var(--ye-line);border-left:3px solid var(--ye);border-radius:var(--r-sm);padding:10px 12px}
 .li{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:12px 14px;margin-bottom:7px;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.5}
-.note{background:var(--ye-tint-d);border:1px solid var(--ye-line-c);border-radius:11px;padding:13px 15px;font-size:13.5px;color:var(--ye-soft);line-height:1.6;margin:10px 0}
-.pban{border-radius:11px;padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid}
+.note{background:var(--ye-tint);border:1px solid var(--ye-line);border-left:3px solid var(--ye);border-radius:var(--r-sm);padding:12px 14px;font-size:13.5px;color:var(--tx);line-height:1.6;margin:10px 0}
+.pban{border-radius:var(--r-sm);padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid;border-left-width:3px}/* the phase's tint and edge come from PHASES; v172: a 3 px left rule like the other call-outs */
 /* v163: the banner's line while a phase chip other than the programme's is shown */
 .pprev{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);color:var(--mu);font-size:12px}
 .pprevb{background:none;border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--cy);font-family:inherit;font-size:12.5px;font-weight:700;padding:0 12px;margin-left:4px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 
 /* muscle map */
-.mm{display:flex;gap:14px;justify-content:center;padding:4px 0}
-.mm svg{width:78px;height:138px}
-.mm .bod{stroke:var(--map-line);stroke-width:1.6;fill:none;stroke-linecap:round}
-.mm .rg{fill:var(--map-rest);opacity:.7}
-.mm .rg.hot{fill:var(--map-1);opacity:.85}
+.mm{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0}
+.mmfig{display:flex;gap:12px}
+.mm svg{width:72px;height:128px}
+.mm .bod{stroke:var(--map-line);stroke-width:1.5;fill:none;stroke-linecap:round}
+.mm .rg{fill:var(--map-rest)}
+.mm .rg.sec{fill:var(--map-2)}/* v172: "also works" (a custom exercise's other muscles, v153) */
+.mm .rg.hot{fill:var(--map-1)}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;font-size:11.5px;color:var(--mu)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.legend .lg1{background:var(--map-1)}
+.legend .lg2{background:var(--map-2);box-shadow:inset 0 0 0 1px var(--map-1)}
 .mm .lab{font-size:7.5px;fill:var(--mu);text-anchor:middle;letter-spacing:1px}
 
 /* timer */
-#tmr{position:fixed;right:14px;bottom:92px;z-index:60;background:var(--card2);border:1px solid var(--cy);color:var(--cy);border-radius:999px;padding:11px 17px;font-weight:800;font-size:15px;box-shadow:var(--sh-2);transform:translateZ(0);will-change:transform}/* same GPU-layer promotion as nav so the timer doesn't detach on momentum scroll (v75) */
-#tmr.run{background:var(--cy);color:var(--on-accent)}
+#tmr{position:fixed;right:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:60;background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx);border-radius:var(--r-pill);min-height:46px;padding:0 18px;font-weight:800;font-size:15px;box-shadow:var(--sh-2);transform:translateZ(0);will-change:transform}/* same GPU-layer promotion as nav so the timer doesn't detach on momentum scroll (v75); v172: paper at rest, the accent while running */
+#tmr.run{background:var(--cy);border-color:var(--cy);color:var(--on-accent)}
 /* "New version ready" — shown when a service-worker update lands mid-session */
-.toast{position:fixed;left:14px;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);border:1px solid var(--cy);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700;box-shadow:var(--sh-2)}
+.toast{position:fixed;left:14px;right:14px;bottom:calc(136px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--raised);border:1px solid var(--bd);border-left:3px solid var(--cy);border-radius:var(--r-sm);padding:6px 6px 6px 14px;font-size:14px;font-weight:700;box-shadow:var(--sh-2)}/* v172: the accent is the left rule */
 .toast button{font-weight:700;border-radius:var(--r-sm);min-height:44px;padding:0 14px;font-size:14px}
 .toastbtns{display:flex;gap:6px;align-items:center}
 .toast .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);min-width:44px;padding:0 11px}
 .small{font-size:12.5px;color:var(--mu);line-height:1.55}
-.gcard{border:1px solid var(--gr-line);background:var(--gr-tint-c)}
+.gcard{border:1px solid var(--gr-line);background:var(--gr-tint)}
 .gcard .stitle{color:var(--gr)}
 
 /* per-exercise log */
@@ -265,10 +266,11 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .ef .uxchk input{width:auto;padding:0;margin:0;accent-color:var(--gr)}
 /* appBanner(): persistent alerts stacked at the top (storage full, notes archive trimmed) */
 .banners{position:fixed;top:0;left:0;right:0;z-index:998}
-.banner{display:flex;align-items:center;gap:10px;justify-content:space-between;font:700 12px/1.5 -apple-system,sans-serif;padding:calc(9px + env(safe-area-inset-top)) 14px 9px;color:var(--on-strong);background:var(--alert)}
-.banner.warn{background:var(--alert-warn)}
-.banner button{color:var(--on-strong);font-size:14px;padding:4px 8px;background:transparent}
-.banner .banner-act{flex:none;font-size:12px;font-weight:700;border:1px solid var(--on-strong-line);border-radius:8px;white-space:nowrap}
+.banner{display:flex;align-items:center;gap:10px;justify-content:space-between;font:700 12px/1.5 var(--sans);padding:calc(9px + env(safe-area-inset-top)) 14px 9px;color:var(--on-accent);background:var(--rd)}
+.banner.cfgfail{position:fixed;top:0;left:0;right:0;z-index:999;justify-content:center;text-align:center}/* cfgFail(): a config error, before the banner box exists */
+.banner.warn{background:var(--ye)}
+.banner button{color:var(--on-accent);font-size:14px;padding:4px 8px;background:transparent;min-height:44px;min-width:44px}
+.banner .banner-act{flex:none;font-size:12px;font-weight:700;border:1px solid var(--on-accent-line);border-radius:8px;white-space:nowrap}
 
 /* v128 Money tab */
 .mrow{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:7px 0;border-top:1px solid var(--bd)}
@@ -280,15 +282,29 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .cartag{font-size:10.5px;font-weight:800;color:var(--gr);border:1px solid var(--gr);border-radius:5px;padding:0 4px;margin-left:4px}/* v149: a full-tank fill on the Car card */
 .mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .mcal-h{font-size:10.5px;font-weight:800;color:var(--mu);text-align:center;letter-spacing:.5px}
-.mcal-d{border-radius:7px;min-height:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.15}
+.mcal-d{border-radius:7px;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.15;border:1px solid var(--bd);color:var(--mu)}
+/* v172: the calendar's marks are classes, not inline styles. An eat-out day is outlined, a sometimes day dashed,
+   spending fills the day; spending on an off day is olive AND solid-edged AND carries a "!" before its amount */
+.mcal-d.plan{border:2px solid var(--cy)}
+.mcal-d.occ{border:2px dashed var(--cy)}
+.mcal-d.today{color:var(--tx)}
+.mcal-d.spent{background:var(--cy);border-color:var(--cy);color:var(--on-accent)}
+.mcal-d.spent.off{background:var(--ye-tint);border:2px solid var(--ye);color:var(--ye)}
+.mlg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:3px}
+.mlg.plan{border:2px solid var(--cy)}
+.mlg.occ{border:2px dashed var(--cy)}
+.mlg.spent{background:var(--cy)}
+.mlg.off{background:var(--ye-tint);border:2px solid var(--ye)}
+.over{color:var(--rd);font-weight:700}
+.empty{color:var(--mu);font-size:13px;text-align:center;padding:14px 10px;border:1px dashed var(--bd-strong);border-radius:var(--r-sm);margin-top:6px}/* v172: an empty list says so in a dashed box */
 .mcal-d span{font-size:10px;font-weight:800}
 .mcal-d.today b{text-decoration:underline}
 
 /* v144 workout summary card (Home) */
 .wshl{font-size:15px;font-weight:800;line-height:1.35;margin-bottom:8px}
 .wsh{font-size:11.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin:10px 0 4px}
-.wsl{margin:0 0 0 18px;font-size:12.5px;line-height:1.5;color:var(--tx-soft)}
-.wsp{color:var(--tx-soft)}
+.wsl{margin:0 0 0 18px;font-size:12.5px;line-height:1.5;color:var(--tx)}
+.wsp{color:var(--tx)}
 .wsfood{border-top:1px solid var(--bd);margin-top:10px;padding-top:2px}
 .wsold{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px}
 .wsold>summary,.wsitem>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--mu);padding:6px 0;min-height:44px;display:flex;align-items:center}
@@ -296,7 +312,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 /* v151 meal day: the Log a Meal day picker (yellow on a past day), the day selects in the rows, the moved / day-not-changed notes */
 .mealday{max-width:100%}
 .mealpick{width:100%;margin-top:8px}
-.mealday.past{border-color:var(--ye);color:var(--ye);background:var(--ye-tint-e)}
+.mealday.past{border-color:var(--ye);border-style:dashed;color:var(--ye);background:var(--ye-tint)}/* a past day: dashed + the message under it in words */
 .mealday[disabled]{opacity:.55}
 .linkbtn{padding:0 4px;min-height:44px;font-size:inherit}
 .linkbtn[disabled]{color:var(--dim);text-decoration:none}

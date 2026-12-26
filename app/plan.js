@@ -736,7 +736,7 @@ function platePanelInner(id,name){
  const eq=side.length
   ? `${base} bar ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
   : (c.dbl?'tap the plates on <b style="color:var(--tx)">ONE side</b> — ×2 loads the other for you':`${base} + plates`);
- return `<div style="background:var(--inset-b);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:7px">
+ return `<div style="background:var(--inset);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:7px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">
    ${_baseEdit[id]?baseEditForm(id,name,c,base):`<span onclick="editBase('${id}')" style="font-size:11px;color:var(--mu);cursor:pointer;white-space:nowrap">${c.lbl}: <b style="color:var(--tx)">${base}</b> lb ✎</span>`}
    <span style="font-size:10px;color:var(--dim);white-space:nowrap">${c.dbl?'load 1 side · ×2':'single load'}</span>

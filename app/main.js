@@ -2,7 +2,7 @@
 /* Profile cards — the owner's personal Home/Fuel/Meals content comes from PROFILE (data/profile.js),
    so the engine and the markup carry no personal data. Runs before every other render: the goal
    card holds the .js-season span filled just below. */
-const FLAG_STY={lo:'background:var(--info-tint-b);color:var(--info-b)',ok:'background:var(--gr-tint);color:var(--gr)',hi:'background:var(--or-tint-c);color:var(--or)'};
+const FLAG_STY={lo:'background:var(--info-tint);color:var(--info)',ok:'background:var(--gr-tint);color:var(--gr)',hi:'background:var(--or-tint);color:var(--or)'};
 function renderProfileCards(){
  const P=PROFILE,set=(id,h)=>{const el=$(id);if(el)el.innerHTML=h};
  document.title=P.title;
@@ -16,7 +16,7 @@ function renderProfileCards(){
  const S=P.sampleDay,tot=sampleDayTotals(S.items);
  set("sampleDayCard",`<div class="stitle" style="color:var(--or)">${S.title}</div><div class="small" style="margin-bottom:10px">${withTargets(S.intro)}</div><div style="display:flex;flex-direction:column;gap:7px">`+
   S.items.map(i=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;background:var(--card2);border-radius:9px"><div><b style="font-size:13px">${i.n}</b><div class="small" style="margin-top:1px">${i.d}</div></div><div style="text-align:right;font-size:11.5px;color:var(--mu);white-space:nowrap">${i.kcal} kcal<br>${i.p}g P</div></div>`).join('')+
-  `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--or-tint-b);border:1px solid var(--or-line);border-radius:9px"><b style="font-size:13px;color:var(--or)">Total</b><div style="text-align:right;font-size:12.5px;font-weight:800;color:var(--or)">~${Math.round(tot.kcal)} kcal · ${Math.round(tot.p)}g P · ${Math.round(tot.c)}g C · ${Math.round(tot.f)}g F</div></div></div>`+
+  `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--or-tint);border:1px solid var(--or-line);border-radius:9px"><b style="font-size:13px;color:var(--or)">Total</b><div style="text-align:right;font-size:12.5px;font-weight:800;color:var(--or)">~${Math.round(tot.kcal)} kcal · ${Math.round(tot.p)}g P · ${Math.round(tot.c)}g C · ${Math.round(tot.f)}g F</div></div></div>`+
   `<div class="small sdv" style="margin-top:9px">vs your targets: ${SAMPLE_MACROS.map(([k,lbl,u])=>{const t=rngTag(tot[k],DAY_TARGETS[k],u);return `${lbl} <b style="color:${t.cls=='in'?'var(--gr)':t.cls=='over'?'var(--or)':'var(--ye)'}">${t.s}</b>`}).join(' · ')}</div>`+
   `<div class="small" style="margin-top:9px">${withTargets(S.note)}</div>`);
  const K=P.shakes;
@@ -51,9 +51,9 @@ function renderGoalCard(){
 renderProfileCards();
 
 /* Why + Fuel render (collapsed sections on Home since v141) */
-$("whycontent").innerHTML=whyList().map(w=>`<div class="card"><div class="stitle" style="color:${w.c}">${w.t}</div><div style="font-size:12px;line-height:1.65;color:var(--tx-soft)">${w.b}</div></div>`).join("");
+$("whycontent").innerHTML=whyList().map(w=>`<div class="card"><div class="stitle" style="color:${w.c}">${w.t}</div><div style="font-size:12px;line-height:1.65;color:var(--tx)">${w.b}</div></div>`).join("");
 $("stack").innerHTML=STACK.map((s,i)=>`<div style="display:flex;gap:10px;padding:8px 0;${i<STACK.length-1?'border-bottom:1px solid var(--bd)':''}"><span>${s[0]}</span><div><div style="font-size:12px;font-weight:700">${s[1]}</div><div class="small" style="margin-top:1px">${s[2]}</div></div></div>`).join("");
-$("apt").innerHTML=APT.map(a=>`<div style="margin-bottom:10px"><div style="font-size:11px;font-weight:800;color:var(--gr)">${a[0]}</div><div style="font-size:11px;color:var(--gr-soft);line-height:1.55;margin-top:2px">${a[1]}</div></div>`).join("");
+$("apt").innerHTML=APT.map(a=>`<div style="margin-bottom:10px"><div style="font-size:11px;font-weight:800;color:var(--gr)">${a[0]}</div><div style="font-size:11px;color:var(--tx);line-height:1.55;margin-top:2px">${a[1]}</div></div>`).join("");
 renderFuelTargets();
 $("nutFoot").innerHTML=`Macros + ${NUTRIENTS.map(n=>n.label.toLowerCase()).join(' / ')} (Claude fills those ${NUTRIENTS.length} — you only ever set calories &amp; protein/carb/fat). No vitamins/minerals: this is a hand-built local food list, not a full database.`;
 document.querySelectorAll('.js-season').forEach(el=>el.textContent=SEASON_STR);

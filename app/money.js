@@ -42,10 +42,7 @@ function moneyCalendarHTML(month,eo,today){
   const dk=month+'-'+String(d).padStart(2,'0'),wd=wdKeyOf(dk);
   const plan=(eo.days||[]).includes(wd),occ=(eo.occasional||[]).includes(wd),amt=spend[dk];
   const off=amt!=null&&!plan&&!occ;
-  const bd=plan?'2px solid var(--cy)':occ?'2px dashed var(--cy)':'1px solid var(--bd)';
-  const bg=amt!=null?(off?'var(--ye)':'var(--cy)'):'transparent';
-  const col=amt!=null?'var(--on-accent)':(dk===today?'var(--tx)':'var(--mu)');
-  cells.push(`<div class="mcal-d${dk===today?' today':''}${off?' off':''}${plan?' plan':''}${occ?' occ':''}" data-d="${dk}" style="border:${bd};background:${bg};color:${col}"><b>${d}</b>${amt!=null?`<span>$${Math.round(amt)}</span>`:''}</div>`)}
+  cells.push(`<div class="mcal-d${dk===today?' today':''}${off?' off':''}${plan?' plan':''}${occ?' occ':''}${amt!=null?' spent':''}" data-d="${dk}"><b>${d}</b>${amt!=null?`<span>${off?'!':''}$${Math.round(amt)}</span>`:''}</div>`)}
  const head=DAYS.map(x=>`<div class="mcal-h">${x.l.slice(0,2)}</div>`).join('');
  return `<div class="mcal">${head}${cells.join('')}</div>`}
 
@@ -61,7 +58,7 @@ function moneyHTML(st,err,busy,today){
  const left=s.leftOver;
  const days=(eo.days||[]).map(k=>k[0].toUpperCase()+k.slice(1)).join(' + ')+((eo.occasional||[]).length?', sometimes '+eo.occasional.map(k=>k[0].toUpperCase()+k.slice(1)).join('/'):'');
  const cats=(s.categories||[]).map(c=>{const o=c.actual!=null&&c.budget!=null&&c.actual>c.budget;
-  return `<div class="mrow"><span>${escHtml(c.name)}</span><span><b style="color:${o?'var(--rd)':'var(--tx)'}">${fmtMoney(c.actual)}</b><span style="color:var(--mu)"> / ${fmtMoney(c.budget)}</span></span></div>`}).join('');
+  return `<div class="mrow"><span>${escHtml(c.name)}</span><span><b style="color:${o?'var(--rd)':'var(--tx)'}">${fmtMoney(c.actual)}</b><span style="color:var(--mu)"> / ${fmtMoney(c.budget)}</span>${o?' <span class="over">over</span>':''}</span></div>`}).join('');
  const debts=(s.debts||[]).map(d=>`<div class="mrow"><span>${escHtml(d.name)}<br><span class="small">${d.rate!=null?d.rate+'% · ':''}${fmtMoney(d.monthly)}/mo${d.months!=null?' · '+escHtml(d.months)+(/^\d+$/.test(d.months)?' months left':''):''}</span></span><b>${fmtMoney(d.balance)}</b></div>`).join('');
  const warn=(s.errors||[]).length?`<div class="small" style="color:var(--ye);margin-top:6px">⚠ ${s.errors.length} sheet cell${s.errors.length==1?'':'s'} unreadable: ${escHtml(s.errors.join('; '))}</div>`:'';
  return `${errLine}
@@ -71,12 +68,12 @@ function moneyHTML(st,err,busy,today){
   <div class="small">${fmtMoney(s.income)} in · ${fmtMoney(s.spent)} spent</div>${warn}</div>
  <div class="card">
   <div class="stitle" style="color:var(--or)">Eating out</div>
-  <div class="sb"><div class="sbt"><span style="color:var(--mu)">${escHtml(eo.category||'')}</span><span><b style="color:${over?'var(--rd)':'var(--or)'}">${fmtMoney(eo.actual)}</b><span style="color:var(--mu)"> / ${fmtMoney(eo.budget)}</span></span></div>
+  <div class="sb"><div class="sbt"><span style="color:var(--mu)">${escHtml(eo.category||'')}</span><span><b style="color:${over?'var(--rd)':'var(--or)'}">${fmtMoney(eo.actual)}</b><span style="color:var(--mu)"> / ${fmtMoney(eo.budget)}</span>${over?' <span class="over">over</span>':''}</span></div>
    <div class="sbg"><div class="sbf" style="width:${pct(eo.actual,eo.budget)}%;background:${over?'var(--rd)':'var(--or)'}"></div></div></div>
   <div class="small" style="margin-bottom:8px">Plan: ${escHtml(days||'—')}${eo.perDay!=null?' · ~'+fmtMoney(eo.perDay)+'/day':''}</div>
   ${moneyCalendarHTML(s.month,eo,today)}
-  <div class="small" style="margin-top:6px"><span style="color:var(--cy)">▢</span> eat-out day · <span style="color:var(--cy)">┅</span> sometimes · <span style="color:var(--ye)">■</span> spent on an off day</div></div>
- <div class="card"><div class="stitle" style="color:var(--pu)">Debts</div>${debts||'<div class="small">None listed.</div>'}</div>
+  <div class="small" style="margin-top:6px"><span class="mlg plan"></span>eat-out day · <span class="mlg occ"></span>sometimes · <span class="mlg spent"></span>spent · <span class="mlg off"></span>! spent on an off day</div></div>
+ <div class="card"><div class="stitle" style="color:var(--pu)">Debts</div>${debts||'<div class="empty">None listed.</div>'}</div>
  <div class="card"><div class="stitle" style="color:var(--cy)">This month by category</div>${cats}</div>`}
 
 function renderMoney(){const el=$("moneyBody");if(!el)return;el.innerHTML=moneyHTML(loadMoneyState(),_moneyErr,_moneyBusy,localDayKey());renderCar()} // v149: the Car card rides the same summary (app/car.js)

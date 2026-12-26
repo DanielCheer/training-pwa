@@ -59,7 +59,7 @@ const DAY_EDIT_MAX_ADD=CUSTOM_MAX_EX,DAY_EDIT_MAX_RM=60;
 function cfgFail(msg){
  console.error('CONFIG ERROR: '+msg);
  try{const b=document.createElement('div');
-  b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:999;background:var(--alert);color:var(--on-strong);font:700 12px/1.5 -apple-system,sans-serif;padding:9px 14px;text-align:center';
+  b.className='banner cfgfail'; // v172: the same banner class as appBanner (styles.css), no inline style
   b.textContent='⚠ CONFIG ERROR: '+msg;document.body.appendChild(b)}catch(e){}
 }
 
