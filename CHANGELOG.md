@@ -2,6 +2,12 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v192 (upload page part needs a serve.py restart)
+
+- Pinch zoom is off too (owner's call). Every element now has `touch-action: pan-x pan-y` (scrolling only), and the viewport fixes the scale (`maximum-scale=1, user-scalable=no`), in the app and on the upload page. This also stops iOS zooming in when a text box is focused.
+- Harness P11's "viewport allows pinch-zoom" check is replaced by checks that pin the decision (`docs/design-decisions.md`, "No zoom").
+- Tests: `tests/test_no_double_tap_zoom.py` updated (fails on v191).
+
 ## v191 (upload page part needs a serve.py restart)
 
 - Double-tapping no longer zooms the app. `touch-action:manipulation` was only on `html,body`; it is not inherited and iOS picks double-tap zoom per tapped element, so it now applies to every element (`*,*::before,*::after`) in `styles.css` and on the upload page. Pinch zoom still works.

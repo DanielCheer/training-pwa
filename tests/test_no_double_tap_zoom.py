@@ -1,17 +1,22 @@
-"""v191: double-tapping anywhere must not zoom the app or the upload page.
+"""v191/v192: neither double-tap nor pinch zooms the app or the upload page (owner's call).
 
-touch-action is not inherited and iOS decides double-tap zoom from the tapped element, so the opt-out has to
-reach every element through the universal selector, not only html/body."""
+touch-action is not inherited and iOS decides zoom per touched element, so the rule has to reach every element
+through the universal selector. `pan-x pan-y` allows only scrolling: no double-tap zoom, no pinch zoom. The
+viewport tag also fixes the scale, which a home-screen web app honours."""
 import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-RULE = re.compile(r'\*\s*,\s*\*::before\s*,\s*\*::after\s*\{[^}]*touch-action\s*:\s*manipulation')
+RULE = re.compile(r'\*\s*,\s*\*::before\s*,\s*\*::after\s*\{[^}]*touch-action\s*:\s*pan-x\s+pan-y')
+VIEWPORT = re.compile(r'<meta name="viewport" content="[^"]*maximum-scale=1[^"]*user-scalable=no')
 
 
-def test_app_stylesheet_opts_every_element_out_of_double_tap_zoom():
+def test_app_allows_only_panning():
     assert RULE.search((ROOT / 'styles.css').read_text(encoding='utf-8'))
+    assert VIEWPORT.search((ROOT / 'index.html').read_text(encoding='utf-8'))
 
 
-def test_upload_page_opts_every_element_out_of_double_tap_zoom():
-    assert RULE.search((ROOT / 'serve.py').read_text(encoding='utf-8'))
+def test_upload_page_allows_only_panning():
+    src = (ROOT / 'serve.py').read_text(encoding='utf-8')
+    assert RULE.search(src)
+    assert VIEWPORT.search(src)

@@ -1,4 +1,4 @@
-/* Public harness section — accessibility basics that are easy to regress silently: zoom allowed, every
+/* Public harness section — accessibility basics that are easy to regress silently: zoom fixed by the owner's call (v192), every
    form field labelled (static markup AND what the engine renders), the done-circles are real checkboxes
    that report their state, icon-only buttons are named, and the faint --dim text keeps >= 3:1 contrast
    on the card background. v170: every interactive control's class gives it a >= 44 px target, the done circle
@@ -7,7 +7,10 @@
 module.exports=({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P11. Accessibility ===');
 const html=fs.readFileSync(path.join(DIR,'index.html'),'utf8'),css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8');
-ok(!/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?\b/.test(html),'viewport allows pinch-zoom (no user-scalable=no / maximum-scale=1)');
+// v192 owner decision (docs/design-decisions.md): no pinch or double-tap zoom. The viewport fixes the scale and every
+// element allows only panning; text size comes from the type scale, not from zooming.
+ok(/maximum-scale\s*=\s*1\b/.test(html)&&/user-scalable\s*=\s*no/.test(html),'viewport fixes the scale (owner decision v192: no zoom)');
+ok(/\*\s*,\s*\*::before\s*,\s*\*::after\s*\{[^}]*touch-action\s*:\s*pan-x\s+pan-y/.test(css),'every element allows only panning (no double-tap or pinch zoom)');
 // every input/textarea needs a <label for=id> or an aria-label
 const unlabelled=h=>{const ids=new Set([...h.matchAll(/<label[^>]*\sfor="([^"]+)"/g)].map(m=>m[1]));
  return [...h.matchAll(/<(input|textarea)\b([^>]*)>/g)].filter(m=>!/aria-label="[^"]+"/.test(m[2])&&!ids.has((m[2].match(/\sid="([^"]+)"/)||[])[1])).map(m=>m[0].slice(0,60))};

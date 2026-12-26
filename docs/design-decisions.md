@@ -170,3 +170,7 @@ v112 rule: logged history beats the seed.
 history first for every lift, which was right for seeds and wrong for holds: the first logged set made the guardrail
 vanish without anyone deciding to end it. The PC's workout summary reads the same `targetFor`, so it gets the hold
 too.
+
+## No zoom (v191–v192, owner's call 2026-12-26)
+
+Double-tap and pinch zoom are both off: the viewport fixes the scale (`maximum-scale=1, user-scalable=no`) and every element has `touch-action: pan-x pan-y`, in the app and on the upload page. This reverses the earlier "viewport allows pinch-zoom" accessibility rule at the owner's request; readable size comes from the type scale and the 44 px targets instead. Harness P11 now pins the decision.

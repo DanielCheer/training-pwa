@@ -204,12 +204,12 @@ def content_type_ok(header, accepted):
 _fill_last = 0.0
 
 UPLOAD_PAGE = b"""<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#F3EEE4">
 <title>Send files to the PC</title><style>
 /* v173: the app's palette (styles.css :root, light only); tests/test_upload_page.py keeps every colour here a
    value of a styles.css token */
-*,*::before,*::after{touch-action:manipulation}
+*,*::before,*::after{touch-action:pan-x pan-y}
 body{background:#F3EEE4;color:#2A2520;font-family:-apple-system,system-ui,sans-serif;padding:24px 16px;max-width:520px;margin:0 auto}
 h1{font-size:20px;margin-bottom:4px}p{color:#5F574D;font-size:13px;line-height:1.5;margin-bottom:16px}
 input[type=file]{display:none}
