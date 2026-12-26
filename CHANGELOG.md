@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v181
+- A note remembers its exercise: `saveExLog` stores `ex` (what the card showed when the note was written) and
+  `noteExercise` prefers it everywhere a note is named (the archive, the CSV NOTES block, the CHECK UNITS flags, the
+  PC's workout summary). Before, a note was named by what its slot resolved to later, so a note written on one lift
+  and then swapped was archived under the new one. Notes from before v181 fall back to the slot resolution.
+- Section notes (slot-less keys) store no exercise.
+- Tests: harness P71; pytest `test_a_live_note_is_named_by_the_exercise_it_was_written_on`.
+Docs: architecture (note keys).
+
 ## v180
 - Increments come from the load type: every `LOAD_TYPES` entry carries `inc` (decision 12: +5 for bars, machines and
   per-hand dumbbells, as before; `null` for a box height and the timed holds = never auto-ramps). `TARGETS[name].inc`

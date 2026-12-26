@@ -216,7 +216,8 @@ def _set_row(e):
 
 
 def _notes(ls, ctx):
-    """Today's notes: the archive rows for the date, plus notes still in the slots, named through the context's
+    """Today's notes: the archive rows for the date, plus notes still in the slots. v181: a live note names its own
+    exercise (`ex`, what the card showed when it was written); an older one is named through the context's
     slot -> exercise map (a slot key is day + section + index, e.g. wedmain0)."""
     date, day = ctx['date'], ctx.get('day') or ''
     out = [{'exercise': a.get('exercise'), 'note': a.get('note')}
@@ -227,7 +228,8 @@ def _notes(ls, ctx):
             continue
         for n in _json_key(ls, 'dj-exlog-' + day + lift['slot'], list) or []:
             if isinstance(n, dict) and n.get('d') == date and isinstance(n.get('t'), str):
-                row = {'exercise': lift.get('exercise'), 'note': n['t']}
+                ex = n.get('ex') if isinstance(n.get('ex'), str) and n.get('ex') else lift.get('exercise')
+                row = {'exercise': ex, 'note': n['t']}
                 if row not in out:
                     out.append(row)
     return out

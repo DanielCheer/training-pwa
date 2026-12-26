@@ -902,7 +902,7 @@ function correctionNotes(){
   const slot=k.slice('dj-exlog-'.length);
   if(!EXLOG_SLOT_RX.test(slot))continue; // only scan real exercise slots (day+sec+idx); skip section-notes keys like "sunstr"
   const arr=readList(k);
-  for(const en of arr)if(en&&typeof en.t=='string'&&CORRECTION_RX.test(en.t))out.push({date:en.d||'',exercise:exNameFromExlogKey(slot,en.d)||slot,note:en.t});
+  for(const en of arr)if(en&&typeof en.t=='string'&&CORRECTION_RX.test(en.t))out.push({date:en.d||'',exercise:noteExercise(slot,en),note:en.t});
  }
  for(const a of loadNotesArchive())if(EXLOG_SLOT_RX.test(a.slot||'')&&CORRECTION_RX.test(a.note))out.push({date:a.date,exercise:a.exercise,note:a.note}); // v129: archived notes keep their flag
  for(const e of loadWorkoutLog())if(e&&typeof e.note=='string'&&CORRECTION_RX.test(e.note))out.push({date:e.date,exercise:e.exercise,note:e.note});
@@ -915,12 +915,17 @@ function correctionFlagSet(){const s=new Set();for(const n of correctionNotes())
    nothing is lost when a box empties. The CSV is the archive of record; the Sheet sync stays notes-free. */
 const NOTES_ARCHIVE_KEY='dj-exlog-archive';
 function loadNotesArchive(){return readList(NOTES_ARCHIVE_KEY).filter(x=>x&&typeof x.note=='string')}
-function noteExercise(slot,date){return EXLOG_SLOT_RX.test(slot)?(exNameFromExlogKey(slot,date)||slot):slot} // section-note keys (e.g. sunstr) keep the slot label
+/* The exercise a note is about. v181: a note stores the exercise its card showed when it was written (`ex`), so a
+   later swap of the slot (or a program change) never re-labels it; a note written before v181 has no `ex` and is
+   resolved through the slot as before. Section-note keys (e.g. sunstr) keep the slot label. */
+function noteExercise(slot,en){
+ if(en&&typeof en.ex=='string'&&en.ex)return en.ex;
+ return EXLOG_SLOT_RX.test(slot)?(exNameFromExlogKey(slot,en&&en.d)||slot):slot}
 function allWorkoutNotes(){
  const out=loadNotesArchive().map(a=>({date:a.date||'',exercise:a.exercise,note:a.note})); // v129: archived first (older), then what's still live
  for(const k of keysWithPrefix('dj-exlog-')){if(k===NOTES_ARCHIVE_KEY)continue;
   const arr=readList(k),slot=k.slice('dj-exlog-'.length);
-  for(const en of arr)if(en&&typeof en.t=='string')out.push({date:en.d||'',exercise:noteExercise(slot,en.d),note:en.t});
+  for(const en of arr)if(en&&typeof en.t=='string')out.push({date:en.d||'',exercise:noteExercise(slot,en),note:en.t});
  }
  return out;
 }
@@ -933,7 +938,7 @@ function archiveNotes(pred){
  for(const k of keysWithPrefix('dj-exlog-')){if(k===NOTES_ARCHIVE_KEY)continue;
   const arr=readList(k);if(isQuarantined(k))continue; // unreadable slot: left as it is, never destroyed
   const slot=k.slice('dj-exlog-'.length),stay=[];let moved=0;
-  for(const en of arr){if(en&&typeof en.t=='string'&&pred(slot,en)){archive.push({slot,exercise:noteExercise(slot,en.d),date:en.d||'',note:en.t});moved++}else stay.push(en)}
+  for(const en of arr){if(en&&typeof en.t=='string'&&pred(slot,en)){archive.push({slot,exercise:noteExercise(slot,en),date:en.d||'',note:en.t});moved++}else stay.push(en)}
   if(moved)keep[k]=stay;
  }
  const moved=archive.length-n0;if(!moved)return 0;
@@ -1195,7 +1200,8 @@ function saveExLog(id){
  const inp=$("exlog-in-"+id);if(!inp)return;
  const t=inp.value.trim();if(!t)return;
  const entries=loadExLog(id);
- entries.unshift({d:localDayKey(),t}); // local date — matches the app-wide day contract (rolls at local midnight; since v73 the food log does too)
+ const ex=EXLOG_SLOT_RX.test(id)?exName(id):null; // v181: the exercise this card shows now, kept with the note
+ entries.unshift({d:localDayKey(),t,...(ex?{ex}:{})}); // local date — matches the app-wide day contract (rolls at local midnight; since v73 the food log does too)
  lsSet(exLogKey(id),JSON.stringify(entries));
  inp.value="";renderExLog(id);schedulePush()}
 function delExLog(id,i){const entries=loadExLog(id);entries.splice(i,1);lsSet(exLogKey(id),JSON.stringify(entries));renderExLog(id);schedulePush()}

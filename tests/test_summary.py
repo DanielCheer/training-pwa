@@ -587,3 +587,13 @@ def test_only_the_newest_date_keeps_its_entry(tmp_path, monkeypatch):
     assert ws.main(NOW) == 0
     done = state(tmp_path)['done']
     assert 'entry' not in done['2026-12-01'] and done['2026-12-01']['id'] == 'ws-2026-12-01-1' and 'entry' in done[D]
+
+
+def test_a_live_note_is_named_by_the_exercise_it_was_written_on():
+    """v181: the note stores the card's exercise; the slot (since swapped) is only the fallback for older notes."""
+    ls = LS(extra={'dj-workout-log': json.dumps(sets(4)),
+                   'dj-exlog-wedmain0': json.dumps([{'d': D, 't': 'elbow twinge', 'ex': 'Pendlay Row'},
+                                                    {'d': D, 't': 'no name stored'}])})
+    notes = sc.build_context(ls, [], {}, CFG, NOW, 4)['workout']['notes']
+    assert {'exercise': 'Pendlay Row', 'note': 'elbow twinge'} in notes
+    assert {'exercise': 'Barbell Row', 'note': 'no name stored'} in notes, 'an older note: the context slot names it'

@@ -120,7 +120,9 @@ contains today), so the Friday tab on a Thursday shows Friday's program, not Thu
 
 Logged sets and notes are keyed by `day + section + index` (`dj-exlog-wedmain0`) plus a date, so
 `exNameFromExlogKey(slot, date)` resolves any historical note back to an exercise name through the same
-function. That is why old overrides and epochs stay in the data forever: deleting one would re-label history.
+function. v181: a note also stores the exercise its card showed when it was written (`{d, t, ex}`), and
+`noteExercise` prefers it, so a swap of the slot after the note never re-labels it; the slot resolution is the
+fallback for notes written before v181. That is why old overrides and epochs stay in the data forever: deleting one would re-label history.
 
 ### Storage
 
@@ -132,7 +134,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-foodlog-YYYY-MM-DD` | that food day's entries; a meal is `pending` until it is counted. v140: a member of a multi-photo meal group also carries `g` (group id, shared), `gi` (0-based), `gn` (size at creation, display only) and `gd` (the shared description); its `n` starts empty and Claude names each photo. v151: `moved: {from, why?}` (moved by an inbox `food-move`, shown with Undo) and `dateNote` (a stated day the PC refused, shown with Change day); a re-date in the app clears both |
 | `dj-bw-log`, `dj-cardio-log` | weigh-ins, cardio minutes (v176: a weigh-in passes `validWeighIn`: above 0, at most `BW_MAX`, not after today) |
 | `dj-migrations` | v176: one record per one-time data fill, `{name: {at, …counts}}`, pushed so the PC sees it; `v176-set-load-fields` = `{ld, unit, unknown: {name: rows}}` (the rows under names not in the library, left as they were) |
-| `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot; the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
+| `dj-exlog-<slot>`, `dj-exlog-archive` | free-text notes per exercise slot (`{d, t, ex}`; v181: `ex` = the exercise the card showed when the note was written); the archive they move into once a day when not written today (`rollNotes`), and straight away for the trained tab on End Workout. The CSV NOTES block and the CHECK UNITS flags read both |
 | `dj-done-<date>`, `dj-plates-<date>`, `dj-session-<date>` | today's checkmarks and plate picks; the gym session picked for a date |
 | `dj-workout-ctx`, `dj-workout-summaries` | v144: today's workout context for the PC (lifts with their `targetFor` targets, phase, goal, day targets, shakes; `lastSetAt`, `endedAt`) and the summaries the PC wrote (newest first, capped) |
 | `dj-order` | the display order of a section's cards (v143) `{"<session or weekday>\|<epoch from>\|<section>": {sig, order}}`: indexes into the programmed list, used only while `order` is a permutation and `sig` (the programmed names, a swapped slot counting as what it replaced) still matches; card ids never change. Per date instead (`"<date>\|<section>"`) for the custom section (v146) and for a section that gained exercises for the day (v147): with no per-date order there, the session's order applies to the programmed cards and the added ones follow in the order added; a move writes the per-date key and never the session's |
