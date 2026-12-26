@@ -2,6 +2,21 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v169
+App (the re-theme, values):
+- Light only, "warm paper" with the Bronze accent. The `:root` tokens take the new palette: paper surfaces, warm ink
+  text, Bronze `--cy #7A5426` (press `#5A3D1A`, tint `#EFE3D1`), olive caution `--ye #6A6200`, terracotta `--or #B23A12`,
+  cream `--on-accent`, light tints and lines per ink, ink-on-paper diagrams, a paper body map. Every v168 second
+  shade points at its role token. The lightbox stays dark on purpose.
+- No button is green: the done circle, Save note, the inline-edit OK, the shared button style and End Workout fill
+  with the accent. The scanline animation and the body map's glow are gone.
+- Chrome: the theme-color meta and both manifests are `#F3EEE4`; the status bar style is `default` (dark text);
+  `color-scheme: light`. Whether iOS applies the status-bar change without re-adding the icon is unverified —
+  never re-add the icon; a paper strip behind the status area is the fallback.
+Tests: harness P62 rules 3–6: the contrast matrix (inks ≥ 4.5:1 as text on every surface and on their tints,
+cream ≥ 4.5:1 on every fill, outlines ≥ 3:1), the chrome colours in step, no black-translucent status bar, no green
+button anywhere (CSS, style constants, markup, 385 rendered buttons). No harness baseline change.
+
 ## v168
 App (no visual change):
 - Every colour is a token. Root cause: the stylesheet did not theme the app — 44 colour literals sat in

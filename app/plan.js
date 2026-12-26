@@ -674,7 +674,7 @@ function renderWorkoutHistory(){
    switch it, and the choice sticks. Handlers take only `id` and resolve the
    exercise via exName(id), so nothing breaks under the Monday rotation. */
 const INP_STY='flex:1;min-width:0;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit';
-const BTN_STY='background:var(--gr);color:var(--on-accent);font-weight:800;border-radius:8px;padding:9px 14px;font-size:13px;white-space:nowrap';
+const BTN_STY='background:var(--cy);color:var(--on-accent);font-weight:800;border-radius:8px;padding:9px 14px;font-size:13px;white-space:nowrap';
 function rnd1(n){return Math.round(n*10)/10}
 function repsAndSet(id){const ph=isTimed(exName(id)||'')?'seconds':'reps';return `<label class="vh" for="setr-${id}">${ph[0].toUpperCase()+ph.slice(1)}</label><input id="setr-${id}" type="number" inputmode="numeric" placeholder="${ph}" style="${INP_STY}"><button onclick="addSet('${id}')" style="${BTN_STY}">+ Set</button>`}
 function numRow(id,ph,step){return `<div style="display:flex;gap:6px;margin-bottom:7px"><label class="vh" for="setw-${id}">${ph}</label><input id="setw-${id}" type="number" inputmode="decimal" step="${step||'0.5'}" placeholder="${ph}" style="${INP_STY}">${repsAndSet(id)}</div>`}

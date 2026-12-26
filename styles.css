@@ -1,40 +1,52 @@
 :root{
   /* v168: THE ONLY PLACE A COLOUR LITERAL MAY APPEAR (harness section 62 rule 1). Every colour in styles.css,
      index.html, app/*.js and data/*.js is a var() of a token below (rule 2: every var() is defined here).
-     Names are roles, so a re-theme changes values only. The "-b"/"-c"/... tokens hold a second (third ...)
-     hand-mixed dark shade that the dark theme used for the same role; they keep v168 pixel-identical and
-     are folded into their role token by the re-theme. */
-  --bg:#060A0F; --card:#0D1720; --card2:#122230; --bd:#1B3040;
-  --cy:#00E5D0; --or:#FF5C2E; --gr:#3DF08C; --pu:#A78BFA; --ye:#FFC93C; --rd:#FF4757;
-  --tx:#E9F5F2; --mu:#5E8490; --dim:#536F7E; /* --dim: faint TEXT, 3.40:1 on --card, 3.04:1 on --card2 (v121's #4F6B7A was 2.87:1 on card2) */
-  --track:#2A4454; /* empty bar/timeline track (not text) */
+     Names are roles, so a re-theme changes values only.
+     v169: light only, "warm paper" with the Bronze accent. Section 62 rule 3 holds every ink to 4.5:1 as text on
+     the four surfaces (bg, card, card2, raised) and on its own tint, and --on-accent to 4.5:1 on every ink as a
+     fill. Bronze sits close to the muted text and to the olive caution ink, so links, ghost buttons and the active
+     tab never rely on colour alone (underline / weight / indicator), and caution is carried by a tint, a word and
+     an edge, never by a bare olive mark next to a bronze one. The "-b"/"-c"/... tokens were second dark shades
+     of one role (v168); they point at their role token here. */
+  color-scheme:light;
   /* surfaces */
-  --raised:var(--card2); --raised-b:#101E29; --navbg:#0A121A; --inset:#0A1620; --inset-b:#0A1520;
-  --bd-strong:var(--dim);
-  /* inks with no token before v168: info (blue), and the three optional-nutrient series */
-  --info:#5EC4E8; --info-b:#7BB8D4; --pk:#F472B6; --lm:#A3E635; --am:#FB923C;
-  /* text on a filled control: --on-accent on the accent / ok / warm fills, --on-strong on the alert fills */
-  --on-accent:#00110F; --on-strong:#fff; --on-strong-line:rgba(255,255,255,.6);
-  /* tints (a tinted background for an ink) and lines (its border) */
-  --cy-tint:#07201D; --cy-tint-b:#0A2A26; --cy-line:#0E4D46;
-  --gr-tint:#0A2A1A; --gr-tint-b:#07160F; --gr-tint-c:#071410; --gr-line:#14532D;
-  --or-tint:#1E0D05; --or-tint-b:#1A0F05; --or-tint-c:#2A1408; --or-line:#6B2A12;
-  --ye-tint:#171204; --ye-tint-b:#2A1E05; --ye-tint-c:#141008; --ye-tint-d:#12100A; --ye-tint-e:#1C1608;
-  --ye-line:#4A3A0E; --ye-line-b:#6B4A12; --ye-line-c:#6B4A00;
-  --info-tint:#08202C; --info-tint-b:#132B3C; --info-line:#134A63;
-  /* softened text inks (prose inside callouts) */
-  --tx-soft:#CFE2DC; --tx-soft-b:#C7DCD6; --gr-soft:#D1FAE5; --ye-soft:#FDE68A; --ye-soft-b:#F5D9A6; --ye-soft-c:#FFE9C2; --rd-soft:#FCA5A5;
+  --bg:#F3EEE4; --card:#FBF8F2; --card2:#EFE8DB; --raised:#FFFDF9; --navbg:#F8F4EC;
+  --raised-b:var(--raised); --inset:var(--bg); --inset-b:var(--bg);
+  /* text */
+  --tx:#2A2520; --mu:#5F574D; --dim:#6F6558; /* --dim: faint TEXT, still >= 4.5:1 on all four surfaces */
+  /* lines */
+  --bd:#DDD3C2; --bd-strong:#8C7F6B; /* control outlines, >= 3:1 on all four surfaces */
+  --track:#E0D7C7; /* empty bar/timeline track (not text) */
+  /* inks: text on paper AND fills under --on-accent. --cy is the accent (Bronze), the only primary fill. */
+  --cy:#7A5426; --cy-press:#5A3D1A; --gr:#3F6B2A; --or:#B23A12; --ye:#6A6200; --pu:#7B3F8C; --rd:#9A1F3D; --info:#2F5F8A;
+  --info-b:var(--info);
+  --focus:#7A5426;
+  /* the three optional-nutrient series (bar fills with a label) */
+  --pk:#A3326B; --lm:#55650F; --am:#8E520A;
+  /* text on a filled control */
+  --on-accent:#FFFDF8; --on-strong:var(--on-accent); --on-strong-line:rgba(255,253,248,.6);
+  /* tints (a tinted background for an ink) and lines (its border, decorative) */
+  --cy-tint:#EFE3D1; --cy-tint-b:var(--cy-tint); --cy-line:#D3BC98;
+  --gr-tint:#E2ECD8; --gr-tint-b:var(--gr-tint); --gr-tint-c:var(--gr-tint); --gr-line:#A9BE98;
+  --or-tint:#F6E2D6; --or-tint-b:var(--or-tint); --or-tint-c:var(--or-tint); --or-line:#E2AE95;
+  --ye-tint:#EEEBCB; --ye-tint-b:var(--ye-tint); --ye-tint-c:var(--ye-tint); --ye-tint-d:var(--ye-tint); --ye-tint-e:var(--ye-tint);
+  --ye-line:#BDB66A; --ye-line-b:var(--ye-line); --ye-line-c:var(--ye-line);
+  --pu-tint:#ECE1EE; --rd-tint:#F6DEE0;
+  --info-tint:#DDE8F1; --info-tint-b:var(--info-tint); --info-line:#A9BFD6;
+  /* prose inside callouts: plain text on the light tints */
+  --tx-soft:var(--tx); --tx-soft-b:var(--tx); --gr-soft:var(--tx); --ye-soft:var(--tx); --ye-soft-b:var(--tx); --ye-soft-c:var(--tx); --rd-soft:var(--rd);
   /* persistent alert banners */
-  --alert:#7F1D1D; --alert-warn:#5A3A06;
-  /* movement diagrams */
-  --dia-bg:#081018; --dia-ink:#DCEFEA; --dia-eq:#3E6070; --dia-eqf:#16303E; --dia-gnd:#22404E; --dia-ghost:#264754; --dia-trc:#1E3D4B;
+  --alert:var(--rd); --alert-warn:var(--ye);
+  /* movement diagrams: ink lines on raised paper, the moving part in the accent */
+  --dia-bg:var(--raised); --dia-ink:var(--tx); --dia-eq:var(--bd-strong); --dia-eqf:var(--card2); --dia-gnd:#B9AD98; --dia-ghost:#C9BDA8; --dia-trc:#D3C8B5;
   /* body map */
-  --map-rest:#12242E; --map-line:#33525F; --map-1:var(--cy); --map-glow:rgba(0,229,208,.7);
+  --map-rest:#E6DDCE; --map-line:#8C7F6B; --map-1:#7A5426; --map-2:#C2A27A;
   /* the media lightbox (dark on purpose, in every theme) */
   --scrim:rgba(0,0,0,.93); --scrim-btn:rgba(0,0,0,.55); --scrim-line:#ffffff55; --on-scrim:#fff;
   /* shadows */
-  --sh-2:0 4px 14px rgba(0,0,0,.5); --sh-3:0 10px 26px rgba(0,0,0,.6);
+  --sh-1:0 1px 2px rgba(42,37,32,.06); --sh-2:0 6px 18px rgba(42,37,32,.10); --sh-3:0 14px 34px rgba(42,37,32,.18);
 }
+
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,sans-serif;overscroll-behavior-y:contain;touch-action:manipulation}
 body{padding-bottom:84px;max-width:520px;margin:0 auto}
@@ -69,11 +81,8 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .hsec-s{font-size:12px;color:var(--mu);font-weight:700}
 .hsec-h{font-size:21px;font-weight:800;letter-spacing:-.3px;margin:4px 0 12px}
 
-/* scanline hero */
+/* hero (v169: the scanline animation is gone; the diagram tween stays JS-gated on prefers-reduced-motion) */
 .hero{position:relative;overflow:hidden}
-.scan{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--cy),transparent);opacity:.5;animation:scan 4s linear infinite}
-@keyframes scan{0%{top:0}100%{top:100%}}
-@media(prefers-reduced-motion:reduce){.scan{display:none}}/* diagram tween is JS-gated on the same query */
 
 /* stat bars */
 .sb{margin-bottom:11px}
@@ -120,7 +129,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .mvbtns{display:flex;gap:4px;flex:none}
 .mvbtn{width:44px;height:44px;border-radius:9px;background:var(--card2);border:1px solid var(--bd);color:var(--cy);font-size:15px;font-weight:800}
 .chk{width:23px;height:23px;min-width:23px;padding:0;border-radius:50%;border:2px solid var(--dim);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--on-accent);background:transparent}
-.chk.on{background:var(--gr);border-color:var(--gr)}
+.chk.on{background:var(--cy);border-color:var(--cy)}/* v169: the done circle uses the accent; no button is green */
 .exn{flex:1}
 .exn .n{font-size:16px;font-weight:700;line-height:1.3}
 .exn .r{font-size:13.5px;font-weight:600;margin-top:2px}
@@ -157,7 +166,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .mm svg{width:78px;height:138px}
 .mm .bod{stroke:var(--map-line);stroke-width:1.6;fill:none;stroke-linecap:round}
 .mm .rg{fill:var(--map-rest);opacity:.7}
-.mm .rg.hot{fill:var(--map-1);opacity:.85;filter:drop-shadow(0 0 3px var(--map-glow))}
+.mm .rg.hot{fill:var(--map-1);opacity:.85}
 .mm .lab{font-size:7.5px;fill:var(--mu);text-anchor:middle;letter-spacing:1px}
 
 /* timer */
@@ -176,7 +185,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .exlog{background:var(--inset);border:1px solid var(--bd);border-radius:10px;padding:11px 12px;margin:2px 0 10px}
 .exlogt{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--gr);margin-bottom:8px}
 .exlog textarea{width:100%;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;color:var(--tx);font-family:inherit;line-height:1.45;resize:vertical;min-height:48px}
-.exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--gr);color:var(--on-accent);font-weight:800;font-size:13px}
+.exlog .savebtn{width:100%;margin-top:7px;padding:10px;border-radius:8px;background:var(--cy);color:var(--on-accent);font-weight:800;font-size:13px}
 .logentry{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:7px;display:flex;gap:8px;align-items:flex-start}
 /* v139 one-tap shake presets above the meal box */
 .shakechips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -207,7 +216,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .efl{display:block;font-size:10.5px;font-weight:700;color:var(--mu);letter-spacing:.3px;text-transform:uppercase;margin:4px 0 3px}
 .efrow{display:flex;gap:6px}.efrow>div{flex:1;min-width:0}
 .efbtns{display:flex;gap:6px;margin-top:8px}
-.efok{flex:1;background:var(--gr);color:var(--on-accent);font-weight:800;border-radius:8px;padding:8px 12px;font-size:13px}
+.efok{flex:1;background:var(--cy);color:var(--on-accent);font-weight:800;border-radius:8px;padding:8px 12px;font-size:13px}
 .efno{background:var(--card);border:1px solid var(--bd);color:var(--tx);font-weight:700;border-radius:8px;padding:8px 10px;font-size:12.5px;white-space:nowrap}
 .eferr{color:var(--rd);font-size:12px;font-weight:700;margin-top:5px;line-height:1.4}
 .eferr:empty{display:none}
