@@ -39,7 +39,7 @@ function syncSharedLog(){
 function inboxSyncRecord(error){
  if(error){lsSet(INBOX_SYNC_KEY,JSON.stringify({at:new Date().toISOString(),error}));renderSyncStatus();return}
  if(localStorage.getItem(INBOX_SYNC_KEY)!==null){localStorage.removeItem(INBOX_SYNC_KEY);renderSyncStatus()}}
-function loadInboxSync(){try{const s=JSON.parse(localStorage.getItem(INBOX_SYNC_KEY)||'null');return s&&typeof s=='object'?s:null}catch(e){return null}}
+function loadInboxSync(){const s=readCache(INBOX_SYNC_KEY);return isPlainObj(s)?s:null}
 
 /* v157: the merge, one entry at a time. Root cause it fixes: "already imported" used to be known only from the ledger
    (dj-shared-imported-ids), which was read as empty when it failed to parse, written once at the END, with ids added
@@ -67,14 +67,11 @@ const KNOWN_INBOX_TYPES=Object.keys(INBOX_HANDLERS); // a plain food entry has n
 const INBOX_TOUCH={today:'touchedToday',workout:'touchedWorkout',cardio:'touchedCardio',bw:'touchedBW',swap:'touchedSwap',summary:'touchedSummary'};
 const inApplied=t=>({r:'applied',t:t||{}}),inNoop=why=>({r:'noop',why}),inRetry=why=>({r:'retry',why}),inRejected=why=>({r:'rejected',why});
 /* The ledger as a Set; an absent one is empty; null = it exists but is unreadable (the import must stop). */
-function loadImportedLedger(){const raw=localStorage.getItem(IMPORTED_KEY);if(raw===null)return new Set();
- try{const a=JSON.parse(raw);if(Array.isArray(a))return new Set(a)}catch(e){}
- return null}
+function loadImportedLedger(){const a=readList(IMPORTED_KEY);return isQuarantined(IMPORTED_KEY)?null:new Set(a)}
 /* A stored list an inbox entry is about to write: [] when absent, null when it holds something that is not a list
    (console error + banner; the caller returns retry, so a corrupt key is never overwritten by the inbox). */
-function inboxList(k){const raw=localStorage.getItem(k);if(raw===null)return [];
- let v;try{v=JSON.parse(raw)}catch(e){v=undefined}
- if(Array.isArray(v))return v;
+function inboxList(k){const v=readList(k);
+ if(!isQuarantined(k))return v;
  console.error('shared-log: '+k+' does not hold a readable list — the inbox writes nothing to it (the entry waits)');
  appBanner('inbox-corrupt','⚠ Stored data for '+k+' could not be read, so updates from the PC for it are waiting. Nothing was overwritten.','error');
  return null}
@@ -321,8 +318,7 @@ function newDeviceId(){
 function gatherDeviceLogs(){
  const device=deviceId(); // first: a new id rides in `ls` too
  const ls={};
- for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
-  if(k&&k.startsWith('dj-'))ls[k]=localStorage.getItem(k)}
+ for(const k of keysWithPrefix(LS_NS))ls[k]=localStorage.getItem(k);
  return {v:PUSH_PAYLOAD_V,pushedAt:new Date().toISOString(),seq:pushSeq+1,...(device?{device}:{}),day,sec,phase:progPhase,done:{...done},ls}} // v163: `phase` is always the programme's phase // v3 (v156): + device; v2 (v122) dropped `tueMode`
 /* The server refuses a snapshot older than the one it holds (409 {state:'stale-seq', seq}) — this install's
    counter fell behind (a sendBeacon flush, a lost answer). Adopt max(stored, own) so the retry sends the
@@ -370,9 +366,8 @@ function applyRestore(d){
  if(!d||typeof d!='object'||!d.ls||typeof d.ls!='object'||!Number.isInteger(d.seq)||d.seq<0)return 'bad';
  const keys=Object.keys(d.ls).filter(k=>k.startsWith('dj-')&&k!==DEVICE_ID_KEY&&k!=='dj-push-seq');
  if(!keys.every(k=>typeof d.ls[k]=='string'))return 'bad';
- const drop=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
-  if(k&&k.startsWith('dj-')&&k!==DEVICE_ID_KEY&&!(k in d.ls))drop.push(k)}
- drop.forEach(k=>{_lsMemo.delete(k);localStorage.removeItem(k)});
+ liftQuarantines(); // v174: every key is replaced below
+ keysWithPrefix(LS_NS).filter(k=>k!==DEVICE_ID_KEY&&!(k in d.ls)).forEach(k=>{_lsMemo.delete(k);localStorage.removeItem(k)});
  for(const k of keys)if(!lsSet(k,d.ls[k]))return 'full';
  if(!lsSet('dj-push-seq',String(d.seq)))return 'full';
  pushSeq=d.seq;return 'restored'}

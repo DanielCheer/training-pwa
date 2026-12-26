@@ -63,9 +63,9 @@ const CAR_LOG_KEY='dj-car-log',CAR_STATE_KEY='car-state'; // car-state is NOT a 
 /* car-state.json entry states (car-log.py; docs/agent-contracts.md §10). ASK = DJ has to act; DONE = in the sheet. */
 const CAR_ASK=['needs-confirm','manual-match','read-failed','out-of-order'],CAR_DONE=['logged','duplicate'];
 const CAR_BUSY=['new','sent','waiting-photo','reading','posting']; // the PC is still on it: awaitCar keeps polling
-function loadCarLog(){return lsJSON(CAR_LOG_KEY)}
+function loadCarLog(){return readList(CAR_LOG_KEY)}
 function saveCarLog(log){return lsSet(CAR_LOG_KEY,JSON.stringify(log))}
-function loadCarState(){try{return JSON.parse(localStorage.getItem(CAR_STATE_KEY)||'null')}catch(e){return null}}
+function loadCarState(){return readCache(CAR_STATE_KEY)}
 function carOpen(e){return !!e&&!e.cancelled&&!e.done}
 function carEntryOpen(id){return loadCarLog().some(e=>e&&e.id===id&&carOpen(e))} // the photo queue's owner check
 function patchCarEntry(id,fn){const log=loadCarLog(),e=log.find(x=>x&&x.id===id);if(!e)return false;fn(e);return saveCarLog(log)}

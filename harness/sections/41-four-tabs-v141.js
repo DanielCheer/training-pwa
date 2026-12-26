@@ -1,7 +1,7 @@
 /* Public harness section — v141 four tabs: Home · Workout · Meals · Money. Why and Fuel were folded into Home
    as collapsed sections (every container id kept, so their renders are unchanged); Plan/Log are renamed by
    label only (pg-plan / pg-log stay). nav() lands on Home for any other page id. The open/closed state of the
-   Home sections round-trips through dj-home-open; a malformed value is ignored loudly. */
+   Home sections round-trips through dj-home-open; a malformed value is ignored loudly (v174: quarantined by app/store.js). */
 module.exports=({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P41. Four tabs (v141): Home · Workout · Meals · Money ===');
 const html=fs.readFileSync(path.join(DIR,'index.html'),'utf8');
@@ -41,5 +41,5 @@ ok(R.plan&&R.why&&R.fuelNav,"nav('why') and nav('fuel') land on Home without thr
 ok(R.stored==='{"fuel":true,"scan":false,"why":true}','a toggle writes dj-home-open (known sections only): '+R.stored);
 ok(!n.errors.length,'no console errors ('+n.errors.join(' | ')+')');
 const m=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','[not json']],probe:`HOME_SECS.map(function(k){return document.getElementById('hsec-'+k).open===true}).join()`});
-ok(!m.fatal&&m.probe==='false,false,false,false'&&m.errors.some(e=>/dj-home-open is malformed/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed)');
+ok(!m.fatal&&m.probe==='false,false,false,false'&&m.errors.some(e=>/dj-home-open could not be read/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed; v174: quarantined, app/store.js)');
 };

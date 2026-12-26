@@ -18,7 +18,7 @@ function workoutCtxLifts(D){const out=[];
  return out}
 function writeWorkoutCtx(opts){opts=opts||{};
  const date=localDayKey(),wd=wdKeyOf(date),D=dayObj(wd,date);
- let prev;try{prev=JSON.parse(localStorage.getItem(WORKOUT_CTX_KEY)||'null')}catch(e){prev=null}
+ const prev=readCache(WORKOUT_CTX_KEY); // derived, rewritten on every set: a cache (app/store.js)
  const same=prev&&prev.date===date;
  /* v146: a custom workout that replaced the program says so (its name, or true): the PC then treats the session as
     off-program (no "next time this session" carry-over). One kept beside the program changes nothing here. */
@@ -52,7 +52,7 @@ function summaryProblem(e){
  if(!s.food||typeof s.food!='object'||!summaryText(s.food.verdict)||!summaryList(s.food.changes))return 'food';
  if(!Number.isInteger(e.sets)||e.sets<0)return 'sets';
  return null}
-function loadWorkoutSummaries(){const a=lsJSON(WORKOUT_SUMMARIES_KEY);return Array.isArray(a)?a:[]}
+function loadWorkoutSummaries(){return readList(WORKOUT_SUMMARIES_KEY)}
 /* Store one inbox entry. false = malformed (console error; the caller marks it imported so it never retries). */
 function storeWorkoutSummary(e){const why=summaryProblem(e);
  if(why){console.error('shared-log: workout-summary '+e.id+' malformed ('+why+') — ignored');return false}
@@ -82,7 +82,7 @@ function renderSummaryCard(){const el=$("summarySlot");if(!el)return;
   +`</div>`}
 
 /* ── The PC's status (summary-state.json, network-only; last copy in the non-dj key ws-state) ── */
-function loadSummaryState(){try{return JSON.parse(localStorage.getItem('ws-state')||'null')}catch(e){return null}}
+function loadSummaryState(){return readCache('ws-state')}
 function fetchSummaryState(){
  if(!serverHas('summary'))return Promise.resolve(null);
  return fetch('summary-state.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)

@@ -225,7 +225,7 @@ function chk(id){if(dayRoll()){renderAfterRoll();if(id.indexOf(day)!==0)return} 
    Dates use localDayKey, not todayKey: UTC rolls to tomorrow during the local evening, when most
    sessions happen, so late sessions were getting stamped with the next day's date. Food-log day keys
    stay UTC — contract-locked with the shared-log inbox; changing them would orphan history. */
-function loadWorkoutLog(){return lsJSON('dj-workout-log')} // memoized per render (lsJSON, app/config.js)
+function loadWorkoutLog(){return readList('dj-workout-log')} // memoized per render (app/store.js)
 function exAt(id){
  const idx=+id.slice((day+sec).length);
  const list=dayObj(day).secs[sec];
@@ -244,7 +244,7 @@ function todaysNames(){return dayNames(dayObj(day))} // v147: a card removed for
 /* What this slot was swapped to the last time this session was trained (an earlier date, same session +
    slot, starting from the same exercise). null if never, or if it would pick what is already there. */
 function lastSwapFor(id){const D=dayObj(day),sess=D._sess||D.sess||null,slot=swapSlot(id),today=localDayKey(),orig=(exAt(id)||{})._swapFor||exName(id);
- const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(swapKey(''))&&k.slice(swapKey('').length)<today)keys.push(k.slice(swapKey('').length))}
+ const keys=keysWithPrefix(swapKey('')).map(k=>k.slice(swapKey('').length)).filter(dk=>dk<today);
  keys.sort().reverse();
  for(const dk of keys){const mine=loadSwaps(dk).filter(x=>x.slot===slot&&(x.sess||null)===sess);
   if(mine.length&&mine[0].from===orig){const to=mine[mine.length-1].to;return to!==exName(id)&&exLibrary().has(to)?to:null}}
@@ -326,12 +326,12 @@ function pickSwap(id,list,i){
  if(as){const n=((_swapOpts[id]||{})[list]||[])[i];if(n){if(as===CUSTOM_SEC)addCustomExercise(n);else addDayExercise(n,as)}return} // v146/v147: an add picker (custom workout, or a section of the day) reuses this list
  const to=((_swapOpts[id]||{})[list]||[])[i],from=exName(id);
  if(!to||!from||to===from||todaysNames().has(to))return;
- const D=dayObj(day),dk=localDayKey(),sw=lsJSON(swapKey(dk)),arr=Array.isArray(sw)?sw:[];
+ const D=dayObj(day),dk=localDayKey(),arr=readList(swapKey(dk));
  arr.push({slot:swapSlot(id),from,to,sess:D._sess||D.sess||null,at:new Date().toISOString()});
  if(!lsSet(swapKey(dk),JSON.stringify(arr)))return;
  delete _swapOpen[id];rerenderCard(id);schedulePush()}
 /* Undo the slot's latest swap: the card goes back to what it showed before. Sets already logged stay. */
-function undoSwap(id){const dk=localDayKey(),slot=swapSlot(id),cur=exName(id),sw=lsJSON(swapKey(dk));if(!Array.isArray(sw))return;
+function undoSwap(id){const dk=localDayKey(),slot=swapSlot(id),cur=exName(id),sw=readList(swapKey(dk));
  let i=sw.length-1;while(i>=0&&!(sw[i]&&sw[i].slot===slot&&sw[i].to===cur))i--;
  if(i<0)return;sw.splice(i,1);
  if(sw.length?!lsSet(swapKey(dk),JSON.stringify(sw)):(localStorage.removeItem(swapKey(dk)),false))return;
@@ -437,7 +437,7 @@ function sessionOfDay(dk){return effectiveSession(dk)||wdKeyOf(dk)}
 /* "Added last time": the exercises added to section SK on the latest earlier date of the same session, when they are
    still in the library (and not hidden). */
 function lastAddsFor(sess,sk){const p=dayEditKey(''),today=localDayKey(),keys=[];
- for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(p)&&k.slice(p.length)<today)keys.push(k.slice(p.length))}
+ for(const k of keysWithPrefix(p))if(k.slice(p.length)<today)keys.push(k.slice(p.length));
  keys.sort().reverse();const lib=exLibrary();
  for(const dk of keys){if(sessionOfDay(dk)!==sess)continue;const rec=loadDayEdit(dk);
   const names=rec?rec.add.filter(a=>a.sec===sk).map(a=>a.n):[];
@@ -528,7 +528,7 @@ function addSet(id){
  if(weight!=null)entry.unit=(c&&c.unit)||'lb';
  if(plates)entry.plates=plates;
  const log=loadWorkoutLog();log.push(entry);
- lsSet('dj-workout-log',JSON.stringify(log));
+ if(!lsSet('dj-workout-log',JSON.stringify(log))){renderSetList(id);return} // v174: not saved (full, or the log is unreadable and kept): the reps stay typed
  writeWorkoutCtx({setAt:new Date().toISOString()}); // v144: what the PC's workout summary reads
  rEl.value=""; // reps/seconds clear; weight/plate stack stay — next set is usually the same or nearby
  if(wu)resetWarmup(id); // v152: the toggle goes back to a working set after each warm-up (the next set is usually work)
@@ -723,8 +723,8 @@ function wuMode(id){const name=exName(id);if(!name)return;const on=wuOn(id),k=$(
 function resetWarmup(id){const el=$("setwu-"+id),k=$("setwuk-"+id);if(el)el.checked=false;if(k)k.value='reps';wuMode(id)}
 const plateState={}; // id -> {side:[...]}; persisted per-day so a reload mid-exercise (e.g. after a reel) keeps the loaded plates
 function plateKey(){return 'dj-plates-'+localDayKey()}
-function savePlates(){try{lsSet(plateKey(),JSON.stringify(plateState))}catch(e){}}
-(function(){for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('dj-plates-')===0&&k!==plateKey())localStorage.removeItem(k)}try{Object.assign(plateState,JSON.parse(localStorage.getItem(plateKey())||'{}'))}catch(e){}})();
+function savePlates(){lsSet(plateKey(),JSON.stringify(plateState))}
+(function(){keysWithPrefix('dj-plates-').forEach(k=>{if(k!==plateKey())localStorage.removeItem(k)});Object.assign(plateState,readObj(plateKey()))})(); // earlier days' plate picks are dropped: a pick is for one session
 function plateSide(id){return (plateState[id]&&plateState[id].side)||[]}
 function plateTotal(id,name){const t=ldOf(name),c=LOAD_TYPES[t];const base=baseFor(name);const sum=plateSide(id).reduce((a,b)=>a+b,0);return rnd1(base+(c&&c.dbl?2*sum:sum))}
 function plateBlock(id,name){return platePanel(id,name)+`<div style="display:flex;gap:6px;margin-bottom:7px">${repsAndSet(id)}</div>`}
@@ -816,11 +816,10 @@ function exNameFromExlogKey(slot,date){
 }
 function correctionNotes(){
  const out=[];
- for(let i=0;i<localStorage.length;i++){
-  const k=localStorage.key(i);if(!k||!k.startsWith('dj-exlog-'))continue;
-  let arr;try{arr=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){continue}
+ for(const k of keysWithPrefix('dj-exlog-')){
   const slot=k.slice('dj-exlog-'.length);
   if(!EXLOG_SLOT_RX.test(slot))continue; // only scan real exercise slots (day+sec+idx); skip section-notes keys like "sunstr"
+  const arr=readList(k);
   for(const en of arr)if(en&&typeof en.t=='string'&&CORRECTION_RX.test(en.t))out.push({date:en.d||'',exercise:exNameFromExlogKey(slot,en.d)||slot,note:en.t});
  }
  for(const a of loadNotesArchive())if(EXLOG_SLOT_RX.test(a.slot||'')&&CORRECTION_RX.test(a.note))out.push({date:a.date,exercise:a.exercise,note:a.note}); // v129: archived notes keep their flag
@@ -833,14 +832,12 @@ function correctionFlagSet(){const s=new Set();for(const n of correctionNotes())
    session. They move to dj-exlog-archive (synced to the PC) and the CSV NOTES block reads both, so
    nothing is lost when a box empties. The CSV is the archive of record; the Sheet sync stays notes-free. */
 const NOTES_ARCHIVE_KEY='dj-exlog-archive';
-function loadNotesArchive(){try{const a=JSON.parse(localStorage.getItem(NOTES_ARCHIVE_KEY)||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.note=='string'):[]}catch(e){return[]}}
+function loadNotesArchive(){return readList(NOTES_ARCHIVE_KEY).filter(x=>x&&typeof x.note=='string')}
 function noteExercise(slot,date){return EXLOG_SLOT_RX.test(slot)?(exNameFromExlogKey(slot,date)||slot):slot} // section-note keys (e.g. sunstr) keep the slot label
 function allWorkoutNotes(){
  const out=loadNotesArchive().map(a=>({date:a.date||'',exercise:a.exercise,note:a.note})); // v129: archived first (older), then what's still live
- for(let i=0;i<localStorage.length;i++){
-  const k=localStorage.key(i);if(!k||!k.startsWith('dj-exlog-')||k===NOTES_ARCHIVE_KEY)continue;
-  let arr;try{arr=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){continue}
-  const slot=k.slice('dj-exlog-'.length);
+ for(const k of keysWithPrefix('dj-exlog-')){if(k===NOTES_ARCHIVE_KEY)continue;
+  const arr=readList(k),slot=k.slice('dj-exlog-'.length);
   for(const en of arr)if(en&&typeof en.t=='string')out.push({date:en.d||'',exercise:noteExercise(slot,en.d),note:en.t});
  }
  return out;
@@ -851,10 +848,8 @@ function allWorkoutNotes(){
 function archiveNotes(pred){
  let archive=loadNotesArchive();
  const keep={},n0=archive.length;
- for(let i=localStorage.length-1;i>=0;i--){
-  const k=localStorage.key(i);if(!k||!k.startsWith('dj-exlog-')||k===NOTES_ARCHIVE_KEY)continue;
-  let arr;try{arr=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){continue} // unreadable slot: left as it is, never destroyed
-  if(!Array.isArray(arr))continue;
+ for(const k of keysWithPrefix('dj-exlog-')){if(k===NOTES_ARCHIVE_KEY)continue;
+  const arr=readList(k);if(isQuarantined(k))continue; // unreadable slot: left as it is, never destroyed
   const slot=k.slice('dj-exlog-'.length),stay=[];let moved=0;
   for(const en of arr){if(en&&typeof en.t=='string'&&pred(slot,en)){archive.push({slot,exercise:noteExercise(slot,en.d),date:en.d||'',note:en.t});moved++}else stay.push(en)}
   if(moved)keep[k]=stay;
@@ -921,16 +916,16 @@ function workoutCSVRows(){
  }
  return rows}
 function allCustom(){const out=[],p=customKey('');
- for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(p)){const dk=k.slice(p.length),rec=loadCustom(dk);if(rec)out.push({date:dk,...rec})}}
+ for(const k of keysWithPrefix(p)){const dk=k.slice(p.length),rec=loadCustom(dk);if(rec)out.push({date:dk,...rec})}
  return out.sort((a,b)=>a.date.localeCompare(b.date))}
 function allDayEdits(){const out=[],p=dayEditKey('');
- for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith(p))continue;const dk=k.slice(p.length),rec=loadDayEdit(dk);if(!rec)continue;
+ for(const k of keysWithPrefix(p)){const dk=k.slice(p.length),rec=loadDayEdit(dk);if(!rec)continue;
   const sess=rec.add.length?effectiveSession(dk):null;
   rec.add.forEach(a=>out.push({date:dk,action:'add',sec:a.sec,n:a.n,sess}));
   rec.rm.forEach(x=>out.push({date:dk,action:'remove',sec:SWAP_SLOT_RX.exec(x.slot)[1],n:x.n,sess:x.sess}))}
  return out.sort((a,b)=>a.date.localeCompare(b.date))}
 function allSwaps(){const out=[],p=swapKey('');
- for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(p)){const dk=k.slice(p.length);loadSwaps(dk).forEach(x=>out.push({date:dk,...x}))}}
+ for(const k of keysWithPrefix(p)){const dk=k.slice(p.length);loadSwaps(dk).forEach(x=>out.push({date:dk,...x}))}
  return out.sort((a,b)=>a.date.localeCompare(b.date))}
 function exportWorkoutCSV(){
  if(!loadWorkoutLog().length){alert("Nothing to export yet.");return}
@@ -947,8 +942,8 @@ function exportWorkoutCSV(){
    a failed/partial sync never double-appends rows on the sheet. Requires DJ to deploy the Apps
    Script Web App himself and paste the URL once (see README) — that URL is the only credential
    involved, there's no OAuth on the phone side. */
-function loadSyncedIds(){try{return new Set(JSON.parse(localStorage.getItem('dj-workout-log-synced')||'[]'))}catch(e){return new Set()}}
-function loadFoodSyncedIds(){try{return new Set(JSON.parse(localStorage.getItem('dj-food-synced-ids')||'[]'))}catch(e){return new Set()}}
+function loadSyncedIds(){return new Set(readList('dj-workout-log-synced'))}
+function loadFoodSyncedIds(){return new Set(readList('dj-food-synced-ids'))}
 function loadSheetUrl(){return localStorage.getItem('dj-sheet-url')||''}
 function saveSheetUrl(){const el=$("sheetUrlIn");lsSet('dj-sheet-url',el.value.trim());el.defaultValue=el.value;schedulePush()}
 function renderSheetUrl(){const el=$("sheetUrlIn");if(el)el.value=el.defaultValue=loadSheetUrl()} // defaultValue = the saved value, so hasUnsavedText() doesn't count it as typing
@@ -1011,7 +1006,7 @@ function renderFuelTargets(){
    unknown = v145: pending meals with nothing countable [{id,label}] — "not counted yet", never shown as 0.
    pend = pending meals; waiting = unknown.length; unsure = held/duplicate drafts. */
 function dayFoodTotals(date){
- let all;try{all=JSON.parse(localStorage.getItem('dj-foodlog-'+date)||'[]')}catch(e){all=[]}
+ const all=foodLogFor(date);
  const sum=list=>list.reduce((a,m)=>({kcal:a.kcal+(+m.kcal||0),p:a.p+(+m.p||0),c:a.c+(+m.c||0),f:a.f+(+m.f||0)}),{kcal:0,p:0,c:0,f:0});
  const fin=all.filter(e=>!e.pending),pend=all.filter(e=>e.pending),counted=pend.filter(draftCountable);
  const final=sum(fin);
@@ -1107,7 +1102,7 @@ function escAttr(s){return escHtml(String(s)).replace(/"/g,'&quot;')}
 function parseNumIn(raw,min,max){const s=String(raw==null?'':raw).trim();
  if(!/^-?(\d+(\.\d*)?|\.\d+)$/.test(s))return null;const v=Number(s);return isFinite(v)&&v>=min&&v<max?v:null}
 function exLogKey(id){return 'dj-exlog-'+id}
-function loadExLog(id){try{return JSON.parse(localStorage.getItem(exLogKey(id))||'[]')}catch(e){return[]}}
+function loadExLog(id){return readList(exLogKey(id))}
 function exLogListHtml(id){
  const entries=loadExLog(id);
  return entries.length?entries.map((e,i)=>

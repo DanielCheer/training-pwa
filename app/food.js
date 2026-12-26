@@ -1,6 +1,6 @@
 /* app/food.js — bodyweight + cardio logs, the food log, meal capture (pending meals, photos queued in IndexedDB), local drafts, the auto-fill status strip, Meal History and the food CSV. */
 /* Weekly bodyweight log — Home, Sunday-morning weigh-ins, localStorage only, this phone. */
-function loadBW(){try{return JSON.parse(localStorage.getItem('dj-bw-log')||'[]')}catch(e){return[]}}
+function loadBW(){return readList('dj-bw-log')}
 function saveBW(){
  const inp=$("bwIn"),v=parseFloat(inp.value);if(!v||v<=0)return;
  const d=localDayKey(),entries=loadBW(); // local date + dedup: one weigh-in per day, so a re-weigh (or a Claude-pushed entry) isn't doubled
@@ -48,7 +48,7 @@ function renderBW(){
 
 /* Cardio & sauna log — stairmaster/bike/sauna minutes, localStorage only, this phone.
    Uses localDayKey (done in-session with the workout), rides device-logs via the dj- prefix. */
-function loadCardioLog(){try{return JSON.parse(localStorage.getItem('dj-cardio-log')||'[]')}catch(e){return[]}}
+function loadCardioLog(){return readList('dj-cardio-log')}
 function addCardio(activity){
  const inp=$("cardioMin"),min=parseInt(inp?inp.value:0);
  if(!min||min<=0){if(inp)inp.focus();return}
@@ -223,7 +223,7 @@ function rememberThumb(id,file){try{_localThumbs.set(id,URL.createObjectURL(file
 function forgetThumb(id){const u=_localThumbs.get(id);if(u){URL.revokeObjectURL(u);_localThumbs.delete(id);renderFoodLog()}} // the photo never made it in
 let _photoTarget=null; // null = new meal from the Log-a-Meal form; an entry id = add a photo to that row
 function pickFoodPhoto(id){_photoTarget=id;const inp=$("foodPhotoInput");if(inp){inp.value="";inp.click()}}
-function foodLogFor(date){return lsJSON('dj-foodlog-'+date)} // memoized per render (lsJSON, app/config.js)
+function foodLogFor(date){return readList('dj-foodlog-'+date)} // memoized per render (app/store.js)
 function patchFoodEntry(date,id,fn){const log=foodLogFor(date),e=log.find(x=>x&&x.id===id);if(!e)return false;fn(e);lsSet('dj-foodlog-'+date,JSON.stringify(log));return true}
 /* v138: a photo meal is photoQueued FROM CREATION, so no push can show the PC a text-only meal that is about to
    get a photo (it was estimated without it). queueFoodPhoto clears the flag if the photo can't be kept. */
@@ -434,7 +434,7 @@ function hydrateQueuedThumbs(el){
    ignores it; v132: the Today card counts it provisionally (≈) when draftCountable(), until the nightly or
    Count-now Claude count replaces it (the draft is kept so draft-vs-final can be measured).
    `of` = the inputs it was computed from; once DJ renames the meal or adds a photo it is stale. */
-function loadDraftState(){try{return JSON.parse(localStorage.getItem('draft-state')||'null')}catch(e){return null}}
+function loadDraftState(){return readCache('draft-state')}
 function fetchDraftState(){
  if(!serverHas('drafts'))return Promise.resolve(null);
  return fetch('draft-state.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)
@@ -468,9 +468,8 @@ function draftBiasTxt(){const a=draftAccuracy();if(!a.ok)return '';
 function draftSkipFor(st){const sk=st&&Array.isArray(st.skipped)?st.skipped:[];
  return e=>sk.find(x=>x&&x.id===e.id&&x.of&&(e.n||'')===(x.of.n||'')&&(e.photo||'')===(x.of.photo||''))||null}
 function findFoodEntry(id){ // across every day — a meal may have been re-dated by food-move
- for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith('dj-foodlog-'))continue;
-  let log;try{log=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){continue}
-  const idx=Array.isArray(log)?log.findIndex(x=>x&&x.id===id):-1;
+ for(const k of keysWithPrefix('dj-foodlog-')){
+  const log=readList(k),idx=log.findIndex(x=>x&&x.id===id);
   if(idx>=0)return {key:k,date:k.slice('dj-foodlog-'.length),log,idx}}
  return null}
 /* v151: the ONE mover — the inbox's food-move (app/sync.js) and the app's re-date controls call it. Moves the meal
@@ -557,7 +556,7 @@ function draftSummary(s){
 let _fillMsg='',_fillBusy=false;
 function agoTxt(iso){const ms=Date.now()-Date.parse(iso);if(!isFinite(ms))return 'never';const m=Math.round(ms/6e4);
  return m<1?'just now':m<60?m+' min ago':m<48*60?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'}
-function loadAutofillState(){try{return JSON.parse(localStorage.getItem('af-state')||'null')}catch(e){return null}}
+function loadAutofillState(){return readCache('af-state')}
 function fetchAutofillState(){
  if(!serverHas('autofill'))return Promise.resolve(null);
  return fetch('autofill-state.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)
@@ -648,11 +647,9 @@ async function requestFill(){
    ever reads today's key, this scans every day's key and tags each entry with its date. */
 function loadAllFoodLog(){
  const all=[];
- for(let i=0;i<localStorage.length;i++){
-  const k=localStorage.key(i);
-  if(!k||!k.startsWith('dj-foodlog-'))continue;
+ for(const k of keysWithPrefix('dj-foodlog-')){
   const date=k.slice('dj-foodlog-'.length);
-  try{JSON.parse(localStorage.getItem(k)||'[]').forEach(e=>all.push({date,...e}))}catch(err){}}
+  readList(k).forEach(e=>all.push({date,...e}))}
  all.sort((a,b)=>a.date.localeCompare(b.date));
  return all}
 function foodCSVRows(){

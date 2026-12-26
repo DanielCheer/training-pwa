@@ -26,5 +26,5 @@ ok(/Storage for the app is full/.test(R.text)&&/dj-y/.test(R.text)&&/error/.test
 ok(R.otherThrows==='SecurityError','a non-quota storage error still throws');
 const bare=fs.readdirSync(path.join(DIR,'app')).filter(f=>f.endsWith('.js')).flatMap(f=>{
  const src=fs.readFileSync(path.join(DIR,'app',f),'utf8');return (src.match(/localStorage\.setItem\(/g)||[]).map(()=>f)});
-ok(bare.length===1&&bare[0]==='config.js','the only localStorage.setItem in app/ is lsSet\'s own ('+bare.join(', ')+')');
+ok(bare.length===1&&bare[0]==='store.js','the only localStorage.setItem in app/ is lsSet\'s own, in app/store.js (v174) ('+bare.join(', ')+')');
 };

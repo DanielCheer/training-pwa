@@ -2,6 +2,23 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v174
+App:
+- Corrupt stored data is quarantined, never overwritten. Root cause: every module read localStorage as
+  `try{JSON.parse(…)}catch{return []}`, so a value that did not parse became "empty" and the next save wrote the empty
+  list over the real data. Now one storage module, `app/store.js` (`readList`, `readObj`, `readCache`, `keysWithPrefix`,
+  `lsSet`), does every read and write: a value that does not parse, or is not a list / an object where one is expected,
+  is copied once to `dj-corrupt-<key>-<ms>` (it reaches the PC with the next push), a banner names the key, and every
+  write to it is refused until it holds something else. The banner's "Start it fresh" removes it (on confirm, and only
+  once the copy is saved). Caches of the PC's state files are never quarantined: the next fetch replaces them.
+- Logging a set that cannot be saved (storage full, or the log is quarantined) keeps the reps typed in the card.
+- The silent `try{lsSet(…)}catch{}` wrappers around the view, checkmarks, plate picks and the session pick are gone
+  (lsSet already reports a full store; anything else should surface).
+Tests: P65 (new): a set into an unreadable log, a meal into a food day that is not a list, a weigh-in, an object
+record holding a list, one copy across launches, a cache is not quarantined, the quarantine lifts when the key
+changes, Start fresh, and a source scan (no module outside store.js parses storage or walks its keys). P16 and P41
+follow the module move.
+
 ## v173
 App:
 - New icon files, same three names: the same figure, in Bronze on paper (recoloured from each file's own pixels,

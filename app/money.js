@@ -8,7 +8,7 @@
 const MONEY_KEY='money-state';
 let _moneyErr='',_moneyBusy=false;
 
-function loadMoneyState(){try{return JSON.parse(localStorage.getItem(MONEY_KEY)||'null')}catch(e){return null}}
+function loadMoneyState(){return readCache(MONEY_KEY)}
 function fmtMoney(v){return v==null||!isFinite(v)?'—':(v<0?'−':'')+'$'+Math.abs(v).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function moneyMonthNow(){return localDayKey().slice(0,7)}
 function moneyErrText(state,error){

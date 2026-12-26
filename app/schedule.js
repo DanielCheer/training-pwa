@@ -26,13 +26,13 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','START','SEASON','fmtMD','
 function ldOf(name){return LD_BY_NAME[name]||(userEx(name)||{}).ld}
 function ldCfg(name){const t=ldOf(name);return t?LOAD_TYPES[t]:null}
 function isTimed(name){const c=ldCfg(name);return !!(c&&c.effort==='sec')} // a timed hold: sets log seconds
-function loadBaseOverrides(){try{return JSON.parse(localStorage.getItem('dj-plate-base')||'{}')}catch(e){return{}}}
+function loadBaseOverrides(){return readObj('dj-plate-base')}
 function saveBaseOverride(name,lb){const m=loadBaseOverrides();if(lb==null||isNaN(lb))delete m[name];else m[name]=lb;lsSet('dj-plate-base',JSON.stringify(m));schedulePush()}
 function baseFor(name){const o=loadBaseOverrides();if(name in o)return o[name];const t=ldOf(name),c=t?LOAD_TYPES[t]:null;return c&&typeof c.base=='number'?c.base:0}
 /* v135: how a plate-loaded exercise's weight is entered — the plate picker or a typed total. Each
    exercise remembers the mode last used (dj-load-mode, by name); otherwise its load type's `entry`,
    otherwise plates. null for a type without plates. */
-function loadModes(){try{const m=JSON.parse(localStorage.getItem('dj-load-mode')||'{}');return m&&typeof m=='object'?m:{}}catch(e){return{}}}
+function loadModes(){return readObj('dj-load-mode')}
 function loadModeFor(name){const c=ldCfg(name);if(!c||!c.plates)return null;
  const m=loadModes()[name];return LOAD_ENTRY_MODES.includes(m)?m:(c.entry||'plates')}
 function saveLoadMode(name,mode){if(!LOAD_ENTRY_MODES.includes(mode))throw new Error('saveLoadMode: unknown mode "'+mode+'"');
@@ -93,7 +93,7 @@ function nextSession(){
 function setGymSession(id){
  const dk=localDayKey(),rec=loadCustom(dk);
  if(rec&&rec.mode==='replace')setCustomMode(dk,'add');
- try{if(id)lsSet(sessKey(),id);else localStorage.removeItem(sessKey())}catch(e){}
+ if(id)lsSet(sessKey(),id);else localStorage.removeItem(sessKey());
  sec=defaultSec(dayObj(day));
  renderDay();schedulePush()}
 /* The section a day opens on: the first with a live card (v147: one not removed for the day), or the custom workout's
@@ -186,8 +186,7 @@ function userExRow(x){return {n:x.n,ld:x.ld,region:x.region,...(x.regions!=null&
 let _userExRaw=null,_userEx=[],_userExAt=new Map(); // _userExAt: name -> index of the row the loader took in the stored list
 function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(raw===_userExRaw)return _userEx;
  _userExRaw=raw;_userEx=[];_userExAt=new Map();if(!raw)return _userEx;
- let a;try{a=JSON.parse(raw)}catch(e){a=null}
- if(!Array.isArray(a)){console.error(USER_EX_KEY+' is not a list — custom exercises ignored');return _userEx}
+ const a=readList(USER_EX_KEY); // v174: an unreadable list is quarantined (app/store.js): ignored here, never written over
  const taken=new Set(programLibrary().keys());
  a.forEach((x,i)=>{const why=validUserExercise(x,taken);
   if(why){console.error(USER_EX_KEY+'['+i+'] ignored: '+why);return}
@@ -196,12 +195,12 @@ function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(
 function userEx(name){return loadUserExercises().find(u=>u.n===name)||null}
 /* Append new rows (each already validated) to dj-user-exercises: the form and the inbox. */
 function saveUserExercises(rows){if(!rows.length)return true;
- const raw=lsJSON(USER_EX_KEY),list=Array.isArray(raw)?raw:[];return lsSet(USER_EX_KEY,JSON.stringify([...list,...rows]))}
+ return lsSet(USER_EX_KEY,JSON.stringify([...readList(USER_EX_KEY),...rows]))}
 /* v153: change custom exercise NAME in place — F = {ld, region, regions?, rx?}. The name, `at` and `hidden` stay;
    `edited` is stamped. Validated against every other exercise; the stored row the loader took is the one rewritten.
    -> null, or why it was refused (nothing written). Sets already logged keep the load type they were logged with. */
-function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(name),raw=lsJSON(USER_EX_KEY);
- if(i==null||!Array.isArray(raw)||!raw[i]||raw[i].n!==name)return '"'+name+'" is not one of your exercises';
+function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(name),raw=readList(USER_EX_KEY);
+ if(i==null||!raw[i]||raw[i].n!==name)return '"'+name+'" is not one of your exercises';
  const old=raw[i],row=userExRow({n:name,ld:f.ld,region:f.region,regions:f.regions,rx:f.rx,at:old.at,edited:new Date().toISOString(),hidden:old.hidden});
  const why=validUserExercise(row,[...exLibrary().keys()].filter(k=>k!==name));if(why)return why;
  raw[i]=row;return lsSet(USER_EX_KEY,JSON.stringify(raw))?null:'it could not be saved (storage full)'}
@@ -241,7 +240,7 @@ function customOrderKey(dk){return dateOrderKey(dk,CUSTOM_SEC)}
 function hasDayAdds(list){return (list||[]).some(e=>e&&e._add)}
 function orderKey(D,sk,dk){dk=dk||tabDate(D.k);return sk===CUSTOM_SEC||hasDayAdds(D.secs[sk])?dateOrderKey(dk,sk):sessionOrderKey(D,sk,dk)}
 function orderSig(list){return (list||[]).map(e=>(e&&(e._swapFor||e.n))||'')}
-function loadOrders(){const o=lsJSON(ORDER_KEY);return o&&typeof o=='object'&&!Array.isArray(o)?o:{}}
+function loadOrders(){return readObj(ORDER_KEY)}
 function isPermutation(a,n){return Array.isArray(a)&&a.length===n&&a.every(i=>Number.isInteger(i)&&i>=0&&i<n)&&new Set(a).size===n}
 /* The order stored under key k for LIST: when it is a permutation of the list and its sig still matches; null when
    there is none, or it is inert (the program changed under it); a malformed one is ignored with a console error. */
@@ -274,7 +273,7 @@ function resetOrder(D,sk,dk){dk=dk||tabDate(D.k);const all=loadOrders();let k=or
  if(!(k in all))return true;delete all[k];return lsSet(ORDER_KEY,JSON.stringify(all))}
 function swapKey(dk){return LS_NS+'swap-'+dk}
 const SWAP_SLOT_RX=new RegExp('^('+EDIT_SECS.join('|')+')([0-9]+)$'); // v146: a custom workout's card is never swapped (add or remove it instead)
-function loadSwaps(dk){const a=lsJSON(swapKey(dk));return Array.isArray(a)?a.filter(x=>x&&SWAP_SLOT_RX.test(x.slot)&&typeof x.from=='string'&&typeof x.to=='string'):[]}
+function loadSwaps(dk){return readList(swapKey(dk)).filter(x=>x&&SWAP_SLOT_RX.test(x.slot)&&typeof x.from=='string'&&typeof x.to=='string')}
 function applySwaps(out,dk){const sw=loadSwaps(dk);if(!sw.length)return out;let secs=null;
  for(const x of sw){const m=SWAP_SLOT_RX.exec(x.slot),cur=secs||out.secs,list=cur[m[1]],i=+m[2];
   if(!list||!list[i]||list[i].n!==x.from)continue; // inert: the slot no longer holds what was swapped out
@@ -319,7 +318,7 @@ function validCustomSession(x){
  return null}
 /* The date's record, or null (none, or malformed: console error, ignored — the day shows its program). */
 function loadCustom(dk){const k=customKey(dk);if(localStorage.getItem(k)===null)return null;
- const x=lsJSON(k),why=validCustomSession(x);
+ const x=readObj(k),why=isQuarantined(k)?'unreadable (quarantined)':validCustomSession(x);
  if(why){console.error(k+' ignored: '+why);return null}
  return x}
 function saveCustom(dk,rec){const why=validCustomSession(rec);if(why)throw new Error('saveCustom '+dk+': '+why);return lsSet(customKey(dk),JSON.stringify(rec))}
@@ -384,7 +383,7 @@ function validDayEdit(x){
  return null}
 /* The date's record, or null (none, or malformed: console error, ignored — the day shows its program). */
 function loadDayEdit(dk){const k=dayEditKey(dk);if(localStorage.getItem(k)===null)return null;
- const x=lsJSON(k),why=validDayEdit(x);
+ const x=readObj(k),why=isQuarantined(k)?'unreadable (quarantined)':validDayEdit(x);
  if(why){console.error(k+' ignored: '+why);return null}
  return x}
 function saveDayEdit(dk,rec){const why=validDayEdit(rec);if(why)throw new Error('saveDayEdit '+dk+': '+why);
@@ -501,19 +500,19 @@ function diaKey(e){return (e&&e.d)||diaFor(e&&e.n);}
 let day="tue",progPhase=0,viewPhase=0,sec="warm";
 /* Reopen where you left off TODAY (survives the reload iOS forces on returning from a reel /
    backgrounding), else default to today's actual weekday instead of always Tuesday. */
-function saveView(){try{lsSet('dj-view',JSON.stringify({day,sec,dayKey:localDayKey()}))}catch(e){}}
-(function(){try{const v=JSON.parse(localStorage.getItem('dj-view')||'{}');
- if(v&&v.dayKey===localDayKey()&&DAYS.some(d=>d.k===v.day)){day=v.day;if(v.sec)sec=v.sec}
- else{const wd=["sun","mon","tue","wed","thu","fri","sat"][new Date().getDay()];if(DAYS.some(d=>d.k===wd))day=wd}}catch(e){}})();
+function saveView(){lsSet('dj-view',JSON.stringify({day,sec,dayKey:localDayKey()}))}
+(function(){const v=readObj('dj-view');
+ if(v.dayKey===localDayKey()&&DAYS.some(d=>d.k===v.day)){day=v.day;if(v.sec)sec=v.sec}
+ else{const wd=["sun","mon","tue","wed","thu","fri","sat"][new Date().getDay()];if(DAYS.some(d=>d.k===wd))day=wd}})();
 const done={};
 /* Checkmarks persist for the DAY (keyed by local date) so they survive a reload or iOS
    suspending the PWA in the background — they used to be memory-only and cleared on every
    reload. A new day starts fresh; stale prior-day keys are pruned on load. Logged sets were
    always persisted separately (dj-workout-log); this only covers the visual ✓ circles. */
 function doneKey(){return 'dj-done-'+localDayKey()}
-function loadDone(){try{return JSON.parse(localStorage.getItem(doneKey())||'{}')}catch(e){return{}}}
-function saveDone(){try{lsSet(doneKey(),JSON.stringify(done))}catch(e){}}
-function pruneDone(){for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('dj-done-')===0&&k!==doneKey())localStorage.removeItem(k)}}
+function loadDone(){return readObj(doneKey())}
+function saveDone(){lsSet(doneKey(),JSON.stringify(done))}
+function pruneDone(){keysWithPrefix('dj-done-').forEach(k=>{if(k!==doneKey())localStorage.removeItem(k)})}
 let doneDay=localDayKey();
 (function(){pruneDone();Object.assign(done,loadDone())})();
 /* If the local day rolled over while the app stayed open/backgrounded (iOS keeps PWAs alive for

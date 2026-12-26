@@ -61,7 +61,8 @@ design (the harness runs the files the same way and turns a violation into a fai
 
 | File | Role |
 |---|---|
-| `app/config.js` | engine constants shared by every profile: load types, sections, nutrients, sync and draft timings, the inbox contract, `cfgFail`, `appBanner`, `lsSet`, the log-parse memo |
+| `app/config.js` | engine constants shared by every profile: load types, sections, nutrients, sync and draft timings, the inbox contract, `cfgFail`, `appBanner` |
+| `app/store.js` | v174: the one storage module: `readList` / `readObj` (the owner's data), `readCache` (copies of PC state files), `keysWithPrefix`, `lsSet` (the one write), the per-render parse memo, and the quarantine of an unreadable value |
 | `data/profile.js` | the person: goal, daily targets, food list, supplement stack, branding, `SERVER` |
 | `data/program.js` | the program: block dates, phases, targets, base weeks (`BASE_EPOCHS`), gym sessions, the Why section |
 | `data/overrides.js` | dated one-off schedule changes (`WEEK_OVERRIDES`) |
@@ -138,7 +139,8 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-custom-<date>` | that date's custom workout `{v:1, ex, name?, mode:'replace'\|'add', was?, at, src?}` (v146): its exercises fill the `cust` section; in replace mode the pick `dj-session-<date>` is `custom` and `was` keeps the replaced pick; never pruned |
 | `dj-dayedit-<date>` | that date's day edits `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}` (v147): exercises added to a programmed day and cards removed from it, for that date only; removed when both lists are empty; never pruned. Sets logged on a removed card stay in the log, history, CSV and Sheet |
 | `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at, src?, srcId?}]` (v137; v157 `srcId` = the inbox entry that added the row), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
-| `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is ignored with a console error |
+| `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is quarantined (v174) |
+| `dj-corrupt-<key>-<ms>` | v174: the raw string of a stored value that could not be read, copied once before its key was quarantined (`app/store.js`); kept until the owner deletes it |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync (v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import) |
 | `inbox-sync` | v157 (not a `dj-` key, never pushed): the last inbox fetch failure `{at, error}` for the status strip, removed by a good sync |
@@ -146,9 +148,14 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-device-id` | v156: this install's random id, made once and sent as `device` with every push; the PC pins its mirror to one id |
 | `dj-car-log` | v150: gas fills and odometer readings for the PC to read and log (the request channel: photos, who paid, DJ's confirmed numbers; `docs/agent-contracts.md` §10). Done and cancelled entries trimmed to `CAR_LOG_KEEP`. The PC's answer is cached under `car-state` (not a `dj-` key, never pushed) |
 
-Every write goes through `lsSet()`, which turns a full store into a visible banner instead of a lost save.
-`loadWorkoutLog()` and `foodLogFor()` parse through a per-render memo (`lsJSON`) that is checked against
-the stored string and dropped on every write.
+Every read and write goes through `app/store.js` (v174). `lsSet()` turns a full store into a visible banner instead
+of a lost save. Reads parse through a per-render memo that is checked against the stored string and dropped on every
+write. A stored value that does not parse, or is not the shape its reader expects, is **quarantined**, never read as
+empty and saved over: its raw string is copied once to `dj-corrupt-<key>-<ms>` (a `dj-` key, so it reaches the PC
+with the next push), a banner names the key, and `lsSet` refuses every write to it until it holds something else (a
+restore, or the banner's "Start it fresh", which needs the copy saved and a confirm). Caches of PC state files
+(`af-state`, `draft-state`, `money-state`, `car-state`, `ws-state`, `inbox-sync`) and the derived `dj-workout-ctx`
+are read with `readCache`: unreadable is `null`, and the next fetch or write replaces them.
 
 The **food day** rolls at `FOOD_DAY_ROLL_HOUR` (4 AM), so a meal eaten after midnight counts toward the
 previous day (`todayKey()`); the workout side uses the calendar day (`localDayKey()`). v151: a meal can be logged for

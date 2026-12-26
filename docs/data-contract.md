@@ -11,11 +11,12 @@ statement can only use what an earlier or the same script already declared):
 
 1. `app/config.js` — engine constants shared by every profile (load types, sections, nutrients, `cfgFail`,
    food-day roll hour, the meal backdate bound, sync/draft timings, inbox contract, `LS_NS`).
-2. `data/profile.js` — the person.
-3. `data/program.js` — the program.
-4. `data/overrides.js` — dated one-off schedule changes.
-5. `data/seed.js` — first-open localStorage seed.
-6. The engine.
+2. `app/store.js` — v174: the one storage module (`readList`, `readObj`, `readCache`, `keysWithPrefix`, `lsSet`).
+3. `data/profile.js` — the person.
+4. `data/program.js` — the program.
+5. `data/overrides.js` — dated one-off schedule changes.
+6. `data/seed.js` — first-open localStorage seed.
+7. The engine.
 
 The engine starts with a guard (`DATA_CONTRACT` in `index.html`) that checks every required global below
 exists; a missing one shows the config banner naming it and stops the engine.
@@ -156,7 +157,8 @@ a console error.
 ## localStorage namespace
 
 All keys start with `dj-` (`LS_NS`). It is a contract with the companion server (the device-logs push
-mirrors every `dj-` key; `food_common.py` reads them), so it stays `dj-` for every profile.
+mirrors every `dj-` key; `food_common.py` reads them), so it stays `dj-` for every profile. v174: a key whose value
+does not parse is kept as it is and copied to `dj-corrupt-<key>-<ms>`; the PC side ignores that prefix.
 
 ## Device push payload
 

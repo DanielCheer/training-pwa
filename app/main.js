@@ -66,9 +66,7 @@ renderWk();
    or closed is remembered in dj-home-open ({fuel,scan,why,sheet}: booleans). One ontoggle handler writes it,
    startup applies it; a malformed value is ignored (console error), never a crash. */
 const HOME_SECS=['fuel','scan','why','sheet'];
-function loadHomeOpen(){const raw=localStorage.getItem('dj-home-open');if(raw==null)return {};
- try{const o=JSON.parse(raw);if(o&&typeof o=='object'&&!Array.isArray(o))return o}catch(e){}
- console.error('dj-home-open is malformed — ignored: '+String(raw).slice(0,80));return {}}
+function loadHomeOpen(){return readObj('dj-home-open')} // v174: a malformed value is quarantined (app/store.js)
 function applyHomeOpen(){const o=loadHomeOpen();HOME_SECS.forEach(k=>{const el=$("hsec-"+k);if(el)el.open=o[k]===true})}
 function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS.includes(k))return;
  const o=loadHomeOpen(),v=!!el.open;if(o[k]===v)return; // applyHomeOpen's own toggles write nothing new
