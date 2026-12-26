@@ -31,7 +31,7 @@ const found=files.flatMap(([n,s])=>lits(s,n));
 ok(!found.length,'rule 1: no colour literal outside :root in '+files.length+' files'+(found.length?' — '+found.length+': '+found.slice(0,6).join(' | '):''));
 ok(lits('a{color:#00E5D0}b{background:rgba(0,0,0,.5)}c{x:hsl(1,2%,3%)}','t').length===3&&!lits('&#xFE0E; &#9654; &#x2715;','t').length,'rule 1 matcher: catches hex / rgba / hsl, ignores HTML character references');
 // rule 2
-const uses=new Set();for(const [,s] of [...files,['root',ROOT],['css',css]])for(const m of s.matchAll(/var\(--([a-z0-9-]+)/g))uses.add(m[1]);
+const uses=new Set();for(const [,s] of [...files,['root',ROOT],['css',css]])for(const m of s.matchAll(/var\(--([a-z0-9-]+)\s*\)/g))uses.add(m[1]); // a var(--local,fallback) names an element-local property (e.g. --dot); its fallback is checked on its own
 const undef=[...uses].filter(k=>!(k in TOK));
 ok(!undef.length,'rule 2: every var() is defined in :root ('+uses.size+' used, '+Object.keys(TOK).length+' defined)'+(undef.length?' — undefined: '+undef.join(', '):''));
 // rule 3: contrast, every token resolved to its hex

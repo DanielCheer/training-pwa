@@ -102,10 +102,11 @@ textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize
 
 /* nav */
 nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;display:flex;background:var(--navbg);border-top:1px solid var(--bd);padding:7px 8px calc(8px + env(safe-area-inset-bottom));z-index:50;transform:translateZ(0);will-change:transform}/* translateZ+will-change: promote the fixed bar to its own GPU layer so iOS standalone-PWA momentum scroll can't leave it floating mid-screen (v75) */
-nav button{flex:1;background:none;color:var(--mu);font-size:11.5px;font-weight:700;letter-spacing:.4px;padding:8px 2px;border-radius:10px;display:flex;flex-direction:column;gap:3px;align-items:center}
-nav button.on{color:var(--cy)}
-nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav .navemo{width:22px;height:22px;font-size:19px;line-height:22px;text-align:center}/* v141: the Money tab's 💰, sized like the SVG icons */
+nav button{flex:1;min-height:50px;background:none;color:var(--mu);font-size:11.5px;font-weight:600;letter-spacing:.2px;padding:6px 2px;border-radius:10px;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;position:relative}
+nav button.on{color:var(--cy);font-weight:800}
+nav button.on::before{content:"";position:absolute;top:-7px;left:50%;width:24px;height:2px;margin-left:-12px;border-radius:2px;background:var(--cy)}/* v171: the active tab is an indicator + weight, not colour alone */
+nav svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
 
 /* v141 Home: collapsed reference sections (Fuel, Body scan, Why, Sheet sync); open/closed kept in dj-home-open */
 details.hsec{margin-bottom:12px}
@@ -124,16 +125,16 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 /* stat bars */
 .sb{margin-bottom:11px}
 .sbt{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
-.sbg{height:5px;background:var(--track);border-radius:3px;display:flex;overflow:hidden}
+.sbg{height:6px;background:var(--track);border-radius:3px;display:flex;overflow:hidden}
 .sbf{height:100%;border-radius:3px}
-.sbd{opacity:.4;border-radius:0 3px 3px 0} /* v132: the provisional (≈ draft) share of a Today bar */
+.sbd{opacity:.45;border-radius:0 3px 3px 0;background-image:repeating-linear-gradient(45deg,transparent 0 3px,var(--card) 3px 5px)} /* v132: the provisional (≈ draft) share of a Today bar; v171: hatched, so it reads as "not final" without colour */
 .gsrc{color:var(--dim);font-size:11px}/* where a goal bar's number came from (weigh-in date / scan date) */
 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mini{background:var(--card2);border-radius:10px;padding:11px 12px}
 .mini .v{font-size:17px;font-weight:800;margin-top:3px;display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:3px}
 .mini .l{font-size:11.5px;color:var(--mu);letter-spacing:.4px;text-transform:uppercase}
-.flag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;vertical-align:middle;line-height:1.3}
+.flag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:var(--r-xs);vertical-align:middle;line-height:1.3;border:1px solid currentColor}/* v171: a flag is a WORD in a bordered pill, never a bare colour */
 
 /* timeline */
 .tl{display:flex;gap:4px;margin:10px 0 6px}
@@ -142,16 +143,16 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .tlx{display:flex;justify-content:space-between;font-size:11px;color:var(--mu)}
 
 /* pills / selectors */
-.row{display:flex;gap:5px;margin-bottom:10px}
-.row button{flex:1;padding:11px 2px;border-radius:11px;font-weight:800;font-size:13px;background:var(--card);color:var(--mu);transition:background .15s}
-.row button.on{background:var(--or);color:var(--on-strong)}
-.row.ph button.on{background:var(--cy);color:var(--on-accent)}
+.row{display:flex;gap:4px;margin-bottom:10px;background:var(--card2);border-radius:var(--r-sm);padding:4px}
+.row button{flex:1;min-height:44px;padding:6px 2px;border-radius:7px;font-weight:700;font-size:13px;background:transparent;color:var(--mu);transition:background .15s}
+.row button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:var(--sh-1),inset 0 -2px 0 var(--or)}/* v171: the picked day / session: raised + an edge + weight, not a fill */
+.row.ph button.on{box-shadow:var(--sh-1),inset 0 -2px 0 var(--cy)}
 /* v130: the session picker wraps three chips to a row once there are 7 or more (Base V4: 9 sessions + No gym); 6 or fewer stay one row */
 #sessRow:has(> button:nth-child(7)){flex-wrap:wrap}
 #sessRow:has(> button:nth-child(7)) > button{flex:1 0 calc((100% - 10px)/3)}
-.seg{display:flex;gap:4px;margin-bottom:10px}
-.seg button{flex:1;padding:9px 2px;border-radius:9px;font-size:11.5px;font-weight:700;background:var(--card);color:var(--mu);line-height:1.3;border-bottom:2px solid transparent}
-.seg button.on{background:var(--card2)}
+.seg{display:flex;gap:4px;margin-bottom:10px;background:var(--card2);border-radius:var(--r-sm);padding:4px}
+.seg button{flex:1;min-height:44px;padding:6px 2px;border-radius:7px;font-size:11.5px;font-weight:700;background:transparent;color:var(--mu);line-height:1.3}
+.seg button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:var(--sh-1),inset 0 -2px 0 var(--dot,var(--cy))}/* the section's colour is the edge only; the word is the label */
 
 /* exercise rows */
 .ex{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;overflow:hidden}
@@ -224,7 +225,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .exlogt{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--gr);margin-bottom:8px}
 .exlog textarea{min-height:48px}
 .exlog .savebtn{width:100%;margin-top:7px;min-height:46px;border-radius:var(--r-sm);font-weight:700;font-size:14px}
-.logentry{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:7px;display:flex;gap:8px;align-items:flex-start}
+.logentry{background:var(--raised);border:1px solid var(--bd);border-radius:var(--r-sm);padding:8px 10px;margin-top:6px;display:flex;gap:8px;align-items:flex-start}
 /* v139 one-tap shake presets above the meal box */
 .shakechips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .shakechips:empty{display:none}
@@ -313,4 +314,9 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .wuhint{color:var(--dim)}
 .wurow.on .wul{color:var(--ye);font-weight:700}
 .wuk{border-color:var(--ye);color:var(--ye);min-height:44px}
-.logentry.wuset{border:1px dashed var(--ye)}
+.logentry.wuset{background:var(--ye-tint);border:1px dashed var(--ye-line);border-left:3px solid var(--ye)}/* v171 warm-up: tint + dashed edge + left rule + the words "Warm-up" and "not counted" */
+.setlbl{color:var(--tx);font-weight:700}
+.wuset .setlbl{color:var(--ye)}
+.wunc{color:var(--mu);font-weight:600}
+.dropline{display:flex;align-items:center;gap:6px;margin:4px 0 0 10px;padding-left:8px;border-left:2px solid var(--bd-strong);color:var(--mu)}/* v171 drop: indented, a rule, and "↘ Drop" */
+.droptag{font-weight:700;color:var(--tx);white-space:nowrap}

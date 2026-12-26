@@ -548,11 +548,12 @@ const _scroll={};
    any other page id (an old link, a stale call) lands on Home instead of throwing. The nav button is the one
    whose onclick names the page when the caller didn't pass it. */
 const PAGES=['home','plan','log','money'];
-function navButton(p){return Array.from(document.querySelectorAll("nav button")).find(b=>(b.getAttribute('onclick')||'').indexOf("nav('"+p+"'")===0)||null}
+/* v171: each tab names its page in data-page (it used to be matched by the text of its onclick handler) */
+function navButton(p){return Array.from(document.querySelectorAll("nav button")).find(b=>b.dataset.page===p)||null}
 function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
  const cur=document.querySelector(".pg.on");if(cur)_scroll[cur.id]=window.scrollY; // remember where you were on the page you're leaving
  document.querySelectorAll(".pg").forEach(e=>e.classList.remove("on"));$("pg-"+p).classList.add("on");
- document.querySelectorAll("nav button").forEach(b=>b.classList.remove("on"));btn=btn||navButton(p);if(btn)btn.classList.add("on");
+ document.querySelectorAll("nav button").forEach(b=>{b.classList.remove("on");b.removeAttribute('aria-current')});btn=btn||navButton(p);if(btn){btn.classList.add("on");btn.setAttribute('aria-current','page')}
  if(p==='money'){openMoney();openCar()} // v128: re-read the budget sheet each time the tab opens (server caches 60 s); v150: + car-state.json
  if(p==='home')renderWorkoutStats(); // refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
  window.scrollTo(0,_scroll['pg-'+p]||0)}
@@ -600,5 +601,5 @@ function segTabs(D){const S=D.secs;
    cards; none shows no "(0)". */
 function renderSegRow(D){D=D||dayObj(day);
  $("segrow").innerHTML=segTabs(D).map(t=>{const col=SECTIONS.find(x=>x.k==t[0]).col;
-  return `<button class="${sec==t[0]?'on':''}" style="${sec==t[0]?'color:'+col+';border-bottom-color:'+col:''}" onclick="setSec('${t[0]}')">${t[1]}${t[3]?' ('+t[3]+')':''}</button>`}).join("")}
+  return `<button class="${sec==t[0]?'on':''}" style="--dot:${col}" onclick="setSec('${t[0]}')">${t[1]}${t[3]?' ('+t[3]+')':''}</button>`}).join("")}
 function setSec(s){sec=s;renderDay();saveView()}

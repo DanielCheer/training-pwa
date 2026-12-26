@@ -238,7 +238,7 @@ if(OVERLAY&&fs.existsSync(PRIV_EPIS))Object.assign(EPIS,require(PRIV_EPIS));
 
 function makeEl(id){return{id,innerHTML:'',textContent:'',value:'',dataset:{},
  style:{},classList:{_s:new Set(),add(){for(var i=0;i<arguments.length;i++)this._s.add(arguments[i])},remove(){for(var i=0;i<arguments.length;i++)this._s.delete(arguments[i])},toggle(c,f){if(f===undefined){this._s.has(c)?this._s.delete(c):this._s.add(c)}else{f?this._s.add(c):this._s.delete(c)}},contains(c){return this._s.has(c)}},
- appendChild(){},insertBefore(){},removeChild(){},remove(){},insertAdjacentHTML(){},setAttribute(){},getAttribute(){return null},
+ appendChild(){},insertBefore(){},removeChild(){},remove(){},insertAdjacentHTML(){},setAttribute(){},removeAttribute(){},getAttribute(){return null},
  querySelector(){return null},querySelectorAll(){return[]},addEventListener(){},focus(){},click(){},href:'',download:''};}
 
 function run(src,pinY,pinM,pinD,opts){

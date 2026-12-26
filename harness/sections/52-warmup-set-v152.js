@@ -80,7 +80,8 @@ ok(R.onPh==='seconds'&&R.onSel===''&&R.onRow,'toggled on with seconds: the box a
 ok(R.wu.wu===true&&R.wu.sec===35&&R.wu.reps===null&&R.wu.date===R.T,'the warm-up hold logs wu:true, sec 35, reps null: '+J(R.wu));
 ok(R.offChk===false&&R.offPh==='reps'&&R.offSel==='none','after a warm-up the toggle goes back off (reps, select hidden)');
 ok(!('wu' in R.work)&&R.work.reps===6&&R.work.sec===undefined,'the next set is an ordinary working set (no wu)');
-ok(/<b style="color:var\(--tx\)">Warm-up:<\/b>/.test(R.list)&&/<b style="color:var\(--tx\)">Set 1:<\/b>/.test(R.list)&&!/Set 2:/.test(R.list),'the set list reads "Warm-up", then "Set 1" — only working sets are numbered');
+ok(/<b class="setlbl">Warm-up:<\/b>/.test(R.list)&&/<b class="setlbl">Set 1:<\/b>/.test(R.list)&&!/Set 2:/.test(R.list),'the set list reads "Warm-up", then "Set 1" — only working sets are numbered');
+ok(/class="logentry wuset"[^>]*>[\s\S]*?Warm-up:<\/b>[^<]*(?:<[^>]*>[^<]*<\/[^>]*>)*[^<]*<span class="wunc">· not counted<\/span>/.test(R.list)&&(R.list.match(/not counted/g)||[]).length===1,'v171: the warm-up row says "not counted" in words (the working set does not)');
 ok((R.list.match(/openDrop\(/g)||[]).length===1,'only the working set has a ↘ drop button');
 ok(R.wuReps.wu===true&&R.wuReps.reps===10&&R.wuReps.sec===undefined,'a warm-up with the select on reps logs reps');
 ok(J(R.canDrop)===J([false,true])&&R.dropErr==='A warm-up set has no drop sets.'&&R.dropKept,'the drop form refuses a warm-up ("'+R.dropErr+'")');

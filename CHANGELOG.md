@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v171
+App:
+- Never colour alone. With Bronze near the muted text and the olive caution ink, every coloured mark now also
+  carries a word or a form: a warm-up row has its tint, a dashed edge, a left rule and the words "Warm-up · not
+  counted"; a drop is an indented line under a rule that says "↘ Drop"; a flag is a word in a bordered pill; the
+  provisional (≈) share of a Today bar is hatched.
+- Segmented rows (phase, day, session, section tabs) are one paper track; the picked one is raised, with an edge
+  and heavier text, instead of an orange or teal fill.
+- The tab bar: stroke icons only (the 💰 became a line icon), and the active tab has a 2 px top indicator and
+  weight as well as the accent; it is `aria-current="page"`. Each tab names its page in `data-page`, which
+  `navButton` matches (it used to match the text of the onclick handler).
+Tests: P63 (new): flags and bars carry words, the warm-up and drop forms, the picked-row form. P41: the nav icons,
+the indicator, `data-page`, `aria-current`. P27 and P52 read the new drop and warm-up rows. No harness baseline change.
+
 ## v170
 App:
 - Buttons, inputs and chips are one system. Root cause: every button carried its own inline style (21 of them, plus

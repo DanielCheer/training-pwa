@@ -556,7 +556,7 @@ function lastLine(id){
 }
 function setListHtml(id){let k=0; // v152: only working sets are numbered; a warm-up reads "Warm-up"
  return alsoInSlotHtml(id)+todaySets(id).map(x=>{const e=x.e,eid=e.id||'',lbl=isWorkSet(e)?'Set '+(++k):'Warm-up';
-  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b style="color:var(--tx)">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
+  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b class="setlbl">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${isWorkSet(e)?'':' <span class="wunc">· not counted</span>'}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
 /* ── Drop sets (v136) ──────────────────────────────────────────────────────
    A drop is a lighter run straight after a working set, stored on that set as drops:[{weight,reps}]. Its
    unit and load type are the parent's. Only the parent is ever read for the top set, the "last" line and
@@ -576,7 +576,7 @@ function validDrops(d){
   out.push({weight:w,reps:x.reps})}
  return out}
 function fmtDrop(e,d){return fmtSetWeight({weight:d.weight,unit:e.unit,ld:e.ld})+d.reps+' reps'}
-function dropLinesHtml(id,e){return (e.drops||[]).map((d,i)=>`<div style="display:flex;align-items:center;gap:6px;margin-top:3px;color:var(--mu)"><span style="flex:1">↘ ${fmtDrop(e,d)}</span><button class="del" aria-label="Delete drop" onclick="delDrop('${id}','${e.id}',${i})">×</button></div>`).join('')}
+function dropLinesHtml(id,e){return (e.drops||[]).map((d,i)=>`<div class="dropline"><span style="flex:1"><span class="droptag">↘ Drop</span> ${fmtDrop(e,d)}</span><button class="del" aria-label="Delete drop" onclick="delDrop('${id}','${e.id}',${i})">×</button></div>`).join('')}
 const _dropForm={}; // set id -> true while its drop form is open
 /* v162: on a bodyweight set the drop's weight is a magnitude too, with the same two-state mode; it starts at the
    parent set's sign (an assisted set's drop is usually more assist). */

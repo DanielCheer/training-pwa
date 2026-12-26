@@ -71,7 +71,7 @@ ok(di===R.head.indexOf('Flag')+1&&R.row2&&R.row2[di]==='42.5×6','the workout CS
 ok(R.timed===false&&R.timedDrops===undefined,'a timed set takes no drops (card or inbox)');
 ok(R.setLogged&&R.btn&&R.form,'each set today has a ↘ button that opens the drop form');
 ok(/isn't a whole number of reps/.test(R.badErr)&&R.badKept,'bad reps are refused with a reason, nothing saved ("'+R.badErr+'")');
-ok(J(R.added)===J([{weight:42.5,reps:6}])&&R.formClosed&&/↘ 42\.5 lb(\/hand)? × 6 reps/.test(R.line)&&R.line.indexOf('aria-label="Delete drop"')>=0,'a valid drop saves, the form closes, and it shows as "↘ 42.5 … × 6 reps" with its own delete');
+ok(J(R.added)===J([{weight:42.5,reps:6}])&&R.formClosed&&/<span class="droptag">↘ Drop<\/span> 42\.5 lb(\/hand)? × 6 reps/.test(R.line)&&/class="dropline"/.test(R.line)&&R.line.indexOf('aria-label="Delete drop"')>=0,'a valid drop saves, the form closes, and it shows as an indented "↘ Drop 42.5 … × 6 reps" line with its own delete');
 ok(R.afterDel===undefined,'deleting the only drop removes the drops field');
 ok(n.errors.some(e=>/workout-drops target not found yet/.test(e))&&n.errors.some(e=>/workout-drops malformed/.test(e))&&n.errors.some(e=>/drops malformed/.test(e)),'missing, malformed and inline-malformed drops fail loud in the console');
 };
