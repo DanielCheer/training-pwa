@@ -224,6 +224,10 @@ The data paths, end to end:
   loaded data, so they pass on the demo and on a private overlay. The owner's private sections add dated
   checks and a byte-diff of rendered output against the last single-file version, which is how the
   module split was proven to change nothing.
+- Render comparisons (the P3 snapshot, the private byte-diffs) compare structure and text, not styling:
+  `normRender()` in `harness/harness.js` drops every inline `style` value, keeping only whether an element
+  is `display:none` (that is behaviour), and `sameRender(a, b)` is the one comparator (v167). Styling has
+  its own rule-based test from v168 on (section 62: no colour literals, every `var()` defined, contrast).
 - `tests/` (pytest) covers the server allowlist, POST hardening, the seq rule, `food_common`, the draft
   requests to Ollama, and shell consistency.
 - CI runs both (the harness under UTC and under a time zone with daylight saving, since day keys are local time).

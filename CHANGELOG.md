@@ -2,6 +2,18 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v167
+Harness only (no app file changes):
+- Render comparisons compare structure and text, not styling. Root cause: the P3 snapshot and the private v119
+  byte-diffs compared rendered HTML including every inline `style` value, so a pure re-colour failed dozens of
+  sections that test behaviour. Now `normRender(h)` in `harness/harness.js` drops every inline style value and keeps
+  one thing that is behaviour, whether the element is `display:none`; `sameRender(a, b)` is the one comparator.
+  `dropControlFontSize` is gone (subsumed). Styling gets its own rule-based section from v168.
+Tests: P3 gains three `normRender` unit checks; both snapshot baselines were rewritten once and the rewrite was
+checked mechanically (the stripping applied to the old baseline equals the new one, demo and private). Scratch
+mutations: a CSS colour and an inline `plan.js` colour → 0 failures (the inline one failed 4 checks at the parent);
+a prescription string and a `display:none` flip → 4 failures each.
+
 ## v166
 App:
 - A day roll moves the Workout tab to today and refreshes the hero. Root cause: the roll (the app left open

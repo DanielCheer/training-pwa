@@ -287,10 +287,17 @@ function undoA11y(h){return String(h)
  .replace(/<label class="vh" for="[^"]*">[^<]*<\/label>\s*/g,'')
  .replace(/ aria-label="(?:Delete set|Delete note|Delete weigh-in|Delete entry|Delete meal|Add a photo|Rest timer|Meal photos)"/g,'')}
 
-/* v125: form controls take their font size from styles.css (16px, so iOS doesn't zoom on focus), not
-   inline. Comparisons against the pre-v125 baselines drop inline font sizes from controls on BOTH
-   sides, so that move is the only thing excused. */
-function dropControlFontSize(h){return String(h).replace(/<(input|textarea|select)\b[^>]*>/g,t=>t.replace(/;?font-size:[0-9.]+px/g,''))}
+/* v167: render comparisons compare STRUCTURE and TEXT, not styling. normRender(h) drops the value of every
+   inline style attribute, keeping one thing that is behaviour, not looks: whether the element is display:none
+   (the hidden Money tab, a closed picker). Class names stay, because they carry state (on, chk, open). Styling
+   has its own rule-based test (section 62: no colour literals, every var() defined, the contrast matrix), so a
+   re-colour never fails a render comparison and a behaviour change always does. This subsumes the v125
+   dropControlFontSize (control font sizes are style values). sameRender(a,b) is the only place a render is
+   compared; sections that compare against an OLDER baseline map that baseline's known markup changes
+   (undoA11y, their own maps) and then compare through it. */
+const STYLE_ATTR=/\sstyle=(?:"([^"]*)"|'([^']*)')/g;
+function normRender(h){return String(h).replace(STYLE_ATTR,(m,d,q)=>/(^|;)\s*display\s*:\s*none\s*(;|$)/i.test(d!=null?d:q)?' style="display:none"':'')}
+function sameRender(a,b){return normRender(a)===normRender(b)}
 
 let FAIL=0;
 function ok(cond,msg){if(!cond){FAIL++;console.log('  ✗ '+msg)}else{console.log('  ✓ '+msg)}}
@@ -298,7 +305,7 @@ const has=(h,s)=>String(h||'').includes(s);
 
 /* Sections: public first (sorted by file name), then private when the overlay is active. A section
    that throws is a failure, not a crash — the remaining sections still run. */
-const H={run,ok,has,undoA11y,dropControlFontSize,assemble,extract,MOD,ORIG,fs,path,DIR,PRIV,OVERLAY,REBASELINE};
+const H={run,ok,has,undoA11y,normRender,sameRender,assemble,extract,MOD,ORIG,fs,path,DIR,PRIV,OVERLAY,REBASELINE};
 /* A section may be async (return a promise) when it must let the app's fetch/promise chains settle —
    run(...).ctx is the sandbox to read afterwards. Sections still run one at a time, in order. */
 async function runSections(dir,label){

@@ -47,6 +47,11 @@ run. Public sections assert behaviour derived from the loaded data (so they pass
 overlay); the owner's private sections add dated checks and a byte-diff against the last single-file
 version.
 
+v167: every render comparison goes through one `sameRender`, which compares markup with inline style values
+removed (`display:none` kept). A re-colour is not a behaviour change, so it must not fail 33 sections that
+have nothing to do with colour; a structure or text change still fails. The cost is that the snapshot no
+longer proves "no visual change", so styling is tested by rules instead (section 62).
+
 ## D5. One Sheets path
 
 **Decision.** The phone posts to an Apps Script web app (`apps-script.gs`) that dedups by entry id. A
