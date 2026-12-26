@@ -59,7 +59,7 @@ const probe=`(function(){var R={};globalThis.__ups=[];
  // 8. a stale move: DJ re-dated the meal on the phone first -> the inbox move is superseded (imported, the phone wins)
  moveFoodEntry('m-sup','${D}','${Y}',null);
  applySharedEntries([{id:'mv-stale',type:'food-move',date:'${P}',from:'${D}',target:'m-sup'}]);
- R.supImported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]').indexOf('mv-stale')>=0;R.supStays=ids('${Y}').indexOf('m-sup')>=0&&ids('${P}').indexOf('m-sup')<0;
+ R.supImported=importedIds().indexOf('mv-stale')>=0;R.supStays=ids('${Y}').indexOf('m-sup')>=0&&ids('${P}').indexOf('m-sup')<0;
  // 9. the PC's stated-day move keeps where it came from and why; the row says so, Undo puts it back
  applySharedEntries([{id:'mv-why',type:'food-move',date:'${P}',from:'${D}',target:'m-why',why:'this was Friday'}]);
  R.moved=(E('${P}','m-why')||{}).moved;renderMealHistory();R.whyHist=$('mealHistory').innerHTML;

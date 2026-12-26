@@ -66,7 +66,15 @@ Reading it:
 
 Agents write `{"v": 1, "entries": [ … ]}`. The app fetches it network-only on load and on foreground
 (60 s cooldown) and merges each entry whose `id` it has not imported yet. Imported ids are recorded in
-`dj-shared-imported-ids`, so an entry the owner deleted on the phone never comes back.
+`dj-shared-imported-ids`, so an entry the owner deleted on the phone never comes back. Since v175 the ledger is
+`{id: the local day it was imported}` (a list from before v175 converts on first read); an id leaves it only once its
+entry has left `shared-log.json` and it is older than `INBOX_LEDGER_KEEP_DAYS` (60, `app/config.js`).
+
+The phone says what it did with each entry still in the inbox in `dj-inbox-status` (v175), which rides the push:
+`{id: {state, why?, at}}`, state `applied` (written, or already there), `superseded` (the phone's own change won, e.g. a
+weigh-in for that day exists, a meal re-dated on the phone), `waiting` (tried again next sync; why says what it waits
+for) or `rejected` (malformed, no date, or its handler threw: never retried). `python inbox.py status` joins it with
+the inbox: anything not applied, ranked (see below). Ask for a rejected entry again, fixed.
 
 How the phone applies them (v157, `INBOX_HANDLERS` in `app/sync.js`; the type list is that table's keys):
 
@@ -92,7 +100,12 @@ Never edit `shared-log.json` by hand or with your own script.
 python inbox.py add '<one entry as JSON, or a JSON list of entries>'
 python inbox.py add --file entry.json        # or: ... | python inbox.py add -
 python inbox.py validate                     # read-only: problems in the file, old entries the phone has not taken
+python inbox.py status                       # read-only (v175): what the phone did with each entry, as of its last push
 ```
+
+`status` lists REJECTED, then UNEXPLAINED (the phone pushed after the entry was added and has no record of it), then
+WAITING, then NOT-SEEN (added after its last push), then the counts. Exit 1 when anything is rejected or unexplained,
+2 when the mirror or the inbox cannot be read.
 
 Run it from the app folder (or pass `--dir <app folder>`). Example, a set logged in chat (PowerShell: wrap the JSON in
 single quotes as here; or write it to a file and use `--file`):
@@ -384,7 +397,7 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
 - **Failure.** No local-model fallback. A failed or rejected call keeps the workout `queued` and backs off with the
   meal count's rule (a usage limit's reset + 1 min, else 15 min doubling to 6 h).
 - **State.** `summary-state.json` (served network-only): `{v:1, lastRun, startedBy, lastResult, error,
-  queued:{date, sets}|null, done:{<date>:{count, sets, endedAt, at}}, lastNext:{<session>:[...]}, failures,
+  queued:{date, sets}|null, done:{<date>:{count, sets, endedAt, at, id, entry?, resent?}} (v175: `entry` = the newest summary, kept to re-send it if the phone never stores it), lastNext:{<session>:[...]}, failures,
   autoRetryAt, limit, limitReset, durationS}`. The Home card's status line reads it ("Writing…", "waiting for the
   Claude limit until ~7:00 AM", "failed: …").
 

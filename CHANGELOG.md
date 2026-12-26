@@ -2,6 +2,26 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v175
+App:
+- The phone says what it did with each inbox entry. `dj-inbox-status` = `{id: {state, why?, at}}` (applied,
+  superseded, waiting, rejected), one row per entry still in the inbox, at most `INBOX_STATUS_MAX`, riding the push.
+  Before, the PC could see only "imported or not" from the ledger: a rejected entry and one waiting on a target looked
+  the same as one the phone had never fetched.
+- The inbox ledger is `{id: the day it was imported}` and is compacted: an id leaves only once its entry has left
+  `shared-log.json` and it is older than `INBOX_LEDGER_KEEP_DAYS` (60). A list ledger from before v175 converts on first
+  read (every id kept, aged from that day).
+PC (no restart needed for the scripts; serve.py's summary spawn check needs a restart):
+- `python inbox.py status`: the inbox joined with the phone's rows, ranked rejected, unexplained, waiting, not seen.
+  `food_common.ledger_ids` reads both ledger shapes, so pruning keeps working with the new ledger.
+- A workout summary counts as done only once its id is in the mirror (the phone's stored summaries or its ledger).
+  One that was written, left the inbox and never reached the phone is appended again — the stored entry, no model
+  call, at most twice. serve.py passes the same view when it decides whether to start the summary.
+Docs: agent-contracts §2 (ledger, status channel, `inbox.py status`), summary state shape; operations; architecture.
+Tests: harness P66 (new); pytest: status ranking / exit codes, both ledger shapes, an object ledger still prunes,
+the re-send (waiting while in the inbox, same entry, bounded), done when in the mirror, no re-send without the view.
+Harness sections that read the ledger use `importedIds()`.
+
 ## v174
 App:
 - Corrupt stored data is quarantined, never overwritten. Root cause: every module read localStorage as

@@ -191,7 +191,7 @@ const probe3=`(function(){${PRE}
  R.t3=applySharedEntries([{id:'c-de-3',type:'day-edit',date:W,remove:[{n:'Not In The Day'}]},{id:'c-de-4',type:'day-edit',date:W,add:[{n:C,sec:'cardio'}]},
   {id:'c-de-5',type:'day-edit',date:W,add:[{n:'Mystery Machine',sec:SEC}]},{id:'c-de-6',type:'day-edit',date:W},{id:'c-de-7',type:'day-edit',date:W,remove:[{n:first,slot:SEC+'1'}]},
   {id:'c-de-8',type:'day-edit',date:W,add:'x'}]);
- R.badSame=JSON.stringify([rec(W),localStorage.getItem('dj-user-exercises')])===before;R.imported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ R.badSame=JSON.stringify([rec(W),localStorage.getItem('dj-user-exercises')])===before;R.imported=importedIds();
  // "Added last time" on today's tab: what was added to this section the last time this session was trained
  toggleAddPicker(AID);R.picker=html('addpk-'+AID);
  R.tToday=applySharedEntries([{id:'c-de-9',type:'day-edit',date:T,add:[{n:C,sec:SEC}]}]);R.todayAdds=dayObj(wd).secs[SEC].filter(function(e){return e._add}).map(function(e){return e.n});

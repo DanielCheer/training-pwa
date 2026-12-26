@@ -200,6 +200,7 @@ never leaves it stuck) and refuses an entry the phone would not apply.
 
 ```bash
 python inbox.py validate     # read-only: PROBLEM lines (malformed entries), WARN lines (old entries the phone has not taken)
+python inbox.py status       # v175: what the phone did with each entry (rejected / unexplained / waiting / not seen first)
 python inbox.py add '<entry JSON>'
 ```
 
@@ -208,6 +209,10 @@ python inbox.py add '<entry JSON>'
   its drafts as long). A malformed value: every inbox write fails (`config-error` in `autofill.log` / `summary.log`)
   and nothing is pruned; fix the value.
 - A WARN entry stays until the phone takes it: an update whose target is gone, or a phone that has not synced.
+  `inbox.py status` says which (the phone's `dj-inbox-status` row: why it waits or was rejected).
+- A workout summary counts as done only once its id is in the mirror (v175: the phone's stored summaries or its
+  ledger). One written, gone from the inbox and not on the phone (its storage was wiped) is appended again by the next
+  `workout-summary.py` run: the same entry, no model call, at most twice (`resent` in `summary-state.json`).
 - `inbox.py` and the scripts are new processes on every run: changing them needs no restart.
 
 ## Pausing things

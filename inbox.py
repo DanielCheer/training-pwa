@@ -7,6 +7,7 @@ entry, and prunes only what the phone has acknowledged (docs/agent-contracts.md 
   python inbox.py add '<json>'            one entry (an object) or several (a list)
   python inbox.py add --file entry.json   ... from a file;  `python inbox.py add -` (or no JSON) reads stdin
   python inbox.py validate                every problem in the current file, plus old unacknowledged entries
+  python inbox.py status                  v175: what the phone did with each entry (its push), not-applied first
   options: --dir APP_DIR (default: this file's folder)
 
 Exit status: 0 written / valid; 1 refused or problems found (nothing written); 2 the file could not be read or
@@ -331,6 +332,59 @@ def validate_file(app_dir, now=None):
     return problems, warnings
 
 
+# v175: the phone's acknowledgement channel (dj-inbox-status in device-logs.json), joined with the inbox. Ranked: what
+# needs a look first (rejected, then unexplained), then what is waiting (oldest first), then what the phone simply
+# has not seen yet (added after its last push), then the counts of what is done.
+STATUS_RANK = ('rejected', 'unexplained', 'waiting', 'not-seen')
+
+
+def status_report(app_dir):
+    """-> (rows, counts, error). rows = [(rank, id, type, text)] for every inbox entry not applied, ranked; counts =
+    {state: n} over every entry; error = why nothing could be read (None when fine). An entry with no status row is
+    'applied' when the ledger has it (imported before v175, or by a phone older than v175), 'not-seen' when it was
+    added after the phone's last push, else 'unexplained' (the phone pushed after it was added and said nothing)."""
+    shared_path, _ = food_common.inbox_paths(app_dir)
+    shared = food_common.read_json(shared_path)
+    if not isinstance(shared, dict) or not isinstance(shared.get('entries'), list):
+        return [], {}, '%s is unreadable or has no entries list' % shared_path
+    dev = food_common.read_json(os.path.join(app_dir, 'device-logs.json'))
+    ls = dev.get('ls') if isinstance(dev, dict) and isinstance(dev.get('ls'), dict) else None
+    if ls is None:
+        return [], {}, 'device-logs.json is unreadable (no push yet?)'
+    lkey, skey = food_common.imported_key(app_dir), food_common.inbox_status_key(app_dir)
+    if not lkey or not skey:
+        return [], {}, 'app/config.js: IMPORTED_KEY / INBOX_STATUS_KEY not found'
+    acked = food_common.ledger_ids(ls.get(lkey))
+    try:
+        st = json.loads(ls.get(skey) or '{}')
+    except ValueError:
+        st = None
+    if not isinstance(st, dict):
+        return [], {}, '%s in device-logs.json is unreadable' % skey
+    pushed = food_common.parse_iso(dev.get('pushedAt')) if isinstance(dev.get('pushedAt'), str) else None
+    rows, counts = [], {}
+    for e in shared['entries']:
+        if not isinstance(e, dict) or not isinstance(e.get('id'), str):
+            continue
+        eid, typ, row = e['id'], e.get('type') or 'meal', st.get(e['id'])
+        if isinstance(row, dict) and row.get('state') in ('applied', 'superseded', 'waiting', 'rejected'):
+            state, text = row['state'], '%s%s' % (row.get('why') or '', (' (since %s)' % row['at']) if row.get('at') else '')
+        elif eid in acked:
+            state, text = 'applied', ''
+        else:
+            at = food_common.inbox_entry_age_key(e)
+            if pushed and at and at > pushed:
+                state, text = 'not-seen', 'added %s, after the phone\'s last push (%s)' % (at.isoformat(), dev.get('pushedAt'))
+            else:
+                state, text = 'unexplained', 'in the inbox since %s, the phone pushed after that and has no record of it' % (
+                    at.isoformat() if at else 'an unknown time')
+        counts[state] = counts.get(state, 0) + 1
+        if state in STATUS_RANK:
+            rows.append((STATUS_RANK.index(state), (row or {}).get('at') or '', eid, typ, state, text))
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    return [(r[4], r[2], r[3], r[5]) for r in rows], counts, None
+
+
 def main(argv=None, stdin=None, out=print):
     ap = argparse.ArgumentParser(description='Write to or check the inbox (shared-log.json).')
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -338,7 +392,8 @@ def main(argv=None, stdin=None, out=print):
     a_add.add_argument('json', nargs='?', default='-', help="the entry as JSON, or '-' for stdin")
     a_add.add_argument('--file')
     sub.add_parser('validate', help='report problems in the current file')
-    for p in (a_add, sub.choices['validate']):
+    sub.add_parser('status', help="what the phone did with each entry (its last push), not-applied first")
+    for p in (a_add, sub.choices['validate'], sub.choices['status']):
         p.add_argument('--dir', default=os.path.dirname(os.path.abspath(__file__)))
     a = ap.parse_args(argv)
     app = os.path.abspath(a.dir)
@@ -350,6 +405,14 @@ def main(argv=None, stdin=None, out=print):
             out('WARN ' + m)
         out('%d problem(s), %d warning(s)' % (len(problems), len(warnings)))
         return 1 if problems else 0
+    if a.cmd == 'status':
+        rows, counts, err = status_report(app)
+        if err:
+            out('FAILED: ' + err); return 2
+        for state, eid, typ, text in rows:
+            out('%s %s (%s)%s' % (state.upper(), eid, typ, (': ' + text) if text else ''))
+        out(', '.join('%d %s' % (counts.get(s, 0), s) for s in ('applied', 'superseded', 'waiting', 'rejected', 'not-seen', 'unexplained')))
+        return 1 if counts.get('rejected') or counts.get('unexplained') else 0
     try:
         if a.file:
             with open(a.file, 'r', encoding='utf-8') as f:

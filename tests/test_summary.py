@@ -526,3 +526,64 @@ def test_the_summary_entry_counts_working_sets_only(tmp_path, monkeypatch):
     (e,) = entries(tmp_path)
     assert e['sets'] == 4 and state(tmp_path)['done'][D]['sets'] == 4
     assert '"warmUp": true' in seen[0] and '- Warm-ups:' in seen[0]
+
+
+# ---------- v175: a summary counts as done only once it is in the mirror ----------
+
+def test_a_summary_the_phone_never_stored_is_re_sent_without_a_new_model_call(tmp_path, monkeypatch):
+    """v175 (D10): summary-state said done, so a summary lost before the phone stored it (its storage wiped after the
+    inbox let it go) was never sent again. Now: done only once the id is in the mirror (stored summaries or the
+    inbox ledger); written but not there and gone from the inbox -> the stored entry is appended again, same id and
+    text, no model call, at most RESEND_MAX times; still in the inbox -> waiting for the phone."""
+    ws = make_app(tmp_path)
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0
+    (written,) = entries(tmp_path)
+    assert state(tmp_path)['done'][D]['entry'] == written
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: pytest.fail('a re-send never asks the model again'))
+    # still in the inbox: the phone has not synced since -> nothing to do
+    assert ws.main(NOW) == 0 and entries(tmp_path) == [written]
+    view = sc.inbox_view(str(tmp_path), LS())
+    assert sc.summary_due(LS(), state(tmp_path), {}, CFG, NOW, view)[:2] == (False, 'waiting-phone')
+    # the inbox let it go and the phone never stored it -> re-sent, once per run, at most RESEND_MAX times
+    for n in range(1, sc.RESEND_MAX + 1):
+        (tmp_path / 'shared-log.json').write_text(json.dumps({'v': 1, 'entries': []}), encoding='utf-8')
+        assert ws.main(NOW) == 0
+        assert entries(tmp_path) == [written], 'the same entry, same id and text'
+        assert state(tmp_path)['done'][D]['resent'] == n and state(tmp_path)['lastResult'] == 'resent'
+    (tmp_path / 'shared-log.json').write_text(json.dumps({'v': 1, 'entries': []}), encoding='utf-8')
+    assert sc.summary_due(LS(), state(tmp_path), {}, CFG, NOW, sc.inbox_view(str(tmp_path), LS()))[:2] == (False, 'already'), \
+        'after RESEND_MAX re-sends it is left alone'
+
+
+@pytest.mark.parametrize('where', ['summaries', 'ledger', 'old-ledger'])
+def test_a_summary_in_the_mirror_is_done(tmp_path, monkeypatch, where):
+    ws = make_app(tmp_path)
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0
+    wid = entries(tmp_path)[0]['id']
+    extra = {'summaries': {'dj-workout-summaries': json.dumps([{'id': wid}])},
+             'ledger': {'dj-shared-imported-ids': json.dumps({wid: D})},
+             'old-ledger': {'dj-shared-imported-ids': json.dumps([wid])}}[where]
+    view = sc.inbox_view(str(tmp_path), LS(extra=extra))
+    view['inbox'] = set()   # gone from the inbox
+    assert sc.summary_due(LS(extra=extra), state(tmp_path), {}, CFG, NOW, view)[:2] == (False, 'already')
+
+
+def test_without_the_inbox_view_nothing_is_re_sent(tmp_path, monkeypatch):
+    ws = make_app(tmp_path)
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0
+    assert sc.summary_due(LS(), state(tmp_path), {}, CFG, NOW)[:2] == (False, 'already'), 'unknown view: no duplicate on a guess'
+    assert sc.summary_due(LS(), state(tmp_path), {}, CFG, NOW, {'inbox': None, 'phone': set()})[:2] == (False, 'already'), \
+        'an unreadable inbox: no re-send'
+
+
+def test_only_the_newest_date_keeps_its_entry(tmp_path, monkeypatch):
+    ws = make_app(tmp_path)
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: (json.dumps(GOOD), None))
+    old = {'2026-12-01': {'count': 1, 'sets': 4, 'endedAt': None, 'at': iso(NOW), 'id': 'ws-2026-12-01-1', 'entry': {'id': 'ws-2026-12-01-1'}}}
+    (tmp_path / 'summary-state.json').write_text(json.dumps({'v': 1, 'done': old}), encoding='utf-8')
+    assert ws.main(NOW) == 0
+    done = state(tmp_path)['done']
+    assert 'entry' not in done['2026-12-01'] and done['2026-12-01']['id'] == 'ws-2026-12-01-1' and 'entry' in done[D]

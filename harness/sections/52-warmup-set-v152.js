@@ -58,7 +58,7 @@ const probe=`(function(){var R={};
   {id:'c-u8',type:'workout-drops',date:T,target:'c-u1',drops:[{weight:20,reps:5}]},
   {id:'c-u9',type:'workout-update',date:T,target:'c-u1',wu:'no',reps:3}]);
  R.u1=g('c-u1');R.u2=g('c-u2');R.u3=g('c-u3');R.u5=g(R.work.id);R.u6=g('c-u4');R.u7=g(R.wuReps.id);R.u9=g('c-u1');
- R.imp=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ R.imp=importedIds();
  // End Workout on a day with only warm-ups: not counted, no summary due
  localStorage.setItem('dj-workout-log',JSON.stringify([mk(8,T,25,null,{sec:35,wu:true})]));localStorage.removeItem('dj-workout-ctx');
  endDay();R.ctxWuOnly=JSON.parse(localStorage.getItem('dj-workout-ctx')||'null');

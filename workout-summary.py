@@ -55,7 +55,9 @@ def log(msg):
 
 def write_state(result, error=None, queued=None, backoff=None, done=None, last_next=None):
     """summary-state.json (served network-only to the Home card's status line):
-    {v, lastRun, startedBy, lastResult, error, queued:{date, sets}|null, done:{date:{count, sets, endedAt, at}},
+    {v, lastRun, startedBy, lastResult, error, queued:{date, sets}|null,
+     done:{date:{count, sets, endedAt, at, id, entry?, resent?}} (v175: entry = the last written summary, kept for the
+     newest date only, until the phone has stored it),
      lastNext:{session: [..]}, failures, autoRetryAt, limit, limitReset, durationS}."""
     prev = read_json(STATE, retries=0)
     prev = prev if isinstance(prev, dict) else {}
@@ -87,6 +89,23 @@ def load_snapshot():
     return dev if isinstance(dev, dict) and 'ls' in dev else None
 
 
+def resend(ls, state, now):
+    """v175: the summary written for the context's date never reached the phone (it is not in its dj-workout-summaries,
+    and no longer in the inbox): append the stored entry again - same id, same text, no model call."""
+    date = sc.workout_ctx(ls)['date']
+    d = sc.state_done(state, date)
+    entry = d['entry']
+    how, _, problems = inbox.add(APP_DIR, [entry], now=now)
+    if how != 'ok':
+        log('ERROR: re-sending %s: shared-log %s%s' % (entry.get('id'), how, (': ' + '; '.join(problems)[:600]) if problems else ''))
+        write_state('write-error', error='shared-log ' + how, backoff=NO_BACKOFF); return 1
+    done = dict(state.get('done') if isinstance(state.get('done'), dict) else {})
+    done[date] = dict(d, resent=(d.get('resent') or 0) + 1)
+    log('resent %s: the phone never stored it (no new model call)' % entry.get('id'))
+    write_state('resent', done=done, backoff=NO_BACKOFF)
+    return 0
+
+
 def main(now=None):
     if os.path.exists(OFF):
         return 0
@@ -109,9 +128,11 @@ def main(now=None):
     ls = dev.get('ls') or {}
     state = read_json(STATE, retries=0)
     state = state if isinstance(state, dict) else {}
-    due, why, _ = sc.summary_due(ls, state, read_json(AF_STATE, retries=0), cfg, now)
+    due, why, _ = sc.summary_due(ls, state, read_json(AF_STATE, retries=0), cfg, now, sc.inbox_view(APP_DIR, ls))
     if not due:
         log('not due: %s' % why); return 0
+    if why == 'resend':
+        return resend(ls, state, now)
     ctx = sc.workout_ctx(ls)
     date, n_sets = ctx['date'], len(sc.work_sets_on(ls, ctx['date']))   # v152: working sets, as End Workout counts them
     queued = {'date': date, 'sets': n_sets}
@@ -156,8 +177,9 @@ def main(now=None):
     if how != 'ok':
         log('ERROR: shared-log %s%s' % (how, (': ' + '; '.join(problems)[:600]) if problems else ''))
         write_state('write-error', error='shared-log ' + how, queued=queued, backoff=NO_BACKOFF); return 1
-    done = dict(state.get('done') if isinstance(state.get('done'), dict) else {})
-    done[date] = {'count': count, 'sets': n_sets, 'endedAt': ctx.get('endedAt'), 'at': entry['at']}
+    done = {k: ({kk: vv for kk, vv in v.items() if kk != 'entry'} if isinstance(v, dict) else v)
+            for k, v in (state.get('done') if isinstance(state.get('done'), dict) else {}).items()}   # v175: one stored entry, the newest
+    done[date] = {'count': count, 'sets': n_sets, 'endedAt': ctx.get('endedAt'), 'at': entry['at'], 'id': entry['id'], 'entry': entry}
     last_next = dict(state.get('lastNext') if isinstance(state.get('lastNext'), dict) else {})
     if not sc.off_program(ctx):  # v146: a custom workout's "next" is not the program session's carry-over
         last_next[ctx.get('sess') or ctx.get('day')] = sections['next']

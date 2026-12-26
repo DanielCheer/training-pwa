@@ -27,7 +27,7 @@ const probe=`(function(){var R={};
   {id:'c-dr6',type:'workout',date:Y,day:wdKeyOf(Y),exercise:R.name,weight:50,sets:1,reps:5,ld:R.ld,unit:'lb',drops:[{weight:'x',reps:5}]}]);
  var g=function(i){var e=loadWorkoutLog().find(function(x){return x.id===i});return e?JSON.parse(JSON.stringify(e)):e}; // a copy: the parsed log is shared within one task
  R.d2=g('w-d2').drops;R.d3=g('w-d3').drops;R.inline=g('c-dr5').drops;R.badInline=g('c-dr6')&&g('c-dr6').drops===undefined;
- var imp=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ var imp=importedIds();
  R.waits=imp.indexOf('c-dr3')<0;R.badImported=imp.indexOf('c-dr4')>=0;
  // the set arrives later: the waiting entry applies on the next sync
  var lg=loadWorkoutLog();lg.push(mk('later',Y,50,5));lg[lg.length-1].id='w-later';localStorage.setItem('dj-workout-log',JSON.stringify(lg));

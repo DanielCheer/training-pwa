@@ -160,7 +160,7 @@ const MOVE_EPI=`;(function(){var c={};
   {id:'mv-bad',type:'food-move',date:'2026-10-17',from:'2026-10-17',target:'m-x'}]);
  c.d17=L('2026-10-17');c.d18=L('2026-10-18');
  c.moved=JSON.parse(localStorage.getItem('dj-foodlog-2026-10-17')||'[]').filter(function(e){return e.id==='m-done'})[0];
- c.imported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ c.imported=importedIds();
  document.getElementById('mealText').value='three dishes';
  var before=L('2026-10-18').length;
  onFoodPhotoPicked({files:[{},{},{}]}); // v138: staged first, then "Add meal"
@@ -218,7 +218,7 @@ const DRAFT_EPI=`;(function(){var c={};var D='2026-10-18',Y='2026-10-17';
  var before=L().length;
  applySharedEntries([{id:'fut-1',type:'future-thing',date:D,n:'should not appear',kcal:100,p:1,c:1,f:1}]);
  c.unknownAdded=L().length-before;
- c.imported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ c.imported=importedIds();
  globalThis.__DRAFTCAP=c;
 })();`;
 

@@ -858,17 +858,35 @@ def imported_key(app_dir):
     return m.group(1) if m else None
 
 
+def inbox_status_key(app_dir):
+    """v175: the phone's acknowledgement key (INBOX_STATUS_KEY in app/config.js), or None."""
+    try:
+        with open(config_path(app_dir), 'r', encoding='utf-8') as f:
+            m = re.search(r"INBOX_STATUS_KEY='([^']+)'", f.read())
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def ledger_ids(raw):
+    """The ids in the phone's inbox ledger value (a JSON string): v175 {id: the day it was imported}, before v175 a list
+    of ids. Anything else is the empty set (fail safe)."""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        v = None
+    if isinstance(v, dict):
+        return {k for k in v if isinstance(k, str)}
+    return {x for x in v if isinstance(x, str)} if isinstance(v, list) else set()
+
+
 def inbox_acked_ids(app_dir):
     """The inbox ids the phone has acknowledged: its ledger as of its last push (device-logs.json). An unreadable
     mirror or ledger is the empty set, so nothing is pruned (fail safe: an entry is never dropped on a guess)."""
     key = imported_key(app_dir)
     dev = read_json(os.path.join(app_dir, 'device-logs.json'))
     raw = (dev.get('ls') or {}).get(key) if key and isinstance(dev, dict) and isinstance(dev.get('ls'), dict) else None
-    try:
-        ids = json.loads(raw) if isinstance(raw, str) else None
-    except ValueError:
-        ids = None
-    return {x for x in ids if isinstance(x, str)} if isinstance(ids, list) else set()
+    return ledger_ids(raw)
 
 
 def inbox_entry_age_key(x):

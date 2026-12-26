@@ -266,3 +266,63 @@ def test_a_held_lock_times_out_and_writes_nothing(tmp_path):
     with fc.file_lock(str(d / 'shared-log.lock')):
         assert inbox.add(str(d), [MEAL], now=NOW, lock_timeout=0.2)[0] == 'lock-timeout'
     assert ids(d) == []
+
+
+# ---------- v175: the acknowledgement channel (inbox.py status) and the {id: day} ledger ----------
+
+def status_app(tmp_path, entries, ledger, status, pushed='2026-12-25T17:00:00Z'):
+    d = app(tmp_path, entries)
+    (d / 'device-logs.json').write_text(json.dumps({'v': 3, 'seq': 1, 'pushedAt': pushed, 'ls': {
+        'dj-shared-imported-ids': json.dumps(ledger), 'dj-inbox-status': json.dumps(status)}}), encoding='utf-8')
+    return d
+
+
+def at(h):
+    return '2026-12-25T%02d:00:00Z' % h
+
+
+def test_ledger_ids_reads_both_shapes_and_nothing_else():
+    assert fc.ledger_ids(json.dumps(['a', 'b', 3])) == {'a', 'b'}
+    assert fc.ledger_ids(json.dumps({'a': '2026-12-01', 'b': '2026-12-02'})) == {'a', 'b'}
+    assert fc.ledger_ids('[not json') == set() and fc.ledger_ids(None) == set() and fc.ledger_ids('7') == set()
+
+
+def test_an_object_ledger_still_acknowledges_for_pruning(tmp_path):
+    old_at = (NOW - timedelta(days=20)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    d = app(tmp_path, [dict(MEAL, id='c-old-at', at=old_at)])
+    (d / 'device-logs.json').write_text(json.dumps({'v': 3, 'seq': 1, 'pushedAt': 'x',
+                                                    'ls': {'dj-shared-imported-ids': json.dumps({'c-old-at': '2026-12-05'})}}), encoding='utf-8')
+    assert inbox.add(str(d), [MEAL], now=NOW)[0] == 'ok'
+    assert ids(d) == [MEAL['id']], 'acknowledged in the {id: day} ledger: pruned'
+
+
+def test_status_ranks_what_is_not_applied(tmp_path):
+    E = [dict(MEAL, id='e-ok', at=at(10)), dict(MEAL, id='e-old', at=at(9)), dict(MEAL, id='e-rej', at=at(11)),
+         dict(MEAL, id='e-wait', at=at(12)), dict(MEAL, id='e-sup', at=at(12)), dict(MEAL, id='e-lost', at=at(13)),
+         dict(MEAL, id='e-new', at=at(18))]
+    d = status_app(tmp_path, E, {'e-ok': '2026-12-25', 'e-old': '2026-12-25', 'e-rej': '2026-12-25', 'e-sup': '2026-12-25'}, {
+        'e-ok': {'state': 'applied', 'at': at(10)}, 'e-rej': {'state': 'rejected', 'why': 'malformed', 'at': at(11)},
+        'e-wait': {'state': 'waiting', 'why': 'food day unreadable', 'at': at(12)},
+        'e-sup': {'state': 'superseded', 'why': 're-dated on the phone', 'at': at(12)}})
+    rows, counts, err = inbox.status_report(str(d))
+    assert err is None
+    assert [(s, i) for s, i, _, _ in rows] == [('rejected', 'e-rej'), ('unexplained', 'e-lost'), ('waiting', 'e-wait'), ('not-seen', 'e-new')]
+    assert counts == {'applied': 2, 'rejected': 1, 'waiting': 1, 'superseded': 1, 'unexplained': 1, 'not-seen': 1}, \
+        'e-old: in the ledger with no row (imported before v175) is applied'
+    out = []
+    assert inbox.main(['status', '--dir', str(d)], out=out.append) == 1, 'a rejected or unexplained entry fails the command'
+    assert out[0].startswith('REJECTED e-rej (meal): malformed') and out[-1].startswith('2 applied, 1 superseded, 1 waiting')
+
+
+def test_status_is_clean_when_everything_is_explained(tmp_path):
+    d = status_app(tmp_path, [dict(MEAL, id='e-ok', at=at(10)), dict(MEAL, id='e-new', at=at(18))], {'e-ok': '2026-12-25'}, {})
+    out = []
+    assert inbox.main(['status', '--dir', str(d)], out=out.append) == 0
+    assert out == ['NOT-SEEN e-new (meal): added 2026-12-25T18:00:00+00:00, after the phone\'s last push (2026-12-25T17:00:00Z)',
+                   '1 applied, 0 superseded, 0 waiting, 0 rejected, 1 not-seen, 0 unexplained']
+
+
+def test_status_fails_loud_without_a_mirror(tmp_path):
+    d = app(tmp_path, [MEAL])
+    out = []
+    assert inbox.main(['status', '--dir', str(d)], out=out.append) == 2 and out[0].startswith('FAILED: device-logs.json')

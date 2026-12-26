@@ -142,7 +142,8 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is quarantined (v174) |
 | `dj-corrupt-<key>-<ms>` | v174: the raw string of a stored value that could not be read, copied once before its key was quarantined (`app/store.js`); kept until the owner deletes it |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
-| `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync (v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import) |
+| `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync (v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import; v175: the inbox ledger is `{id: day}`, compacted after `INBOX_LEDGER_KEEP_DAYS` once the entry left the inbox) |
+| `dj-inbox-status` | v175: what the phone did with each entry still in the inbox, `{id: {state, why?, at}}`, at most `INBOX_STATUS_MAX` rows; read by `inbox.py status` |
 | `inbox-sync` | v157 (not a `dj-` key, never pushed): the last inbox fetch failure `{at, error}` for the status strip, removed by a good sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
 | `dj-device-id` | v156: this install's random id, made once and sent as `device` with every push; the PC pins its mirror to one id |

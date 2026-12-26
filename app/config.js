@@ -129,8 +129,15 @@ const PUSH_RETRY_S=[5,15,45];
 const DEVICE_ID_KEY='dj-device-id',DEVICE_ID_RX=/^[A-Za-z0-9_-]{8,64}$/,PUSH_PAYLOAD_V=3;
 /* Shared-log inbox: the dedup key (the ledger of imported ids). The types the app understands are the keys of
    INBOX_HANDLERS (app/sync.js, v157: KNOWN_INBOX_TYPES is derived there, never hand-kept). INBOX_SYNC_KEY holds the
-   last inbox fetch's outcome {at, error} for the status strip (not a dj- key: never pushed). */
+   last inbox fetch's outcome {at, error} for the status strip (not a dj- key: never pushed).
+   v175: the ledger is {id: the local day it was imported}. An id leaves it only when its entry has left
+   shared-log.json AND it was imported more than INBOX_LEDGER_KEEP_DAYS ago (an id the file still has is always kept,
+   so a deleted meal never comes back; the age guards an id that is ever sent again). INBOX_STATUS_KEY = what the phone
+   did with each entry still in the inbox, {id: {state, why?, at}} (state one of INBOX_STATES), pushed so the PC can
+   tell applied from waiting from rejected (python inbox.py status). Bounded by the inbox, and by INBOX_STATUS_MAX. */
 const IMPORTED_KEY='dj-shared-imported-ids',INBOX_SYNC_KEY='inbox-sync';
+const INBOX_LEDGER_KEEP_DAYS=60,INBOX_STATUS_KEY='dj-inbox-status',INBOX_STATUS_MAX=400,INBOX_STATES=['applied','superseded','waiting','rejected'];
+if(!(Number.isInteger(INBOX_LEDGER_KEEP_DAYS)&&INBOX_LEDGER_KEEP_DAYS>=1&&Number.isInteger(INBOX_STATUS_MAX)&&INBOX_STATUS_MAX>=1))cfgFail('INBOX_LEDGER_KEEP_DAYS and INBOX_STATUS_MAX must be whole numbers >= 1');
 
 /* v144 post-workout summary (workout-summary.py): every list in it has at most `items` entries and every text at
    most `chars` characters. summary_common.py reads these numbers from here (one copy of the rule). The phone

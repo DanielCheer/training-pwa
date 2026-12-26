@@ -27,7 +27,7 @@ const probe=`(function(){var R={};var T=localDayKey(),wd=wdKeyOf(T);
   {id:'ws-'+T+'-1',type:'workout-summary',date:T,day:wd,sess:null,sets:12,model:'m',at:T+'T20:00:00Z',sections:sec('Great <i>session</i>')},
   {id:'ws-bad-1',type:'workout-summary',date:T,sets:3,sections:{headline:'x'}}]);
  R.stored=JSON.parse(localStorage.getItem('dj-workout-summaries')||'[]').map(function(x){return x.id});
- R.imported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ R.imported=importedIds();
  renderSummaryCard();R.card=document.getElementById('summarySlot').innerHTML;
  // cap: WORKOUT_SUMMARY_CAP newest kept
  var many=[];for(var i=0;i<WORKOUT_SUMMARY_CAP+3;i++){var d=fmtDayKey(new Date(2026,0,1+i));many.push({id:'ws-'+d+'-1',type:'workout-summary',date:d,sets:5,at:d+'T20:00:00Z',sections:sec('Day '+i)})}

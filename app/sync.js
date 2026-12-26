@@ -9,7 +9,7 @@
 (function migrateImportedKey(){ // one-time: old key name would otherwise re-import everything as "new"
  const old=localStorage.getItem('dj-foodlog-imported');
  if(old!==null&&localStorage.getItem(IMPORTED_KEY)===null){
-  lsSet(IMPORTED_KEY,old);
+  lsSet(IMPORTED_KEY,old); // a list of ids: loadImportedLedger converts it (v175)
   localStorage.removeItem('dj-foodlog-imported')}})();
 let lastSharedSync=0;
 /* Fetch shared-log.json and merge it. v157: a failure is no longer swallowed. A server error, a malformed file or a
@@ -66,8 +66,38 @@ const INBOX_HANDLERS={
 const KNOWN_INBOX_TYPES=Object.keys(INBOX_HANDLERS); // a plain food entry has no type: inboxMeal
 const INBOX_TOUCH={today:'touchedToday',workout:'touchedWorkout',cardio:'touchedCardio',bw:'touchedBW',swap:'touchedSwap',summary:'touchedSummary'};
 const inApplied=t=>({r:'applied',t:t||{}}),inNoop=why=>({r:'noop',why}),inRetry=why=>({r:'retry',why}),inRejected=why=>({r:'rejected',why});
-/* The ledger as a Set; an absent one is empty; null = it exists but is unreadable (the import must stop). */
-function loadImportedLedger(){const a=readList(IMPORTED_KEY);return isQuarantined(IMPORTED_KEY)?null:new Set(a)}
+const inSuperseded=why=>({r:'noop',why,superseded:true}); // v175: nothing written because the phone's own change wins
+/* The ledger as a Map id -> the local day it was imported; an absent one is empty; null = it exists but is unreadable
+   (quarantined: the import must stop). v175: one from before v175 (a list of ids) converts on first read, each id
+   dated today (its real import day is unknown, so it ages from now); m.legacy says it still has to be saved. */
+function loadImportedLedger(){
+ const v=readShaped(IMPORTED_KEY,x=>Array.isArray(x)||isPlainObj(x),'a list or an object',()=>({}));
+ if(isQuarantined(IMPORTED_KEY))return null;
+ const m=new Map(),t=localDayKey();
+ if(Array.isArray(v)){v.forEach(id=>{if(typeof id=='string')m.set(id,t)});m.legacy=true}
+ else for(const id of Object.keys(v))m.set(id,typeof v[id]=='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v[id])?v[id]:t);
+ return m}
+function saveImportedLedger(m){return lsSet(IMPORTED_KEY,JSON.stringify(Object.fromEntries(m)))}
+function importedIds(){const m=loadImportedLedger();return m?[...m.keys()]:[]}
+/* v175 compaction: an id is dropped only when its entry is no longer in shared-log.json (inbox.py prunes only what this
+   ledger acknowledged) and it was imported more than INBOX_LEDGER_KEEP_DAYS ago. -> how many were dropped. */
+function compactLedger(m,entries){const inFile=new Set(entries.map(e=>e&&e.id)),c=new Date();c.setDate(c.getDate()-INBOX_LEDGER_KEEP_DAYS);const cut=fmtDayKey(c);
+ let n=0;for(const [id,d] of [...m])if(!inFile.has(id)&&d<cut){m.delete(id);n++}
+ return n}
+/* v175: the acknowledgement channel. What happened to each entry, by its result: applied (written, or already there),
+   superseded (the phone's own change won), waiting (retried next sync: why), rejected (malformed or threw: never
+   retried). A row keeps its `at` while its state and why stay the same. Rows whose entry left the inbox are dropped;
+   at most INBOX_STATUS_MAX (the newest) are kept. Written once per sync, only when something changed. */
+function inboxStatusState(res){return res.r==='retry'?'waiting':res.r==='rejected'?'rejected':res.superseded?'superseded':'applied'}
+function saveInboxStatus(rows,entries){
+ const old=readObj(INBOX_STATUS_KEY),inFile=new Set(entries.map(e=>e&&e.id)),now=new Date().toISOString(),out={};
+ for(const id of Object.keys(old))if(inFile.has(id)&&INBOX_STATES.includes((old[id]||{}).state))out[id]=old[id];
+ for(const [id,st,why] of rows){const p=out[id];
+  out[id]=p&&p.state===st&&(p.why||'')===(why||'')?p:{state:st,...(why?{why:String(why).slice(0,120)}:{}),at:now}}
+ const keep=Object.keys(out).sort((a,b)=>String(out[b].at).localeCompare(String(out[a].at))).slice(0,INBOX_STATUS_MAX);
+ const fin={};keep.sort().forEach(id=>{fin[id]=out[id]});
+ if(JSON.stringify(fin)===JSON.stringify(Object.fromEntries(Object.keys(old).sort().map(id=>[id,old[id]]))))return true;
+ return lsSet(INBOX_STATUS_KEY,JSON.stringify(fin))}
 /* A stored list an inbox entry is about to write: [] when absent, null when it holds something that is not a list
    (console error + banner; the caller returns retry, so a corrupt key is never overwritten by the inbox). */
 function inboxList(k){const v=readList(k);
@@ -83,21 +113,25 @@ function applySharedEntries(entries){
   console.error('shared-log: '+IMPORTED_KEY+' is unreadable — nothing imported (re-importing without it would bring back deleted entries)');
   appBanner('inbox-ledger','⚠ The record of what the PC already sent ('+IMPORTED_KEY+') could not be read, so nothing new was imported. Nothing was changed.','error');
   out.stopped='ledger unreadable';return out}
+ const status=[]; // v175: [id, state, why] for the acknowledgement channel
  for(const e of entries){
   if(!e||typeof e.id!='string'||imported.has(e.id))continue;
-  if(e.type!==undefined&&!Object.prototype.hasOwnProperty.call(INBOX_HANDLERS,e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
-  if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');continue}
+  if(e.type!==undefined&&!Object.prototype.hasOwnProperty.call(INBOX_HANDLERS,e.type)){console.warn('shared-log: unknown type "'+e.type+'" skipped (not imported — a newer app version will apply it): '+e.id);status.push([e.id,'waiting','unknown type '+e.type+' (needs a newer app)']);continue} // v119: before this, an unknown type carrying n+macros fell through and became a duplicate MEAL
+  if(typeof e.date!='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)){if(e.type!==undefined)console.error('shared-log: '+e.type+' '+e.id+' has no valid date — ignored (every inbox entry must carry date YYYY-MM-DD)');status.push([e.id,'rejected','no valid date']);continue}
   let res;
   try{res=(e.type===undefined?inboxMeal:INBOX_HANDLERS[e.type])(e)}
   catch(err){
    console.error('shared-log: '+(e.type||'meal')+' '+e.id+' failed ('+String(err&&err.message||err)+') — rejected, not retried');
    appBanner('inbox-error','⚠ An update from the PC could not be applied ('+(e.type||'meal')+' '+e.id+') and was skipped. Ask for it again.','warn');
    res=inRejected('threw')}
-  out.results.push({id:e.id,r:res.r,why:res.why});
+  out.results.push({id:e.id,r:res.r,why:res.why});status.push([e.id,inboxStatusState(res),res.why]);
   if(res.r==='retry')continue;
-  imported.add(e.id);
-  if(!lsSet(IMPORTED_KEY,JSON.stringify([...imported]))){out.stopped='ledger not saved (store full)';break}
+  imported.set(e.id,localDayKey());
+  if(!saveImportedLedger(imported)){out.stopped='ledger not saved (store full)';break}
   Object.keys(res.t||{}).forEach(k=>{if(res.t[k]&&INBOX_TOUCH[k])out[INBOX_TOUCH[k]]=true})}
+ if(!out.stopped&&(compactLedger(imported,entries)||imported.legacy)&&!saveImportedLedger(imported))out.stopped='ledger not saved (store full)';
+ out.ledgerSize=imported.size;
+ if(!saveInboxStatus(status,entries))console.error('shared-log: '+INBOX_STATUS_KEY+' not saved — the PC will see these entries as not yet acknowledged');
  return out}
 
 /* ── One handler per type (shapes: docs/agent-contracts.md §2) ── */
@@ -168,7 +202,7 @@ function inboxCardio(e){ // stairmaster/sauna minutes reported by Claude
 function inboxWeigh(e){ // Sunday fasted weigh-in reported by Claude (bodyweight log has no other Claude->phone path)
  if(typeof e.w!='number'||!isFinite(e.w)||e.w<=0)return inRejected('malformed');
  const blog=inboxList('dj-bw-log');if(!blog)return inRetry('weigh-ins unreadable');
- if(blog.some(x=>x&&x.d===e.date))return inNoop('a weigh-in for that day exists'); // one per day — a manual entry is never doubled
+ if(blog.some(x=>x&&x.d===e.date))return inSuperseded('a weigh-in for that day exists'); // one per day — a manual entry is never doubled
  blog.push({d:e.date,w:e.w});blog.sort((a,b)=>b.d.localeCompare(a.d));
  return inboxSave('dj-bw-log',blog,{bw:true})}
 function inboxFoodMove(e){ // v118: re-date a meal logged under the wrong food day. e.date = destination, e.from = where it sits now; the entry moves whole (id, photo, macros, pending). v151: moveFoodEntry (app/food.js) does it; the meal keeps moved {from, why?} for its row
@@ -176,7 +210,7 @@ function inboxFoodMove(e){ // v118: re-date a meal logged under the wrong food d
  if(!inboxList('dj-foodlog-'+e.from)||!inboxList('dj-foodlog-'+e.date))return inRetry('food day unreadable');
  const r=moveFoodEntry(e.target,e.from,e.date,{why:e.why});
  if(r==='missing'){
-  if(findFoodEntry(e.target)){console.warn('food-move '+e.id+' superseded: '+e.target+' is no longer on '+e.from+' (re-dated on the phone, which wins)');return inNoop('superseded')}
+  if(findFoodEntry(e.target)){console.warn('food-move '+e.id+' superseded: '+e.target+' is no longer on '+e.from+' (re-dated on the phone, which wins)');return inSuperseded('re-dated on the phone')}
   console.error('food-move target not found yet — will retry next sync: '+e.target);return inRetry('target not here yet')} // the meal may arrive in a later sync
  if(r==='queued'){console.warn('food-move waits for the photo upload: '+e.target);return inRetry('photo queued')} // the queued photo is filed under the old date until /upload-food succeeds
  if(r==='full')return inRetry('store full'); // lsSet showed the banner: retried on the next sync

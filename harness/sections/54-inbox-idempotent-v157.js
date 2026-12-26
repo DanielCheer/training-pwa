@@ -25,30 +25,30 @@ const probe=`(function(){var R={};var T=localDayKey(),F=todayKey(),Y=fmtDayKey(n
  var snap=function(){var foods=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('dj-foodlog-')===0)foods=foods.concat(L(k).map(function(e){return e.id}))}
   var w=L('dj-workout-log'),s1=w.find(function(x){return x.id==='c-s1'});
   return {sets:w.length,setIds:w.map(function(x){return x.id}),drops:s1?s1.drops.length:-1,meals:foods,cardio:L('dj-cardio-log').length,bw:L('dj-bw-log').length,swaps:L(swapKey(Y)).length}};
- R.first=snap();R.firstImported=L(IMPORTED_KEY).length;
+ R.first=snap();R.firstImported=importedIds().length;
  localStorage.removeItem(IMPORTED_KEY);_lsMemo.clear();
- R.replay=applySharedEntries(batch);R.second=snap();R.secondImported=L(IMPORTED_KEY).length;
+ R.replay=applySharedEntries(batch);R.second=snap();R.secondImported=importedIds().length;
  // (2) a full store on the data key: the id is not recorded; with space again it is stored once
  var real=localStorage.setItem;
  localStorage.setItem=function(k,v){if(k==='dj-cardio-log'){var e=new Error('quota');e.name='QuotaExceededError';throw e}return real.call(localStorage,k,v)};
  R.full=applySharedEntries([{id:'c-ca2',type:'cardio',date:T,activity:'Bike',min:20}]).results||[];
- R.fullRecorded=L(IMPORTED_KEY).indexOf('c-ca2')>=0;R.fullStored=L('dj-cardio-log').filter(function(x){return x.id==='c-ca2'}).length;
+ R.fullRecorded=importedIds().indexOf('c-ca2')>=0;R.fullStored=L('dj-cardio-log').filter(function(x){return x.id==='c-ca2'}).length;
  localStorage.setItem=real;
  applySharedEntries([{id:'c-ca2',type:'cardio',date:T,activity:'Bike',min:20}]);
- R.afterSpace=L('dj-cardio-log').filter(function(x){return x.id==='c-ca2'}).length;R.afterRecorded=L(IMPORTED_KEY).indexOf('c-ca2')>=0;
+ R.afterSpace=L('dj-cardio-log').filter(function(x){return x.id==='c-ca2'}).length;R.afterRecorded=importedIds().indexOf('c-ca2')>=0;
  // (3) one throwing entry in a batch of three, three passes
  var thrower={id:'c-bad',type:'cardio',date:T,min:5};Object.defineProperty(thrower,'activity',{get:function(){throw new Error('boom')},enumerable:true});
  var three=[{id:'c-g1',date:F,n:'egg',kcal:70,p:6,c:0,f:5},thrower,{id:'c-g3',date:F,n:'toast',kcal:90,p:3,c:15,f:1}];
  for(var p=0;p<3;p++){try{applySharedEntries(three)}catch(e){R.escaped=(R.escaped||0)+1}} // before v157 the throw escaped the merge
  var day=L('dj-foodlog-'+F).map(function(e){return e.id});
  R.g1=day.filter(function(x){return x==='c-g1'}).length;R.g3=day.filter(function(x){return x==='c-g3'}).length;
- R.badRecorded=L(IMPORTED_KEY).indexOf('c-bad')>=0;
+ R.badRecorded=importedIds().indexOf('c-bad')>=0;
  R.banner=document.getElementById('banner-inbox-error').textContent||'';
  // (6) a stored list that does not parse is never overwritten
  localStorage.setItem('dj-bw-log','{torn');
  R.corrupt=applySharedEntries([{id:'c-w2',type:'weigh',date:T,w:170}]).results||[{}];
  R.corruptKept=localStorage.getItem('dj-bw-log')==='{torn';R.corruptBanner=document.getElementById('banner-inbox-corrupt').textContent;
- R.corruptRecorded=L(IMPORTED_KEY).indexOf('c-w2')>=0;
+ R.corruptRecorded=importedIds().indexOf('c-w2')>=0;
  // a set logged before v157 (no dropsFrom) replayed: drops already at the end of its list are not added again
  var wl=L('dj-workout-log');wl.push({id:'w-old',date:Y,day:wd,exercise:name,weight:100,sets:1,reps:5,ld:ldOf(name),unit:'lb',drops:[{weight:80,reps:6}]});localStorage.setItem('dj-workout-log',JSON.stringify(wl));
  R.oldSame=applySharedEntries([{id:'c-dr-old',type:'workout-drops',date:Y,target:'w-old',drops:[{weight:80,reps:6}]}]).results||[{}];

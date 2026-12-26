@@ -134,11 +134,36 @@ def state_done(state, date):
     return x if isinstance(x, dict) else None
 
 
-def summary_due(ls, state, af_state, cfg, now=None):
+RESEND_MAX = 2   # v175: how many times one written summary is re-sent before it is left to the owner (no loop)
+
+
+def summaries_on_phone(ls):
+    """v175: the ids of the summaries the phone has stored (dj-workout-summaries in the mirror)."""
+    return {x.get('id') for x in (_json_key(ls, 'dj-workout-summaries', list) or []) if isinstance(x, dict)}
+
+
+def inbox_view(app_dir, ls):
+    """v175: what summary_due needs to tell a lost summary from one on its way: {'inbox': the ids shared-log.json holds
+    now (None when it is unreadable), 'phone': every id the phone has seen (its stored summaries + its inbox ledger,
+    from the mirror ls)}."""
+    shared = food_common.read_json(food_common.inbox_paths(app_dir)[0], retries=0)
+    ids = {x.get('id') for x in shared['entries'] if isinstance(x, dict)} \
+        if isinstance(shared, dict) and isinstance(shared.get('entries'), list) else None
+    key = food_common.imported_key(app_dir)
+    return {'inbox': ids, 'phone': summaries_on_phone(ls) | food_common.ledger_ids((ls or {}).get(key) if key else None)}
+
+
+def summary_due(ls, state, af_state, cfg, now=None, view=None):
     """-> (due, why, next_at). Due when the context's date has >= minSets working sets (v152: warm-ups are not
     counted), the workout ended (End Workout) or has been idle idleMin since the last set, it is not older than maxAgeH, it was not summarised yet (a second
     only when End Workout was tapped again with more sets, up to maxPerDay), and neither this summary nor the meal
-    count is backed off. next_at = the next moment worth checking again (idle reached, or a backoff ending)."""
+    count is backed off. next_at = the next moment worth checking again (idle reached, or a backoff ending).
+    v175: a summary counts as done only once its id is in the mirror (view['phone']: the phone's stored summaries or
+    its inbox ledger - a summary it rejected is in the ledger and shows in `inbox.py status`, re-sending the same id
+    would change nothing). Written, not in the mirror, and no longer in the inbox (the phone's storage was wiped after
+    the inbox let it go) -> (True, 'resend'): the stored entry is appended again, without a new model call, at most
+    RESEND_MAX times. Still in the inbox -> 'waiting-phone'. view None (unknown) -> never re-sent (no duplicate on a
+    guess)."""
     now = now or datetime.now(timezone.utc)
     ctx = workout_ctx(ls)
     if not ctx:
@@ -151,6 +176,12 @@ def summary_due(ls, state, af_state, cfg, now=None):
     if ref is None or now - ref > timedelta(hours=cfg['maxAgeH']):
         return False, 'too-old', None
     done = state_done(state, ctx['date'])
+    if done and view is not None and isinstance(done.get('entry'), dict) and done.get('id') \
+            and done['id'] not in view['phone'] and view['inbox'] is not None:
+        if done['id'] in view['inbox']:
+            return False, 'waiting-phone', None
+        if (done.get('resent') or 0) < RESEND_MAX:
+            return True, 'resend', None
     if done:
         again = (ended and ctx.get('endedAt') != done.get('endedAt') and n > (done.get('sets') or 0)
                  and (done.get('count') or 0) < cfg['maxPerDay'])

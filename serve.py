@@ -885,7 +885,8 @@ def maybe_spawn_summary(ls, now=None, trigger='push', timer=threading.Timer):
         if not cfg or not cfg['enabled'] or os.path.exists(SUMMARY_OFF) or not os.path.exists(SUMMARIZER):
             arm_summary_timer(None); return 'off'
         due, why, next_at = summary_common.summary_due(ls, food_common.read_json(SUMMARY_STATE, retries=0),
-                                                       food_common.read_json(FILL_STATE, retries=0), cfg, now)
+                                                       food_common.read_json(FILL_STATE, retries=0), cfg, now,
+                                                       summary_common.inbox_view(APP_DIR, ls))   # v175: a lost summary is re-sent
         if not due:
             arm_summary_timer(next_at, now, timer); return 'not-due:' + why
         arm_summary_timer(None)

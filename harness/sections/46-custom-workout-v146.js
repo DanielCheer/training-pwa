@@ -86,7 +86,7 @@ const probe=`(function(){var R={};var T=localDayKey(),wd=wdKeyOf(T),Y=fmtDayKey(
  R.t3=applySharedEntries([{id:'c-cs-3',type:'custom-session',date:Y2,exercises:[{n:'Mystery Machine'}]},{id:'c-cs-4',type:'custom-session',date:Y2,mode:'sideways',exercises:[{n:A}]},
   {id:'c-cs-5',type:'custom-session',date:Y2,exercises:[]},{id:'c-cs-6',type:'custom-session',date:Y2,exercises:[{n:'Bad <x>',ld:'stack',region:reg}]},{id:'c-cs-7',type:'custom-session',date:Y2,name:"Jay's",exercises:[{n:B}]}]);
  R.inboxBadSame=JSON.stringify([rec(Y2),localStorage.getItem('dj-user-exercises')])===before;
- R.imported=JSON.parse(localStorage.getItem('dj-shared-imported-ids')||'[]');
+ R.imported=importedIds();
  R.tToday=applySharedEntries([{id:'c-cs-8',type:'custom-session',date:T,exercises:[{n:B}]}]);
  return R})()`;
 const n=run(MOD,2026,9,26,{probe});
