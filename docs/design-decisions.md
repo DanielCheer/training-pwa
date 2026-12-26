@@ -60,6 +60,10 @@ server-side sync script that had never run, and whose load step was destructive,
 **Why.** Two sync paths means one of them rots. The Sheet is the only place both writers converge, so the
 dedup lives there.
 
+**v185: superseded.** The phone path was removed too (plan decision 2). It was not configured on the phone, and its
+URL was a credential in every push and snapshot. The PC-side sheet work (the budget sheet's Expenses and Gas Log,
+written by `budget_common.post_rows`) is the one Sheets path left.
+
 ## D6. Change the live install by swapping directories
 
 **Decision.** Work happens in a separate checkout; the live folder only changes by `git pull` (or, for the

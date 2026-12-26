@@ -65,25 +65,24 @@ renderWk();
 /* v141: Home's collapsed sections (details.hsec: fuel, scan, why, sheet) — closed by default; what DJ opened
    or closed is remembered in dj-home-open ({fuel,scan,why,sheet}: booleans). One ontoggle handler writes it,
    startup applies it; a malformed value is ignored (console error), never a crash. */
-const HOME_SECS=['fuel','scan','why','sheet'];
+const HOME_SECS=['fuel','scan','why']; // v185: the Sheet sync section is gone
 function loadHomeOpen(){return readObj('dj-home-open')} // v174: a malformed value is quarantined (app/store.js)
 function applyHomeOpen(){const o=loadHomeOpen();HOME_SECS.forEach(k=>{const el=$("hsec-"+k);if(el)el.open=o[k]===true})}
 function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS.includes(k))return;
  const o=loadHomeOpen(),v=!!el.open;if(o[k]===v)return; // applyHomeOpen's own toggles write nothing new
  o[k]=v;lsSet('dj-home-open',JSON.stringify(Object.fromEntries(HOME_SECS.filter(s=>typeof o[s]=='boolean').map(s=>[s,o[s]]))))}
 applyHomeOpen();
-migrateSetLoadFields(); // v176: once, before the first render reads the log
+migrateSetLoadFields();retireSheetKeys(); // v176: once, before the first render reads the log
 renderBW();
 renderWorkoutStats();
 renderSummaryCard();
-renderSheetUrl();
 renderMealDayPicker(); // v151: before the first renderFoodLog (its Log button names the picked day)
 renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
 if(HAS_SERVER){
  /* foreground sync: Claude's inbox in, queued meal + car photos up, then the snapshot out (so the PC
     sees the uploaded photo paths), plus the auto-fill status for the strip */
- const fgSync=()=>{syncServerSyncedIds().then(()=>syncSharedLog()).then(()=>flushPhotoQueue()).then(()=>pushDeviceLogs());
+ const fgSync=()=>{syncSharedLog().then(()=>flushPhotoQueue()).then(()=>pushDeviceLogs());
   fetchAutofillState().then(()=>renderFoodLog());
   fetchMoney(); // v128: no-op unless SERVER.money
   fetchCarState().then(()=>awaitCar()); // v150: no-op unless SERVER.car

@@ -155,4 +155,13 @@ const PF=[H.slice(),['2027-03-02',10600,'','','','','','','','','','','','','','
 ok(ctx.planOdometerFill(PF,'2027-03-05').row===2,'planOdometerFill: one row that day with a blank odometer -> that row');
 ok(ctx.planOdometerFill(PF,'2027-03-02').skip==='has-odometer'&&ctx.planOdometerFill(PF,'2027-03-07').skip==='ambiguous'&&ctx.planOdometerFill(PF,'2027-03-08').skip==='no-row','planOdometerFill: has-odometer / ambiguous / no-row');
 ok(ctx.SCRIPT_V===2&&s.v===2,'the reply version is 2 (the app posts only to a v2 script)');
+// v185: text a sheet would run as a formula is written quoted; numbers, dates and plain text untouched
+const cellsSet=[];const fake={getRange(r,c){return{setValue(v){cellsSet.push([r,c,v])},getFormulas(){return [[]]},getValues(){return [[]]}}},getLastColumn(){return 4}};
+ctx.copyFormulasDown=function(){};
+ctx.writeRow(fake,['Date','Category','Amount ($)','Notes'],4,7,{'Date':'2027-03-12','Category':'@SUM','Amount ($)':-5,'Notes':'=HYPERLINK("http://x","y")'},'+id',ctx.POST_TABS[0]);
+const got=Object.fromEntries(cellsSet.map(([r,c,v])=>[c,v]));
+ok(got[2]==="'@SUM"&&got[4]==="'=HYPERLINK(\"http://x\",\"y\")"&&got[5]==="'+id",'writeRow quotes text that starts with @ = + (and the id): Sheets keeps it as text');
+ok(got[3]===-5&&Object.prototype.toString.call(got[1])==='[object Date]','a negative NUMBER and the Date are written as they are');
+['=1+1','+1','-x','@a','\tx','\rx'].forEach(v=>ok(ctx.sheetText(v)==="'"+v,'sheetText quotes '+JSON.stringify(v)));
+ok(ctx.sheetText('rice -2 tbsp')==='rice -2 tbsp'&&ctx.sheetText(12)===12&&ctx.sheetText('')==='','sheetText leaves plain text, numbers and empty text alone');
 };

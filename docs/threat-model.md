@@ -9,7 +9,6 @@ repository and demo carry none of it.
 | Asset | Where it lives |
 |---|---|
 | Training and food history, body measurements, meal photos | the phone's localStorage and IndexedDB; mirrored to `device-logs.json` and `food-photos/` on the PC |
-| The Google Sheet web-app URL (a bearer credential: anyone holding it can append rows) | `dj-sheet-url` in localStorage, and therefore inside `device-logs.json` |
 | The budget sheet web-app URL + key (anyone holding both can read the month summary and append Expenses / Gas Log rows) | `private/budget.json` on the PC only, never sent to the phone or logged |
 | The month's finances (income, spending, debts) | the budget Google Sheet; the phone caches the last summary under `money-state`, outside the `dj-` device push |
 | Gas-fill and odometer photos and their read numbers (v150) | the phone's IndexedDB until the entry is done; `private/car-photos/` on the PC (EXIF, GPS included, stripped on the phone by the downscale); the numbers in `car-state.json` (no URL, no key) and in the budget sheet's Gas Log |
@@ -37,7 +36,7 @@ the tailnet is the authentication; the app itself has no login. The model server
 **2. Reading files the app doesn't need.** GET and HEAD go through an allowlist (`public_rel`): a fixed
 set of files plus one level of `icons/`, `app/`, `data/`, `food-photos/` and `videos/`. It is checked on
 the URL-decoded, normalized path, so `/./x`, `/a/../x`, encoded dots and backslashes can't route around
-it; dotfiles are refused and no directory is ever listed. `device-logs.json` (which embeds the Sheet URL),
+it; dotfiles are refused and no directory is ever listed. `device-logs.json` (the phone's whole store),
 logs, sources, tests and `private/` are all 404 — v150: so are the car photos (`private/car-photos/`, no GET
 route at all); `car-state.json` is served no-store like the other state files. `tests/test_public_rel.py` covers the
 bypass spellings. v178: the path is parsed **once** per request (`_rel`), and the routes, the file served, its
@@ -82,7 +81,7 @@ pin. The app never retries a `foreign-device`, pushes nothing more that session 
 PC-side only (`python tools/device-pin.py --clear`); no tap in any browser can take over the mirror. Residual: until
 the phone's first v156 push pins it, a push without an id (an app older than v156) is still accepted as before; the
 v155 snapshots cover that window. An unreadable `device-pin.json` refuses every push (`503 pin-unreadable`, fail
-closed). v159 **restore** (`POST /restore`) serves the whole mirror (including `dj-sheet-url`) to one install, so it
+closed). v159 **restore** (`POST /restore`) serves the whole mirror to one install, so it
 is gated on the PC: only after `tools/device-pin.py --grant-restore <code>`, only to the install whose id ends in that
 6-character code, once, within the grant's minutes (default 60), under the same POST rules as every other endpoint.
 A tailnet client that knew a live code could pick an id ending in it; the code is shown only on the refused install's
@@ -128,8 +127,8 @@ catches tool and mode changes, not a widened file scope (the `--scope` probe doe
 design; they are the owner's own file. The app uses inline `onclick` handlers, so a strict
 Content-Security-Policy is not possible today (a known gap).
 
-**8. Leaking secrets and personal data into the repository.** No secrets are in the code: the Sheet URL is
-entered on the phone, the Origin allowlist and the estimator defaults live in `private/`. The private
+**8. Leaking secrets and personal data into the repository.** No secrets are in the code: the budget sheet's URL
+and key live in `private/budget.json` (v185: the phone holds no credential), the Origin allowlist and the estimator defaults live in `private/`. The private
 overlay is gitignored, `tools/precommit-pii.sh` blocks personal files and pattern matches on every commit,
 and `tools/audit-public.sh` checks the tracked tree against an expected list and greps all of history.
 

@@ -99,14 +99,5 @@ ok(R.ctxWuOnly===null&&/— 0 sets \+ 1 warm-up today/.test(btn),'End Workout wi
 ok(/>0 sets \+ 1 warm-up logged · /.test(R.review),'the day review counts the same way ("0 sets + 1 warm-up logged")');
 const errs=n.errors.join('\n');
 ok(/workout c-u2 drops on a warm-up set/.test(errs)&&/workout c-u3 wu must be true or false/.test(errs)&&/workout-update c-u6: .* has drop sets/.test(errs)&&/c-u1 is a warm-up set — drops ignored/.test(errs)&&/workout-update c-u9: wu must be/.test(errs),'every refused warm-up entry fails loud in the console');
-// the Sheet script writes the same Kind words, in a column after Drops
-const fs=require('fs'),vm=require('vm'),path=require('path');
-const rows=[];const sheet={appendRow(r){rows.push(r)},getLastRow(){return rows.length},getLastColumn(){return rows[0]?rows[0].length:0},
- getName(){return 'Workouts'},getRange(r,c,nr,nc){return{getValues(){return (nr?rows.slice(r-1,r-1+nr):[rows[r-1]]).map(x=>x.slice(c-1,c-1+(nc||1)))},setValue(v){rows[r-1][c-1]=v}}}};
-const gs={SpreadsheetApp:{getActiveSpreadsheet(){return{getSheetByName(){return rows.length?sheet:null},insertSheet(){return sheet}}}},
- ContentService:{createTextOutput(t){return{setMimeType(){return t}}},MimeType:{JSON:'json'}},JSON,Date,Set,Array,String};
-vm.createContext(gs);vm.runInContext(fs.readFileSync(path.join(__dirname,'..','..','apps-script.gs'),'utf8'),gs);
-gs.doPost({postData:{contents:JSON.stringify({workoutRows:[{id:'a',date:'2026-10-25',day:'sun',exercise:'X',weight:25,sets:1,reps:null,sec:35,wu:true},{id:'b',date:'2026-10-25',day:'sun',exercise:'X',weight:60,sets:1,reps:6}]})}});
-const h=rows[0]||[];
-ok(h.indexOf('Kind')===h.indexOf('Drops')+1&&rows[1][h.indexOf('Kind')]==='warm-up'&&rows[2][h.indexOf('Kind')]==='work','apps-script.gs (v6): a Kind column after Drops — "warm-up" / "work"');
+// v185: apps-script.gs (the phone's Sheet sync) is gone; the CSV's Kind column is the record (checked above)
 };

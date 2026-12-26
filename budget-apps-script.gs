@@ -539,15 +539,22 @@ function doPost(e) {
   }
 }
 
+/* v185: text that a sheet would run as a formula (it starts with = + - @, or a tab / CR that some readers strip
+   first) is written with a leading apostrophe, which Sheets keeps as "this is text" and does not show or return. A
+   note typed on the phone, or a name an agent sent, can never become a formula in the budget sheet. */
+function sheetText(v) {
+  return typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+}
+
 /* One planned row: the formulas above copied down (past the pre-filled rows), the input cells, then the Id. */
 function writeRow(sheet, head, idCol, rowNo, cells, id, tab) {
   copyFormulasDown(sheet, rowNo, head.length);
   Object.keys(cells).forEach(function (h) {
     var c = headIndex(head, h, tab), v = cells[h];
     if (h === 'Date') { var d = String(v).split('-'); v = new Date(+d[0], +d[1] - 1, +d[2]); }
-    sheet.getRange(rowNo, c + 1).setValue(v);
+    sheet.getRange(rowNo, c + 1).setValue(sheetText(v));
   });
-  sheet.getRange(rowNo, idCol + 1).setValue(id);
+  sheet.getRange(rowNo, idCol + 1).setValue(sheetText(id));
 }
 
 /* A tab the script owns (the Odometer readings): created with a frozen header on its first real write. */

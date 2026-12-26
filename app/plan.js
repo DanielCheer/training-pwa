@@ -1,4 +1,4 @@
-/* app/plan.js — the Workout tab (pg-plan): targets, exercise cards, set logging + plates, workout history, notes, CSV export, Sheet sync, Fuel targets/day review, End Workout / Review Meals. */
+/* app/plan.js — the Workout tab (pg-plan): targets, exercise cards, set logging + plates, workout history, notes, CSV export, Fuel targets/day review, End Workout / Review Meals. */
 /* Green 🎯 target line under the rx prescription — only in the Build phase, only for loadable
    lifts. Shows the seeded number (ramped by phase-week), a conservative hold for the guardrail
    lifts, or an honest "establish" cue when there's no feel-out data — never a blank, never an
@@ -577,6 +577,16 @@ function migrateSetLoadFields(){const done=readObj(MIGRATIONS_KEY),k='v176-set-l
  done[k]=out;if(!lsSet(MIGRATIONS_KEY,JSON.stringify(done)))return null;
  console.info('migration '+k+': filled ld on '+out.ld+' and unit on '+out.unit+' rows; left '+Object.values(out.unknown).reduce((a,b)=>a+b,0)+' rows under names not in the library: '+JSON.stringify(out.unknown));
  return out}
+/* v185: the Sheet sync's keys (the URL, a credential, and its two dedup sets) are removed once, so no push carries
+   them again. The real phone had none of them; this covers any other install. */
+const RETIRED_SHEET_KEYS=['dj-sheet-url','dj-workout-log-synced','dj-food-synced-ids'];
+function retireSheetKeys(){const done=readObj(MIGRATIONS_KEY),k='v185-retire-sheet-keys';
+ if(done[k]||isQuarantined(MIGRATIONS_KEY))return null;
+ const removed=RETIRED_SHEET_KEYS.filter(key=>localStorage.getItem(key)!==null);
+ removed.forEach(key=>localStorage.removeItem(key));
+ done[k]={at:new Date().toISOString(),removed};if(!lsSet(MIGRATIONS_KEY,JSON.stringify(done)))return null;
+ if(removed.length)console.info('migration '+k+': removed '+removed.join(', '));
+ return done[k]}
 function addSet(id){
  const rEl=$("setr-"+id);if(!rEl)return;
  /* A set is stamped with today's date, so it only belongs on today's tab: on another tab it would file
@@ -729,7 +739,7 @@ function fmtSetShortW(s){
 /* v136: a set's drops after it, " ↘42.5×6 ↘35×4" (unit from the parent; a bodyweight drop is its reps). */
 function fmtDropsShort(s){return (s.drops||[]).map(d=>' ↘'+(d.weight==null?d.reps+'r':d.weight+'×'+d.reps)).join('')}
 function dropsCell(s){return (s.drops||[]).map(d=>(d.weight==null?'':d.weight+'×')+d.reps).join(' + ')}
-/* v152: the CSV / Sheet "Kind" cell — apps-script.gs writes the same words. */
+/* v152: the CSV "Kind" cell. */
 function setKind(s){return isWorkSet(s)?'work':'warm-up'}
 /* v184: history days stay as the person left them. Each day's <details> reports its toggle (histToggled) and every
    re-render (a sync, a set, an edit, the day roll) opens the days in HIST_OPEN[kind]. Before, Workout History closed
@@ -918,7 +928,7 @@ function correctionFlagSet(){const s=new Set();for(const n of correctionNotes())
 /* v87: every exlog note (for the CSV archive) + the archive routine. Notes live per SLOT
    (dj-exlog-<day><sec><idx>), not per date, so a slot would keep showing an old note in every later
    session. They move to dj-exlog-archive (synced to the PC) and the CSV NOTES block reads both, so
-   nothing is lost when a box empties. The CSV is the archive of record; the Sheet sync stays notes-free. */
+   nothing is lost when a box empties. The CSV is the archive of record. */
 const NOTES_ARCHIVE_KEY='dj-exlog-archive';
 function loadNotesArchive(){return readList(NOTES_ARCHIVE_KEY).filter(x=>x&&typeof x.note=='string')}
 /* The exercise a note is about. v181: a note stores the exercise its card showed when it was written (`ex`), so a
@@ -1058,35 +1068,9 @@ function exportWorkoutCSV(){
  const rows=workoutCSVRows();
  if(rows.length<2){alert("Nothing to export yet.");return} // v183: weigh-ins, cardio or custom exercises alone are worth a file too
  downloadCSV("dj-workout-log-"+localDayKey()+".csv",rows)}
-/* Google Sheet sync — batches on "End Workout", not live per set (gym signal is unreliable).
-   Sends only entries not yet synced (tracked by id in dj-workout-log-synced), so a retry after
-   a failed/partial sync never double-appends rows on the sheet. Requires DJ to deploy the Apps
-   Script Web App himself and paste the URL once (see README) — that URL is the only credential
-   involved, there's no OAuth on the phone side. */
-function loadSyncedIds(){return new Set(readList('dj-workout-log-synced'))}
-function loadFoodSyncedIds(){return new Set(readList('dj-food-synced-ids'))}
-function loadSheetUrl(){return localStorage.getItem('dj-sheet-url')||''}
-function saveSheetUrl(){const el=$("sheetUrlIn");lsSet('dj-sheet-url',el.value.trim());el.defaultValue=el.value;schedulePush()}
-function renderSheetUrl(){const el=$("sheetUrlIn");if(el)el.value=el.defaultValue=loadSheetUrl()} // defaultValue = the saved value, so hasUnsavedText() doesn't count it as typing
-/* Sends workout AND food rows in one POST — apps-script.gs (v2) files them into separate
-   "Workouts"/"Food" tabs on the same sheet. Entries logged before ids existed (id undefined)
-   are simply never eligible to sync — CSV export still has them, this only affects the Sheet. */
-function syncToSheet(){
- return new Promise(resolve=>{
-  const url=loadSheetUrl();
-  if(!url){resolve({ok:false,reason:'no-url'});return}
-  const wSynced=loadSyncedIds(),wPending=loadWorkoutLog().filter(e=>e.id&&!wSynced.has(e.id));
-  const fSynced=loadFoodSyncedIds(),fPending=loadAllFoodLog().filter(e=>e.id&&!e.pending&&!fSynced.has(e.id)); // v116: never send a pending (0-kcal placeholder) meal — the Sheet is append-only + id-deduped, so it could never be corrected
-  if(!wPending.length&&!fPending.length){resolve({ok:true,sentWorkout:0,sentFood:0});return}
-  fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({workoutRows:wPending,foodRows:fPending})})
-   .then(r=>r.ok?r.json():Promise.reject())
-   .then(()=>{
-    wPending.forEach(e=>wSynced.add(e.id));
-    fPending.forEach(e=>fSynced.add(e.id));
-    lsSet('dj-workout-log-synced',JSON.stringify([...wSynced]));
-    lsSet('dj-food-synced-ids',JSON.stringify([...fSynced]));
-    resolve({ok:true,sentWorkout:wPending.length,sentFood:fPending.length})})
-   .catch(()=>resolve({ok:false,reason:'network'}))})}
+/* v185 (decision 2): the phone → Google Sheet sync is gone (syncToSheet, the URL field, apps-script.gs and the
+   server-synced.json channel). It was dormant (no URL on the phone) and the URL was a credential in every push. The
+   backups are the v155 dated snapshots of the mirror and the v183 CSVs; the PC-side sheet updates are unchanged. */
 
 /* A CSV download lands in Files/Downloads, outside the PWA's storage sandbox — so unlike
    localStorage it survives clearing Safari site data. That's the actual backup, not just a
@@ -1118,7 +1102,7 @@ function renderFuelTargets(){
   `<div class="mini"><div class="l">5 meals/day</div><div class="v" style="font-size:14px">${split(5)}</div></div>`;
 }
 /* v132/v145: a day's food in layers, with NO flat kcal/p/c/f, so every consumer names the one it means:
-   final = counted meals only — the record (Google Sheet, CSV macros);
+   final = counted meals only — the record (Meal History, CSV macros);
    draft = pending meals whose local draft is countable (draftCountable, app/food.js), n = how many;
    prov  = final + draft — what the Today card, Meal History and the verdict/review show, marked ≈ whenever
            draft.n > 0, until the final count replaces each draft (the food-update merge clears `pending`,
@@ -1177,7 +1161,7 @@ function renderDayReview(){
   <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd);font-size:12.5px;color:var(--tx);line-height:1.5">${dayVerdict(t).replace(/\*\*(.+?)\*\*/g,'<b style="color:var(--ye)">$1</b>')}</div>
  </div>`;
 }
-/* End Workout — exports the workout CSV + syncs to the Sheet. WORKOUT ONLY (meals have their
+/* End Workout — exports the workout CSV and pushes to the PC. WORKOUT ONLY (meals have their
    own "Review meals" button on the Meals tab); this button never touches the food log. */
 function endDay(){
  const wLog=loadWorkoutLog(),btn=$("endWorkoutBtn");if(!btn)return;
@@ -1189,16 +1173,9 @@ function endDay(){
  if(todaySets)writeWorkoutCtx({ended:true}); // v144: End Workout = the summary is due (endedAt rides the push below)
  exportWorkoutCSV();
  clearWorkoutNotes(trainedDays); // v87/v89: archive (CSV + dj-exlog-archive) then wipe the TRAINED day's note slots for a clean next session; runs before the async pushDeviceLogs so the cleared state snapshots
- btn.textContent="Exporting + syncing…";
- syncToSheet().then(res=>{
-  let msg="✓ Workout saved — "+setCountText(todaysLog,' today');
-  if(res.ok&&res.sentWorkout>0)msg+=" · "+res.sentWorkout+" synced to Sheet";
-  else if(res.ok&&loadSheetUrl())msg+=" · Sheet up to date";
-  else if(!res.ok&&res.reason=='no-url')msg+=" · CSV backup saved";
-  else if(!res.ok)msg+=" · Sheet sync will retry";
-  btn.textContent=msg;
-  setTimeout(()=>{btn.textContent=orig},4200);
-  pushDeviceLogs().then(()=>{if(todaySets)awaitSummary()})})}
+ btn.textContent="✓ Workout saved — "+setCountText(todaysLog,' today')+" · CSV backup saved";
+ setTimeout(()=>{btn.textContent=orig},4200);
+ pushDeviceLogs().then(()=>{if(todaySets)awaitSummary()})}
 /* Review meals — Meals tab. Exports the food CSV, marks the day confirmed, and shows the judged
    macro review. Kept entirely separate from the workout side. */
 function endMeals(){
@@ -1212,7 +1189,7 @@ function endMeals(){
  renderDayReview();
  btn.textContent="✓ Meals saved & reviewed";
  setTimeout(()=>{btn.textContent=orig},3000);
- syncToSheet().then(()=>pushDeviceLogs())}
+ pushDeviceLogs()}
 
 /* Per-exercise log — persisted per day+section+slot (weight/reps you actually did), localStorage only, this phone. */
 function escHtml(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}

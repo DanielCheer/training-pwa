@@ -21,7 +21,7 @@ script derives its paths from its own location, so the folder can live anywhere.
     car-photos/             v150: gas-fill and odometer photos (never served; the evidence behind the sheet rows)
     harness/                private harness sections + the single-file baseline
 <app>/device-logs.json      runtime state written by the scripts (all gitignored)
-<app>/shared-log.json  server-synced.json  autofill-state.json  draft-state.json  summary-state.json  car-state.json
+<app>/shared-log.json  autofill-state.json  draft-state.json  summary-state.json  car-state.json
 <app>/food-photos/  videos/  exports/
 <app>/*.log  *.lock  *.off  draft.poke  car.poke
 ```
@@ -270,6 +270,7 @@ python inbox.py add '<entry JSON>'
 2. Project Settings → Script Properties → add `KEY` = a long random string.
 3. Deploy → New deployment → Web app, Execute as **Me**, Who has access **Anyone**. Authorize; copy the
    `/exec` URL. Later script changes: Manage deployments → edit → Version: New version (keeps the URL).
+   v185 changed the script (text starting with `= + - @` is written quoted): redeploy it as a new version.
 4. On the PC write `private/budget.json` = `{"url": "<the /exec URL>", "key": "<KEY>"}` and add `money:true`
    to `SERVER` in `private/data/profile.js`. No restart needed for the JSON; the profile change ships with
    the next app load.

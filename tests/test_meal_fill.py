@@ -611,3 +611,20 @@ def test_a_missing_backdate_bound_is_a_config_error(tmp_path, monkeypatch, line,
 def test_the_shipped_config_has_the_bound_and_the_roll_hour(tmp_path):
     assert fc.load_food_backdate_days(str(REPO / 'app' / 'config.js')) is not None
     assert fc.load_food_roll_hour(str(REPO / 'app' / 'config.js')) is not None
+
+
+def test_a_name_that_reads_as_a_formula_is_refused_and_the_numbers_still_land(tmp_path, monkeypatch):
+    """v185: a meal name starting with = + - @ (or a tab / CR) would run as a formula in a spreadsheet the record
+    reaches; the estimator's name is dropped (with a warning) and the meal keeps the name DJ typed."""
+    af = landed_app(tmp_path, MEAL, trigger='request')
+    monkeypatch.setattr(af, 'run_claude', lambda p: (json.dumps([ans('f-1', 600, '=HYPERLINK("http://x","y")')]), None))
+    assert af.main() == 0
+    ups = {u['target']: u for u in updates(tmp_path)}
+    assert ups['f-1']['kcal'] == 600 and 'n' not in ups['f-1']
+    assert 'reads as a formula' in (tmp_path / 'autofill.log').read_text(encoding='utf-8')
+
+
+def test_formula_like_names_the_spreadsheet_lead_characters():
+    import food_common
+    assert all(food_common.formula_like(s) for s in ('=1', '+1', '-x', '@a', '\tx', '\rx'))
+    assert not any(food_common.formula_like(s) for s in ('Oats -2 tbsp', '', 'Pho', None, 5))

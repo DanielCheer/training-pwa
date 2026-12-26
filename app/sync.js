@@ -1,4 +1,4 @@
-/* app/sync.js — the shared-log inbox merge (Claude → phone), server-synced ids, and the device push (phone → PC). */
+/* app/sync.js — the shared-log inbox merge (Claude → phone) and the device push (phone → PC). */
 /* Shared food-log inbox — Claude (running server-side, with disk access but no access to this
    phone's localStorage) drops new entries into shared-log.json. This merges them in, one-way,
    new entries only: editing/deleting always stays local via editFoodLogEntry/delFoodLogEntry.
@@ -382,22 +382,6 @@ function importDayEdit(e){
  const r={...rec,add,rm},why=validDayEdit(r);if(why)return bad(why);
  if(!saveUserExercises(def.newEx)||!saveDayEdit(e.date,r))return inRetry('store full');
  return inApplied({workout:true,swap:e.date===workoutDayKey()})}
-
-/* server-synced.json — Claude's back-channel for "I already sent these ids to the Sheet
-   server-side." Union-merged into the phone's synced sets (monotone, so re-merging is
-   harmless) purely to keep End Day from re-uploading rows the Sheet would skip anyway;
-   the Apps Script's own id-dedup (v3) is what actually guarantees no duplicate rows. */
-function syncServerSyncedIds(){
- if(!serverHas('inbox'))return Promise.resolve();
- return fetch('server-synced.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
-  if(!data)return;
-  if(Array.isArray(data.workoutIds)&&data.workoutIds.length){
-   const s=loadSyncedIds();data.workoutIds.forEach(id=>s.add(id));
-   lsSet('dj-workout-log-synced',JSON.stringify([...s]))}
-  if(Array.isArray(data.foodIds)&&data.foodIds.length){
-   const s=loadFoodSyncedIds();data.foodIds.forEach(id=>s.add(id));
-   lsSet('dj-food-synced-ids',JSON.stringify([...s]))}
- }).catch(()=>{})}
 
 /* Device push — the reverse of the shared-log inbox: the phone snapshots every dj-* localStorage
    key (plus session state: checkmarks, day/section, phase) and POSTs it to /push-logs on

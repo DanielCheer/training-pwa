@@ -55,8 +55,8 @@ foreground and right after End Workout; a backgrounded app flushes a pending pus
   equal-`seq` retry, so `.prev` is never a copy of the current file). v155: it also keeps the day's last push as
   `private/snapshots/device-logs-<PC local date>.json`, pruned by count to the newest `snapshotDays` (private/server.json,
   default 90). The reply is `{ok, bytes, snapshot}`; `snapshot: false` means the dated copy failed (the reason is in
-  `serve-error.log`) while the push itself succeeded. **None of these files is ever served**: the snapshot contains
-  `dj-sheet-url`, which is a credential for the owner's Google Sheet.
+  `serve-error.log`) while the push itself succeeded. **None of these files is ever served**: they hold the phone's
+  whole store. (Before v185 that included `dj-sheet-url`, a credential; v185 removed it, §6.)
 
 Reading it:
 
@@ -281,7 +281,7 @@ count replaces it.
   feeds the Today card, Meal History (every day) and the day verdict and review, always marked ≈ while a draft
   is in it; `est` names those meals and `unknown` the pending meals with nothing countable ("not counted yet",
   never 0; the verdict makes no "under" call while any exist). The CSV's macro columns (blank while pending),
-  the Sheet and the autofill read `final`. When the final count lands (the `food-update` merge clears `pending`
+  and the autofill read `final`. When the final count lands (the `food-update` merge clears `pending`
   and sets `countedBy: 'claude'`; typing all four numbers sets `'manual'`), the draft leaves `prov` by
   construction and stays on the entry, shown as "local est. A kcal / B g → Claude C / D (local was N% low)".
   `draftAccuracy()` gives the median signed error over every compared meal (held drafts excluded), shown once
@@ -307,19 +307,22 @@ count replaces it.
 - `POST /upload-video` (the `/upload` page): large files to `videos/`, served back with range support.
 - All uploads share a per-day byte budget and a free-disk floor; past either the server answers `507`.
 
-## 6. Google Sheet sync (optional)
+## 6. Google Sheet sync (removed in v185)
 
-End Workout and Review meals POST every not-yet-synced set and counted meal to the owner's Apps Script web
-app (`apps-script.gs`), which files them into "Workouts" and "Food" tabs and **dedups by entry id** at the
-Sheet, so the phone and a server-side export can both send rows without duplicates.
-`server-synced.json` (`{v: 1, workoutIds: [], foodIds: []}`) tells the phone which ids a server-side export
-already sent; it is hygiene, the Sheet's dedup is the guarantee. Pending meals and drafts are never sent.
+The phone used to POST its sets and counted meals to an Apps Script web app (`apps-script.gs`) on End Workout and
+Review meals, and read `server-synced.json` for ids a server-side export had sent. v185 removed all of it (plan
+decision 2): it had no URL configured on the phone, and the URL was a bearer credential carried in every device push
+and dated snapshot. The startup migration `v185-retire-sheet-keys` removes `dj-sheet-url`, `dj-workout-log-synced`
+and `dj-food-synced-ids` once (recorded in `dj-migrations`). `server-synced.json` is no longer served (404). The
+records of truth are the phone's store, its mirror and the v183 CSVs.
 
 ## 8. Money tab: `GET /money.json` → the budget sheet (v128, optional)
 
 The owner's budget Google Sheet is the source of truth; the app only reads it. `budget-apps-script.gs` is
 bound to that sheet as a web app (Execute as: owner, access: anyone holding the URL **and** the key). It
-finds every block by its column-A label and every column by header text, so rows can move.
+finds every block by its column-A label and every column by header text, so rows can move. v185: text it writes
+that starts with `= + - @` (or a tab / CR) is written with a leading apostrophe, so a note or an agent's name can never
+become a formula; `autofill-food.py` also refuses a meal name like that (`food_common.formula_like`).
 
 - `private/budget.json` = `{"url": "https://script.google.com/macros/s/.../exec", "key": "..."}`, read by
   `budget_common.py`. No file = 404 `{state: "not-configured"}`; a malformed file = 500 `config-error`.

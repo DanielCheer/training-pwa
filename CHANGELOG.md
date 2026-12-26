@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v185
+- The phone's Google Sheet sync is removed (plan decision 2): `syncToSheet`, the Sheet URL field and its Home
+  section, `apps-script.gs`, and the `server-synced.json` channel (no longer served). It was not configured on the
+  phone, and the URL was a bearer credential carried in every device push and dated snapshot. A one-time startup
+  migration (`v185-retire-sheet-keys`, recorded in `dj-migrations`) removes `dj-sheet-url` and the two dedup sets.
+  End Workout now says "CSV backup saved"; Review meals pushes to the PC only.
+- `budget-apps-script.gs`: text it writes that starts with `= + - @` (or a tab / CR) is written with a leading
+  apostrophe (`sheetText`), so a note or an agent's name can never run as a formula. **Redeploy the budget script
+  (Manage deployments → New version) for this to take effect.**
+- `autofill-food.py` refuses a meal name that reads as a formula (`food_common.formula_like`); the numbers still land.
+- `serve.py`: `server-synced.json` leaves `STATE_FILES` (takes effect after a restart).
+- Tests: harness P75, P24 (sheetText, writeRow), P41 (three Home sections); pytest formula-name tests and
+  `/server-synced.json` in the refused list; private §38 updated.
+
 ## v184
 - Delete and edit by id: weigh-ins by their date (one per date), today's meals by id (`delBW`, `editBW`,
   `delFoodLogEntry`, `editFoodLogEntry`). Before, each row passed its list index, so a sync that added a weigh-in, or

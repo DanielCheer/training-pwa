@@ -60,7 +60,7 @@ Counting happens later, on the PC:
 - **The draft.** Within about a minute, a local model (Ollama, on a configured GPU the watchdog verifies
   after every start; full offload or no draft) writes an approximate estimate. The Today card counts it
   provisionally, marked ≈ and named, on every day until the final count replaces it; then the meal shows how
-  far off the estimate was and which way. A draft never clears `pending`, never enters the record (Sheet, the
+  far off the estimate was and which way. A draft never clears `pending`, never enters the record (the
   CSV's macros), and is never shown to the counting call, so draft-vs-final accuracy stays measurable. Answers that don't add up (items vs total, macros vs calories) are rejected,
   not corrected.
 
@@ -104,7 +104,7 @@ append-only inbox the phone merges by id. Details: [architecture](docs/architect
 index.html  styles.css  sw.js  manifest.json   the shell
 app/        engine: config, diagrams, schedule, plan, food, sync, main
 data/       the person and the program (a fictional demo persona in this repo)
-serve.py  server-watchdog.py  autofill-food.py  draft-food.py  food_common.py  apps-script.gs
+serve.py  server-watchdog.py  autofill-food.py  draft-food.py  food_common.py  budget-apps-script.gs
 harness/    vm-based JS harness           tests/   pytest (server, agents, shell consistency)
 docs/       architecture, contracts, operations, design decisions, threat model
 ```

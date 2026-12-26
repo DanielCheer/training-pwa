@@ -69,7 +69,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `data/seed.js` | first-open localStorage seed (the demo's history; `null` for a real install) |
 | `app/diagrams.js` | the stick-figure diagram library, the tween engine, the muscle map |
 | `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase (v163: `progPhase`, where the programme is, set only by `resolveWeek` and read by targets, the summary context, the push and the timeline; `viewPhase`, the phase chip being looked at, read only by the phase row, the banner's "Preview" line and the cards' prescription text) |
-| `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV (v183: sets, notes, swaps, day edits, custom workouts, weigh-ins, cardio and the custom exercises; both CSVs go through `csvText`, with a UTF-8 BOM), Sheet sync, End Workout. v179: every re-render of the cards that is not a navigation goes through `keepCardState(render)` (open cards and typed text survive; a set field on a card whose exercise changed is dropped) |
+| `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV (v183: sets, notes, swaps, day edits, custom workouts, weigh-ins, cardio and the custom exercises; both CSVs go through `csvText`, with a UTF-8 BOM), End Workout. v179: every re-render of the cards that is not a navigation goes through `keepCardState(render)` (open cards and typed text survive; a set field on a card whose exercise changed is dropped) |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos: `flushPhotoQueue` uploads them oldest-first; v164: a call during a flush makes it take another pass, so a photo queued meanwhile is never left behind), drafts, the status strip, Meal History |
 | `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |
 | `app/summary.js` | v144: the workout context the PC reads (`writeWorkoutCtx`), the `workout-summary` entries and their Home card, the summary's status line |
@@ -82,7 +82,7 @@ at startup (`DATA_CONTRACT`) and stops with a banner naming any that are missing
 ### Pages
 
 Four tabs (v141): **Home** (`pg-home`: hero, a slot for the workout summary, goal, weigh-in, the week, workout
-history, then collapsed sections Fuel, Body scan, Why this plan and Google Sheet sync, whose open/closed state is
+history, then collapsed sections Fuel, Body scan and Why this plan (v185: the Google Sheet sync section is gone), whose open/closed state is
 `dj-home-open`), **Workout** (`pg-plan`), **Meals** (`pg-log`) and **Money** (`pg-money`, only with
 `SERVER.money`; v149: the Car card above the budget, `#carBody`, read-only from the Gas Log; v150: `#carCapture` and `#carPending` above the card, with `SERVER.car`). `nav()` sends any other page id to Home.
 
@@ -145,7 +145,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is quarantined (v174) |
 | `dj-corrupt-<key>-<ms>` | v174: the raw string of a stored value that could not be read, copied once before its key was quarantined (`app/store.js`); kept until the owner deletes it |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base, and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
-| `dj-shared-imported-ids`, `dj-workout-log-synced`, `dj-food-synced-ids` | dedup sets for the inbox and the Sheet sync (v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import; v175: the inbox ledger is `{id: day}`, compacted after `INBOX_LEDGER_KEEP_DAYS` once the entry left the inbox) |
+| `dj-shared-imported-ids` | the inbox ledger (v185: the Sheet sync's `dj-workout-log-synced` and `dj-food-synced-ids` are retired, with `dj-sheet-url`, by the `v185-retire-sheet-keys` migration; v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import; v175: the inbox ledger is `{id: day}`, compacted after `INBOX_LEDGER_KEEP_DAYS` once the entry left the inbox) |
 | `dj-inbox-status` | v175: what the phone did with each entry still in the inbox, `{id: {state, why?, at}}`, at most `INBOX_STATUS_MAX` rows; read by `inbox.py status` |
 | `inbox-sync` | v157 (not a `dj-` key, never pushed): the last inbox fetch failure `{at, error}` for the status strip, removed by a good sync |
 | `dj-push-seq`, `dj-push-last` | the device push's counter and last success time |
@@ -179,7 +179,7 @@ cache name. v165: the shell is **fixed per version**: the install of a new `VERS
 answered from that cache only and never written back (before v165 every response was also written into the running
 cache, so an interrupted background refresh could pair files from two versions). A shell file missing from the cache
 comes from the network unstored. Only the shell (and page navigations) is intercepted: the files the PC writes
-(`serve.STATE_FILES`: `shared-log.json`, `server-synced.json`, `autofill-state.json`, `draft-state.json`,
+(`serve.STATE_FILES`: `shared-log.json`, `autofill-state.json`, `draft-state.json`,
 `summary-state.json`, `money.json`, `car-state.json`), media (`serve.LIVE_DIRS`: `food-photos/`, `videos/`) and every
 POST go straight to the network. An offline navigation (query strings included) falls back to the cached
 `index.html`; any other miss is an explicit 503. A new version reloads by itself right after launch, or shows a "New version ready" toast when the
@@ -228,7 +228,7 @@ The data paths, end to end:
   member's photo has landed, sends the group as one block, and each member gets its own numbers and name.
 - **Drafts.** The fallback: while Claude is off or backed off, `draft-food.py` writes an approximate estimate to `draft-state.json`;
   the Today card, Meal History and the verdict count it provisionally (≈, named) until the final count replaces
-  it; then the meal shows how far off the estimate was. The Sheet and the CSV's macros count finals only.
+  it; then the meal shows how far off the estimate was. The CSV's macros count finals only.
 
 - **Car log (v150).** ⛽ Log a fill on the Money tab stages the photos (date from EXIF, who paid required),
   pushes one `dj-car-log` entry and uploads the photos to `private/car-photos/`. Once they have all landed,

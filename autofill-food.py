@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
 import inbox   # v158: the one locked writer of shared-log.json
-from food_common import (MACROS, now_iso, atomic_write as _atomic_write, read_json, RunLock,
+from food_common import (MACROS, now_iso, formula_like, atomic_write as _atomic_write, read_json, RunLock,
                          load_nutrients as _load_nutrients, valid_num, fill_work, answered_ids,
                          config_path, defaults_path, load_defaults, carry_skipped, uploaded_photo,
                          backoff_after_error, claude_backed_off, BACKOFF_KEYS, NO_BACKOFF,
@@ -427,8 +427,11 @@ def count_once():
         for k in nutrients:
             if valid_num(r.get(k)):
                 vals[k] = round(float(r[k]), 1)
-        if isinstance(r.get('n'), str) and 0 < len(r['n'].strip()) <= 200:
-            vals['n'] = r['n'].strip()
+        name = r['n'].strip() if isinstance(r.get('n'), str) else ''
+        if formula_like(name):   # v185: a name a sheet would run as a formula; the numbers still land
+            log('WARN: %s answered a name that reads as a formula, not used: %r' % (rid, name[:40]))
+        elif 0 < len(name) <= 200:
+            vals['n'] = name
         elif rid in group_of:   # the rule asks for one; the numbers still land, the row shows "Photo i of N"
             log('WARN: group member %s answered without a name' % rid)
         updates.append((rid, by_date[rid], vals))

@@ -183,6 +183,15 @@ def config_int(config_file, name):
     return int(m.group(1)) if m else None
 
 
+FORMULA_LEAD = ('=', '+', '-', '@', '\t', '\r')
+
+
+def formula_like(s):
+    """v185: text a spreadsheet would read as a formula (it starts with = + - @, or a tab / CR some readers strip).
+    A meal name like that is refused (autofill-food.py); the budget sheet's script also writes such text quoted."""
+    return isinstance(s, str) and s.startswith(FORMULA_LEAD)
+
+
 def load_food_roll_hour(config_file):
     """FOOD_DAY_ROLL_HOUR from app/config.js: a meal eaten before this hour belongs to the previous food day."""
     return config_int(config_file, 'FOOD_DAY_ROLL_HOUR')

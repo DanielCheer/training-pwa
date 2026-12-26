@@ -439,7 +439,7 @@ function hydrateQueuedThumbs(el){
 /* v119 — local DRAFT estimates. draft-food.py (on the PC, a local model on the GPU named in its config)
    drafts each pending meal within about a minute of the push and writes draft-state.json (single writer,
    network-only here). applyDrafts() copies a draft onto its meal as entry.draft = {kcal,p,c,f,of,src,
-   basis,at,model,hold?}. `pending` stays, and the record (Meal History, verdict, Sheet, CSV macros)
+   basis,at,model,hold?}. `pending` stays, and the record (Meal History, verdict, CSV macros)
    ignores it; v132: the Today card counts it provisionally (≈) when draftCountable(), until the nightly or
    Count-now Claude count replaces it (the draft is kept so draft-vs-final can be measured).
    `of` = the inputs it was computed from; once DJ renames the meal or adds a photo it is stale. */

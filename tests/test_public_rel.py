@@ -11,12 +11,13 @@ from conftest import assert_tmp
 import serve
 
 ALLOWED = ['/', '/index.html', '/?v=1', '/index.html#x', '/sw.js', '/manifest.json', '/styles.css',
-           '/shared-log.json', '/server-synced.json', '/autofill-state.json', '/draft-state.json', '/summary-state.json', '/upload',
+           '/shared-log.json', '/autofill-state.json', '/draft-state.json', '/summary-state.json', '/upload',
            '/car-state.json',
            '/app/main.js', '/data/profile.js', '/icons/icon-192.png',
            '/food-photos/2026-10-26-f-1.jpg', '/videos/clip.mp4', '/videos/my%20clip.mp4']
 
 REFUSED = [
+    '/server-synced.json',   # v185: the retired Sheet sync's channel
     # the device-logs mirror, however it is spelled
     '/device-logs.json', '/./device-logs.json', '/a/../device-logs.json', '/app/../device-logs.json',
     '/%64evice-logs.json', '/device%2Dlogs.json', '/device-logs.json%00', '/app\\..\\device-logs.json',

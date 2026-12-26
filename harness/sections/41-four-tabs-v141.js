@@ -15,11 +15,11 @@ ok(/^ id="navMoney" style="display:none"/.test((btns[3]||{}).attrs||'')&&/<svg v
  ok(/<button class="on" data-page="home" aria-current="page"/.test(navHtml)&&/function navButton\(p\)\{return [^\n]*b\.dataset\.page===p/.test(sch)&&!/getAttribute\('onclick'\)/.test(sch)&&/setAttribute\('aria-current','page'\)/.test(sch),'v171: navButton matches data-page (not the onclick text); the active tab is aria-current="page"');}
 ok(!/id="pg-why"|id="pg-fuel"|nav\('why'|nav\('fuel'/.test(html),'no Why or Fuel page or button');
 const home=html.slice(html.indexOf('id="pg-home"'),html.indexOf('id="pg-plan"'));
-const MOVED=['whycontent','dailyTargets','dtSurplus','dtTee','dtKcalMid','dtPMid','mealSplits','mealTiming','sampleDayCard','shakesCard','stack','aptTitle','apt','scanCard','sheetUrlIn'];
+const MOVED=['whycontent','dailyTargets','dtSurplus','dtTee','dtKcalMid','dtPMid','mealSplits','mealTiming','sampleDayCard','shakesCard','stack','aptTitle','apt','scanCard'];
 ok(MOVED.every(id=>(html.match(new RegExp('id="'+id+'"','g'))||[]).length===1&&home.includes('id="'+id+'"')),'every former Why/Fuel container id exists once, inside Home');
 const secs=[...home.matchAll(/<details class="hsec" id="hsec-(\w+)" data-sec="\1" ontoggle="homeSecToggled\(this\)">\s*<summary>/g)].map(m=>m[1]);
-ok(secs.join()==='fuel,scan,why,sheet'&&!/<details class="hsec"[^>]*\bopen\b/.test(home),'Home has the collapsed sections fuel, scan, why, sheet, each with a <summary>, closed in the markup');
-ok(/<label class="vh" for="sheetUrlIn">/.test(home),'the moved Sheet URL field keeps its label');
+ok(secs.join()==='fuel,scan,why'&&!/<details class="hsec"[^>]*\bopen\b/.test(home),'Home has the collapsed sections fuel, scan, why, each with a <summary>, closed in the markup');
+ok(!/sheetUrlIn|hsec-sheet|syncToSheet/.test(html),'v185: the Google Sheet sync section, its URL field and its handler are gone');
 ok(home.indexOf('id="summarySlot"')>home.indexOf('id="tlx"')&&home.indexOf('id="summarySlot"')<home.indexOf('id="goalCard"'),'the summary slot sits between the hero and the Goal card');
 const probe=`(function(){var R={},T=DAY_TARGETS;window.scrollTo=function(){}; // the vm has no scrolling
  R.fuel=document.getElementById('fuelSummary').textContent;R.want=T.kcal[0]+'–'+T.kcal[1]+' kcal · '+T.p[0]+'–'+T.p[1]+' g protein';
@@ -32,14 +32,14 @@ const probe=`(function(){var R={},T=DAY_TARGETS;window.scrollTo=function(){}; //
  homeSecToggled({dataset:{sec:'why'},open:true});homeSecToggled({dataset:{sec:'nope'},open:true});
  R.stored=localStorage.getItem('dj-home-open');
  return R})()`;
-const n=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','{"fuel":true,"scan":false}']],probe});
+const n=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','{"fuel":true,"scan":false,"sheet":true}']],probe}); // v185: a stored "sheet" (the removed section) is ignored
 if(n.fatal){ok(false,'threw '+n.fatal.split('\n')[0]);return}
 const R=n.probe;
 ok(R.fuel===R.want,'the Fuel summary line shows the DAY_TARGETS bands: "'+R.fuel+'"');
-ok(R.open.join()==='true,false,false,false','dj-home-open is applied at startup (fuel open, the rest closed)');
+ok(R.open.join()==='true,false,false','dj-home-open is applied at startup (fuel open, the rest closed)');
 ok(R.plan&&R.why&&R.fuelNav,"nav('why') and nav('fuel') land on Home without throwing");
 ok(R.stored==='{"fuel":true,"scan":false,"why":true}','a toggle writes dj-home-open (known sections only): '+R.stored);
 ok(!n.errors.length,'no console errors ('+n.errors.join(' | ')+')');
 const m=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','[not json']],probe:`HOME_SECS.map(function(k){return document.getElementById('hsec-'+k).open===true}).join()`});
-ok(!m.fatal&&m.probe==='false,false,false,false'&&m.errors.some(e=>/dj-home-open could not be read/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed; v174: quarantined, app/store.js)');
+ok(!m.fatal&&m.probe==='false,false,false'&&m.errors.some(e=>/dj-home-open could not be read/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed; v174: quarantined, app/store.js)');
 };
