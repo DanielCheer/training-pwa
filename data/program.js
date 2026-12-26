@@ -30,6 +30,10 @@ const LD_BY_NAME={
  "Box Jump":"box",
  "Pull-up":"bw","Ab Wheel Rollout":"bw","Hollow Hold":"hold","Bird Dog":"bw","Stir the Pot":"bw","Plyo Push-up":"bw","Standing Hip Flexor March":"bw"
 };
+/* v193 (optional): a plate-loaded exercise's starting weight in lb, when it differs from its load type's `base` in
+   LOAD_TYPES (a machine whose lever or sled weighs something) — keyed by exact exercise name, each a plate-loaded
+   LD_BY_NAME exercise (sanityCheck). The card of a machine that starts above 0 says so. The demo has no plate machine. */
+const BASE_BY_NAME={};
 
 /* Body-map regions (RG in app/diagrams.js) → the exercise `t` tags that work them. The exercise-swap
    picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. Every

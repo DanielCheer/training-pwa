@@ -26,6 +26,14 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','GOAL_STR','START','SEASON
  const missing=DATA_CONTRACT.filter(n=>{try{return (0,eval)('typeof '+n)==='undefined'}catch(e){return true}});
  if(missing.length){cfgFail('data/*.js is missing required global'+(missing.length>1?'s':'')+': '+missing.join(', ')+' — see docs/data-contract.md');
   throw new Error('data contract: missing '+missing.join(', '))}})();
+/* v193: OPTIONAL program globals — a data file may leave one out (an install whose files predate it) and the engine
+   reads the documented default instead. Each is resolved ONCE, here, into its own engine binding; nothing else reads
+   the raw name, so no caller needs a guard. BASE_BY_NAME {exerciseName: lb} = a plate-loaded exercise's starting
+   weight when it differs from its load type's `base` (a machine whose lever weighs 15 lb), checked in sanityCheck. */
+const DATA_OPTIONAL={BASE_BY_NAME:{}};
+function dataOptional(n){let v;try{v=(0,eval)('typeof '+n)==='undefined'?undefined:(0,eval)(n)}catch(e){v=undefined}
+ return v===undefined?DATA_OPTIONAL[n]:v}
+const PROGRAM_BASES=dataOptional('BASE_BY_NAME');
 
 /* v186: the programme's shape, DERIVED here from the data (PHW, each phase's `role`, HOLD_AT_ROLE) — a data file
    declares none of it. The Build phase is the one with role 'build' (it was a regex on the display name, so renaming
@@ -56,7 +64,12 @@ function ldCfg(name){const t=ldOf(name);return t?LOAD_TYPES[t]:null}
 function isTimed(name){const c=ldCfg(name);return !!(c&&c.effort==='sec')} // a timed hold: sets log seconds
 function loadBaseOverrides(){return readObj('dj-plate-base')}
 function saveBaseOverride(name,lb){const m=loadBaseOverrides();if(lb==null||isNaN(lb))delete m[name];else m[name]=lb;lsSet('dj-plate-base',JSON.stringify(m));schedulePush()}
-function baseFor(name){const o=loadBaseOverrides();if(name in o)return o[name];const t=ldOf(name),c=t?LOAD_TYPES[t]:null;return c&&typeof c.base=='number'?c.base:0}
+/* The ONE starting-weight lookup of a plate-loaded exercise (bar, sled, lever): the phone's override (dj-plate-base, set
+   in the plate panel) wins, else the program's BASE_BY_NAME (v193: per-machine data), else its load type's `base`. The
+   plate panel, its total, the typed-total hint, a logged set's plates.base and the card's machine line all read it. */
+function baseFor(name){const o=loadBaseOverrides();if(Object.prototype.hasOwnProperty.call(o,name))return o[name];
+ if(Object.prototype.hasOwnProperty.call(PROGRAM_BASES,name))return PROGRAM_BASES[name];
+ const c=ldCfg(name);return c&&typeof c.base=='number'?c.base:0}
 /* v135: how a plate-loaded exercise's weight is entered — the plate picker or a typed total. Each
    exercise remembers the mode last used (dj-load-mode, by name); otherwise its load type's `entry`,
    otherwise plates. null for a type without plates. */
@@ -521,6 +534,14 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  if(!(Number.isInteger(REP_CAP)&&REP_CAP>0&&Array.isArray(REP_RANGE)&&REP_RANGE.length===2&&REP_RANGE.every(Number.isInteger)&&REP_RANGE[0]>0&&REP_RANGE[0]<=REP_RANGE[1]&&REP_RANGE[1]<REP_CAP))cfgFail('REP_RANGE must be [low, high] whole reps with low ≤ high < REP_CAP (v180).');
  if(!(Array.isArray(PLATE_SIZES)&&PLATE_SIZES.length&&PLATE_SIZES.every(w=>typeof w=='number'&&w>0)))cfgFail('PLATE_SIZES must list plate weights, the most used first (it is highlighted).');
  Object.entries(LD_BY_NAME).forEach(([n,t])=>{if(!LOAD_TYPES[t])cfgFail('LD_BY_NAME "'+n+'" names load type "'+t+'", which LOAD_TYPES does not define.')});
+ // v193: a machine flag sits on a plate type only (the card's starting-weight line reads it with the plate base)
+ Object.entries(LOAD_TYPES).forEach(([k,c])=>{if(c.machine!=null&&!(c.machine===true&&c.plates))cfgFail('LOAD_TYPES.'+k+'.machine must be true on a plate type, or absent.')});
+ // v193: BASE_BY_NAME — each entry a program exercise (LD_BY_NAME) of a plate type, its starting weight 0..BASE_MAX lb
+ if(!PROGRAM_BASES||typeof PROGRAM_BASES!='object'||Array.isArray(PROGRAM_BASES))cfgFail('BASE_BY_NAME must be an object {exerciseName: lb}, or left out.');
+ else Object.entries(PROGRAM_BASES).forEach(([n,lb])=>{const t=LD_BY_NAME[n],w='BASE_BY_NAME "'+n+'"';
+  if(!t)cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');
+  else if(!(LOAD_TYPES[t]&&LOAD_TYPES[t].plates))cfgFail(w+' is loaded as "'+t+'", which takes no plates — only a plate-loaded exercise has a starting weight.');
+  if(!(typeof lb=='number'&&isFinite(lb)&&lb>=0&&lb<=BASE_MAX))cfgFail(w+' must be a weight from 0 to '+BASE_MAX+' lb (got '+JSON.stringify(lb)+').')});
  // v176: every program exercise has a load type, so LD_BY_NAME (+ the custom exercises) IS the library a set is checked
  // against, on the phone and by inbox.py (which reads LD_BY_NAME from the program file)
  [...programLibrary().keys()].forEach(n=>{if(!LD_BY_NAME[n])cfgFail('The program exercise "'+n+'" has no load type in LD_BY_NAME — a set logged under it would be refused.')});

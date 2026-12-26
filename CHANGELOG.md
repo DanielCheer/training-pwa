@@ -2,6 +2,14 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v193
+
+- A plate machine's starting weight is program data. The optional program global `BASE_BY_NAME` (`{exerciseName: lb}`, next to `LD_BY_NAME`) gives a plate-loaded exercise its own starting weight. `baseFor` reads the phone's override first, then `BASE_BY_NAME`, then the load type's `base`. The plate panel, its total, the typed-total hint and a logged set's `plates.base` all use `baseFor`. A data file without the global still runs (`DATA_OPTIONAL` in `app/schedule.js`, default `{}`).
+- The exercise card says so: on a machine (`machine:true` in `LOAD_TYPES`: sled, belt) whose start is above 0, a line under the target and "last" lines reads "Machine starts at N lb — included in the total". Bars and 0 lb machines show no line. Targets, "last" lines and logged weights were already totals; they are unchanged.
+- The plate panel's sum line names the load type ("15 belt/lever + 2×45/side"). It used to say "bar" for every type.
+- sanityCheck: each `BASE_BY_NAME` entry must be a program exercise of a plate type, weighing 0..`BASE_MAX` lb. `BASE_MAX` moved from `app/plan.js` to `app/config.js`, so both read one constant. `machine` is allowed only on a plate type.
+- Tests: harness P79 (fails on v192), plus a private check for the owner's machine. Snapshots are unchanged on both data sets. Evidence: `docs/verification/v193-v193.md`.
+
 ## v192 (upload page part needs a serve.py restart)
 
 - Pinch zoom is off too (owner's call). Every element now has `touch-action: pan-x pan-y` (scrolling only), and the viewport fixes the scale (`maximum-scale=1, user-scalable=no`), in the app and on the upload page. This also stops iOS zooming in when a text box is focused.

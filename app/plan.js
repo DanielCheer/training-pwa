@@ -74,6 +74,11 @@ function targetFor(name,sk){
  // v108: no RPE anywhere DJ can see — his standard is every working set to FAILURE in REP_RANGE (v180: from config)
  return T('establish',null,`establish the weight <span style="color:${MU};font-weight:600">· to failure at ${REP_RANGE[0]}–${REP_RANGE[1]} reps, +weight when you get ${REP_CAP}</span>`,MU);
 }
+/* v193: a plate-loaded MACHINE (its load type has machine:true — a sled, a lever) whose starting weight is above 0 says
+   so on the card, under the target and "last" lines: those, the plate panel's total and every logged weight are totals
+   that already include it. A bar's own weight is obvious, so a bar says nothing here; a 0 lb machine says nothing. */
+function machineBaseLine(name){const c=ldCfg(name),b=c&&c.plates&&c.machine?baseFor(name):0;
+ return b>0?`<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">Machine starts at ${b} lb — included in the total</div>`:''}
 function targetLine(name,sk){const t=targetFor(name,sk);return t?`<div class="r" style="color:${t.col};font-weight:700;margin-top:2px">🎯 ${t.html}</div>`:''}
 function exRow(e,idx){
  const id=cardId(day,sec,idx),isOn=!!done[id];
@@ -85,7 +90,7 @@ function exRow(e,idx){
  return `<div class="ex" id="ex-${id}" data-n="${escAttr(e.n)}">
  <div class="exh" onclick="tog('${id}')">
   ${chkBtn(id,isOn,e.n)}
-  <div class="exn"><div class="n">${escHtml(e.n)}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}</div>
+  <div class="exn"><div class="n">${escHtml(e.n)}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}${machineBaseLine(e.n)}</div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}${swap?`<button type="button" class="swapbtn" aria-label="Swap ${escAttr(e.n)} for another exercise" onclick="event.stopPropagation();toggleSwap('${id}')">⇄</button>`:''}${rm?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from the custom workout" onclick="event.stopPropagation();removeCustomExercise('${id}')">✕</button>`:''}${drop?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from today" onclick="event.stopPropagation();removeExercise('${id}')">✕</button>`:''}<div class="car">▼</div></div>${swap?`<div class="swp" id="swap-${id}">${_swapOpen[id]?swapPickerHtml(id):''}</div>`:''}
  <div class="exb">
   ${diaKey(e)?dia(diaKey(e)):""}
@@ -830,7 +835,7 @@ function platePanelInner(id,name){
  const sum=side.reduce((a,b)=>a+b,0);
  const btns=PLATE_SIZES.map(w=>`<button class="btn sec grow${w===PLATE_SIZES[0]?' hl':''}" style="padding:0 2px" onclick="tapPlate('${id}',${w})">${w}</button>`).join('');
  const eq=side.length
-  ? `${base} bar ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
+  ? `${base} ${c.lbl} ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
   : (c.dbl?'tap the plates on <b style="color:var(--tx)">ONE side</b> — ×2 loads the other for you':`${base} + plates`);
  return `<div style="background:var(--inset);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:7px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">
@@ -852,7 +857,6 @@ function renderPanel(id){const el=$("pl-"+id);if(el)el.innerHTML=platePanelInner
 /* Bar/sled base weight — edited in place in the plate panel (was a prompt(); an empty or mistyped
    answer silently reset the base). Invalid input keeps the old base and says why; "Default" is explicit. */
 const _baseEdit={}; // plate-panel id -> true while its base editor is open
-const BASE_MAX=1000;
 function baseEditForm(id,name,c,base){
  return `<form class="ef ef-inline" onsubmit="event.preventDefault();saveBase('${id}')" style="flex:1">
   <label class="efl" for="be-${id}">${c.lbl} base (lb) for ${escHtml(name)}</label>

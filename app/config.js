@@ -9,8 +9,8 @@ const SHARED=/*SHARED-BEGIN*/{
   "bar":{"pick":"Barbell","lbl":"bar","base":45,"dbl":true,"plates":true,"wMax":1000,"inc":5},
   "trap":{"pick":"Trap bar","lbl":"trap bar","base":45,"dbl":true,"plates":true,"wMax":1000,"inc":5},
   "ez":{"pick":"EZ bar","lbl":"EZ bar","base":25,"dbl":true,"plates":true,"entry":"total","wMax":500,"inc":5},
-  "sled":{"pick":"Plate machine / sled","lbl":"sled","base":0,"dbl":true,"plates":true,"wMax":2000,"inc":5},
-  "belt":{"pick":"Belt / lever machine","lbl":"belt/lever","base":0,"dbl":true,"plates":true,"wMax":1500,"inc":5},
+  "sled":{"pick":"Plate machine / sled","lbl":"sled","base":0,"dbl":true,"plates":true,"machine":true,"wMax":2000,"inc":5},
+  "belt":{"pick":"Belt / lever machine","lbl":"belt/lever","base":0,"dbl":true,"plates":true,"machine":true,"wMax":1500,"inc":5},
   "db":{"pick":"Dumbbells (per hand)","ph":"per hand (lb)","unit":"lb","perHand":true,"wMax":250,"inc":5},
   "stack":{"pick":"Cable / stack machine","ph":"stack (lb)","unit":"lb","wMax":1000,"inc":5},
   "held":{"pick":"Held implement (KB, plate)","ph":"implement (lb)","unit":"lb","wMax":250,"inc":5},
@@ -56,7 +56,10 @@ const SHARED=/*SHARED-BEGIN*/{
    Per type: bar / trap / ez (v135: typed total by default) / sled (plates per side, base set per machine) / belt
    (a plate-loaded lever: plates on both sides, ×2) load plates; db, dbhold are per hand; stack is the pin weight; held is
    one implement; box is a height in inches; bw / hold are bodyweight (optionalLoad: "+ add load" reveals a signed lb
-   input, assisted is negative). v127 timed holds: `effort:'sec'` logs each set as seconds and never earns "+weight". */
+   input, assisted is negative). v127 timed holds: `effort:'sec'` logs each set as seconds and never earns "+weight".
+   v193: `machine:true` (sled, belt) = a plate-loaded MACHINE, whose own lever / carriage / sled weight is not obvious the
+   way a bar's is: when its starting weight (baseFor: the phone's override, else the program's BASE_BY_NAME, else the
+   type's `base`) is above 0, the exercise card says so (machineBaseLine, app/plan.js). Only on a plate type. */
 const LOAD_TYPES=SHARED.LOAD_TYPES;
 /* v176: wMax = the most a set of that type can weigh, in its unit (a typo guard, far above any real lift: a set
    heavier is refused with a reason, on the card and in the inbox). A signed type (optionalLoad: assisted is negative)
@@ -71,6 +74,9 @@ const PUSH_MAX_BYTES=SHARED.PUSH_MAX_BYTES;   // v190: serve.py refuses a JSON b
    (loadModeFor, app/schedule.js). Validated in sanityCheck. */
 const LOAD_ENTRY_MODES=['plates','total'];
 const PLATE_SIZES=[45,25,10,5,2.5];
+/* The heaviest bar / machine starting weight (lb) — the plate panel's base editor and the program's BASE_BY_NAME are
+   both held to 0..BASE_MAX (v193: moved here from app/plan.js so sanityCheck reads the same constant). */
+const BASE_MAX=1000;
 
 /* Canonical section list — order = tab order = first-non-empty default. chkOnly sections
    render as simple check rows (no rx/log). Every section-keyed lookup (tabs, colors, content
