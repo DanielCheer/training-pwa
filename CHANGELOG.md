@@ -2,6 +2,24 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v163
+App:
+- Looking at a phase no longer changes the programme's phase. Root cause: one variable, `phase`, meant both "the chip
+  I tapped" and "where the programme is", so tapping another phase chip changed every 🎯 target, the workout
+  summary's context and the push's `phase` until a reload. Now `progPhase` is set only by `resolveWeek` (boot, day
+  roll) and is what targets, the summary context (`phase.i`, each lift's `rx`), the push and the timeline read;
+  `viewPhase` is what the chip sets and only the phase row, the banner and the cards' prescription text read it. A
+  day roll puts the chip back. While they differ the banner says "Preview — the programme is in <phase>; the 🎯
+  targets follow it" with a button back.
+- `targetFor(name, sk)` no longer falls back to the viewed section `sec`: callers pass the section (the cards pass
+  theirs); omitted means "not a power section".
+Docs: `architecture.md` (`app/schedule.js` row), `data-contract.md` (push `phase`), `agent-contracts.md` (context).
+Tests: harness P58 (new): for every phase chip, `targetFor` for every `TARGETS` lift (main and power sections), the
+summary context's `phase.i`, lifts, rx and targets, the push's `phase` and the timeline marker are unchanged; the chip
+and the banner follow the tap, "Preview" only while they differ; the cards show the tapped phase's prescription;
+`resolveWeek` ends a preview. The harness epilogue reads `progPhase` (and the old `phase` for the v119 baseline). Public
+and private snapshots unchanged (no rebaseline).
+
 ## v162
 App:
 - Assist is a mode, not a typed minus. Root cause: "− assist" put a "-" into a number input, which drops a lone

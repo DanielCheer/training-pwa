@@ -8,7 +8,7 @@ const probe=`(function(){var R={};
  R.name=Object.keys(LD_BY_NAME).find(function(n){return isTimed(n)})||null;if(!R.name)return R;
  var t=ldOf(R.name),y=fmtDayKey(new Date(Date.now()-864e5)),T=localDayKey();
  localStorage.setItem('dj-workout-log',JSON.stringify([{id:'w-t1',date:y,day:wdKeyOf(y),exercise:R.name,weight:null,sets:1,reps:null,sec:60,ld:t}]));
- R.build=phase>=BUILD_PHASE;R.target=targetLine(R.name);
+ R.build=progPhase>=BUILD_PHASE;R.target=targetLine(R.name);
  R.short=fmtSetShort({weight:null,reps:null,sec:60,ld:t});R.eff=fmtEffort({sec:60,reps:null});R.repsEff=fmtEffort({reps:8});
  var rows=workoutCSVRows();R.head=rows[0];R.row=rows[1];
  applySharedEntries([{id:'c-t2',type:'workout',date:T,day:wdKeyOf(T),exercise:R.name,weight:null,sets:1,sec:45,ld:t}]);

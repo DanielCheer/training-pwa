@@ -347,7 +347,8 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
   `data/*.js`. Every set logged or deleted and End Workout write `dj-workout-ctx` (one, overwritten, today only):
   `{v:1, date, day, sess, focus, note, custom?, name, phase:{i,n,held}, week, goal, repCap, dayTargets, nutrients[], shakes[],
   lifts:[{slot, sec, exercise, swapFor?, rx, ld, timed, hold, target:{kind, weight, unit, text}|null}], lastSetAt,
-  endedAt}`. `target` is `targetFor()`, the rule the card shows; `hold` is the `TARGETS` hold reason. v146: `custom`
+  endedAt}`. `target` is `targetFor()`, the rule the card shows; `phase` and each `rx` are the programme's phase (v163:
+  never a phase chip being previewed); `hold` is the `TARGETS` hold reason. v146: `custom`
   (the custom workout's name, or `true`) is present only when a custom workout replaced the program that day (`sess`
   is then `custom`): the context gets `workout.custom`, an empty `previousNext`, one "Off-program session" rule in the
   prompt, and the run writes no `lastNext`. v147: `removed: [{slot, exercise}]` (after `lifts`) is present only when

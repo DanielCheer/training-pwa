@@ -12,7 +12,7 @@ function holdReason(name){const h=(TARGETS[name]||{}).hold;return typeof h=='str
 function workoutCtxLifts(D){const out=[];
  SECTIONS.filter(x=>!x.chkOnly&&!x.special).forEach(x=>(D.secs[x.k]||[]).forEach((e,i)=>{
   if(!e||e._rm||!Array.isArray(e.rx)||!ldOf(e.n))return; // a programmed, loadable exercise (warm-ups carry no rx); v147: not one removed for today
-  const t=targetFor(e.n,x.k),rx=e.rx[phase]||e.rx[0]||'';
+  const t=targetFor(e.n,x.k),rx=e.rx[progPhase]||e.rx[0]||''; // v163: the programme's phase, not a previewed chip
   out.push({slot:x.k+i,sec:x.k,exercise:e.n,...(e._swapFor?{swapFor:e._swapFor}:{}),...(e._add?{added:true}:{}),rx:String(rx).replace(/<[^>]*>/g,''),ld:ldOf(e.n),
    timed:isTimed(e.n),hold:holdReason(e.n),target:t?{kind:t.kind,weight:t.weight,unit:t.unit,text:t.text}:null})}));
  return out}
@@ -24,7 +24,7 @@ function writeWorkoutCtx(opts){opts=opts||{};
     off-program (no "next time this session" carry-over). One kept beside the program changes nothing here. */
  const ctx={v:1,date,day:wd,sess:D._sess||D.sess||null,focus:D.focus||'',note:String(D.note||'').replace(/<[^>]*>/g,''),
   ...(D._sess===CUSTOM_SESSION_ID?{custom:D._custom.name||true}:{}),
-  name:PROFILE.name,phase:{i:phase,n:(PHASES[phase]||{}).n||'',held:HOLD_AT_PHASE!=null},week:wkNow,goal:GOAL,repCap:REP_CAP,
+  name:PROFILE.name,phase:{i:progPhase,n:(PHASES[progPhase]||{}).n||'',held:HOLD_AT_PHASE!=null},week:wkNow,goal:GOAL,repCap:REP_CAP,
   dayTargets:DAY_TARGETS,nutrients:NUTRIENTS.map(nu=>({k:nu.k,label:nu.label,tgt:nu.tgt,kind:nu.kind})),
   shakes:SHAKE_PRESETS.filter(shakeUsable).map(sp=>({id:sp.id,n:sp.n,...pick4(shakeMacros(sp))})),
   lifts:workoutCtxLifts(D),

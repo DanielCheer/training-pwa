@@ -489,7 +489,11 @@ function whyList(){return epochFor().why}
    that carry a video instead of a `d:` key still show a figure. Explicit `e.d` always wins. */
 function diaFor(name){if(!name)return null;for(let i=0;i<DIA_HINTS.length;i++)if(DIA_HINTS[i][0].test(name))return DIA_HINTS[i][1];return null;}
 function diaKey(e){return (e&&e.d)||diaFor(e&&e.n);}
-let day="tue",phase=0,sec="warm";
+/* v163: two phases, never one variable for both. progPhase = where the programme IS (set only by resolveWeek, from
+   START/PHW and the goal hold): targets, the workout summary's context, the push and the timeline read it. viewPhase =
+   the phase chip the owner tapped to look at (starts equal to progPhase, back to it on a day roll): only the phase row,
+   the banner and the cards' prescription text read it. */
+let day="tue",progPhase=0,viewPhase=0,sec="warm";
 /* Reopen where you left off TODAY (survives the reload iOS forces on returning from a reel /
    backgrounding), else default to today's actual weekday instead of always Tuesday. */
 function saveView(){try{lsSet('dj-view',JSON.stringify({day,sec,dayKey:localDayKey()}))}catch(e){}}
@@ -521,15 +525,16 @@ const $=id=>document.getElementById(id);
 let wkNow=0;
 function resolveWeek(){
  wkNow=progWeekOf(localDayKey());
- phase=(()=>{let c=0;for(let i=0;i<PHW.length;i++){c+=PHW[i];if(wkNow<c)return i}return PHW.length-1})();
- if(phase>=PHASES.length)phase=PHASES.length-1; // clamp if PHW/PHASES mismatch (cfgFail already fired)
- if(HOLD_AT_PHASE!=null&&phase>HOLD_AT_PHASE)phase=HOLD_AT_PHASE; // goal-gated hold — never ramp past Build into Peak/Taper while the goal is open
+ progPhase=(()=>{let c=0;for(let i=0;i<PHW.length;i++){c+=PHW[i];if(wkNow<c)return i}return PHW.length-1})();
+ if(progPhase>=PHASES.length)progPhase=PHASES.length-1; // clamp if PHW/PHASES mismatch (cfgFail already fired)
+ if(HOLD_AT_PHASE!=null&&progPhase>HOLD_AT_PHASE)progPhase=HOLD_AT_PHASE; // goal-gated hold — never ramp past Build into Peak/Taper while the goal is open
+ viewPhase=progPhase; // a preview never outlives the day it was opened on
 }
 resolveWeek();
 /* Timeline marker week: while the program HOLDS, wkNow keeps running past the held phase's
    calendar band — pin the marker to the last week of that band so the bar can't show "Taper"
    while the banner says Build. Unheld → the real week. */
-function tlWeek(){return (HOLD_AT_PHASE!=null&&phase===HOLD_AT_PHASE&&HOLD_END_WEEK!=null)?Math.min(wkNow,HOLD_END_WEEK):wkNow}
+function tlWeek(){return (HOLD_AT_PHASE!=null&&progPhase===HOLD_AT_PHASE&&HOLD_END_WEEK!=null)?Math.min(wkNow,HOLD_END_WEEK):wkNow}
 
 const _scroll={};
 /* v141: four pages — Home · Workout (pg-plan) · Meals (pg-log) · Money. Why and Fuel were folded into Home;
@@ -545,9 +550,12 @@ function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
  if(p==='home')renderWorkoutStats(); // refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
  window.scrollTo(0,_scroll['pg-'+p]||0)}
 
-function renderPhaseRow(){$("phrow").innerHTML=PHASES.map((p,i)=>`<button class="${i==phase?'on':''}" onclick="setPhase(${i})">${p.n.split(" · ")[0]}</button>`).join("");
- const p=PHASES[phase];$("pban").style.background=p.bg;$("pban").style.borderColor=p.bd;$("pban").innerHTML=`<b style="color:${p.c}">${p.n}</b> <span style="color:var(--mu)">· ${p.d}</span><br>${p.t}`}
-function setPhase(i){phase=i;renderPhaseRow();renderContent()}
+function renderPhaseRow(){$("phrow").innerHTML=PHASES.map((p,i)=>`<button class="${i==viewPhase?'on':''}" onclick="setPhase(${i})">${p.n.split(" · ")[0]}</button>`).join("");
+ const p=PHASES[viewPhase];$("pban").style.background=p.bg;$("pban").style.borderColor=p.bd;$("pban").innerHTML=`<b style="color:${p.c}">${p.n}</b> <span style="color:var(--mu)">· ${p.d}</span><br>${p.t}`+phasePreviewHtml()}
+/* v163: while the chip shows another phase than the programme's, the banner says it is a preview. */
+function phasePreviewHtml(){if(viewPhase===progPhase)return '';const P=PHASES[progPhase];
+ return `<div class="pprev" role="status">Preview — the programme is in <b>${P.n}</b>; the 🎯 targets follow it. <button type="button" class="pprevb" onclick="setPhase(progPhase)">Back to ${P.n.split(" · ")[0]}</button></div>`}
+function setPhase(i){viewPhase=i;renderPhaseRow();renderContent()}
 
 function renderDayRow(){$("dayrow").innerHTML=DAYS.map(d=>`<button class="${d.k==day?'on':''}" onclick="setDay('${d.k}')">${d.l}</button>`).join("")}
 function setDay(k){day=k;sec=defaultSec(dayObj(k));

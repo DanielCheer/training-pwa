@@ -2,7 +2,7 @@
 /* Green 🎯 target line under the rx prescription — only in the Build phase, only for loadable
    lifts. Shows the seeded number (ramped by phase-week), a conservative hold for the guardrail
    lifts, or an honest "establish" cue when there's no feel-out data — never a blank, never an
-   invented number. Reuses the existing phase/wkNow/PHW globals — no duplicated week derivation. */
+   invented number. Reuses the existing progPhase/wkNow/PHW globals — no duplicated week derivation. */
 /* ── History-driven targets (v112) ─────────────────────────────────────────
    The seeded TARGETS are a WEEK-1 starting point that ramps `inc` per Build week and then clamps
    at the end of Build. That was fine for an 8-week block, but DJ is now HELD in Build indefinitely,
@@ -32,9 +32,9 @@ function lastTopSetByName(name){
    workout summary reads the same rule the card shows (writeWorkoutCtx). kind: 'beat-reps' | 'go-up' | 'hold' |
    'seed' | 'establish' | 'time'. targetLine wraps it; its HTML is byte-identical to the pre-v144 one. */
 function targetFor(name,sk){
- if(sk==null)sk=sec;
- if(phase<BUILD_PHASE)return null;              // BEFORE Build (P1 Foundation) = pure feel-out week, no numbers yet
- const inBuild=(phase===BUILD_PHASE);           // seeds RAMP during Build; AFTER Build (Peak/Taper/in-season) they show as static working-weight references (the ramp `w` clamps to the last Build week below, so a seeded lift shows its final-Build number as the reference)
+ // v163: the PROGRAMME's phase, never the chip being looked at; sk = the section the lift is in (callers pass it)
+ if(progPhase<BUILD_PHASE)return null;              // BEFORE Build (P1 Foundation) = pure feel-out week, no numbers yet
+ const inBuild=(progPhase===BUILD_PHASE);           // seeds RAMP during Build; AFTER Build (Peak/Taper/in-season) they show as static working-weight references (the ramp `w` clamps to the last Build week below, so a seeded lift shows its final-Build number as the reference)
  const t=ldOf(name);if(!t)return null;          // unclassified (warm-up/stretch) → nothing
  const c=LOAD_TYPES[t],tg=TARGETS[name],MU='var(--mu)',unit=c.unit||'lb';
  const T=(kind,weight,html,col)=>({kind,weight:weight==null?null:weight,unit:weight==null?null:unit,html,col,text:html.replace(/<[^>]*>/g,'')});
@@ -69,18 +69,18 @@ function targetFor(name,sk){
  // v108: no RPE anywhere DJ can see — his standard is every working set to FAILURE at 5–6 reps
  return T('establish',null,`establish the weight <span style="color:${MU};font-weight:600">· to failure at 5–6 reps, +weight when you get 7</span>`,MU);
 }
-function targetLine(name){const t=targetFor(name);return t?`<div class="r" style="color:${t.col};font-weight:700;margin-top:2px">🎯 ${t.html}</div>`:''}
+function targetLine(name,sk){const t=targetFor(name,sk);return t?`<div class="r" style="color:${t.col};font-weight:700;margin-top:2px">🎯 ${t.html}</div>`:''}
 function exRow(e,idx){
  const id=day+sec+idx,isOn=!!done[id];
  if(e&&e._rm)return removedRowHtml(e,id); // v147: removed for today — a slim row with ↩ undo
- const rx=Array.isArray(e.rx)?(e.rx[phase]||e.rx[0]):(e.rx||''); // warmups carry their sets/reps in the name and have no rx array → render an empty prescription line, not "undefined"
+ const rx=Array.isArray(e.rx)?(e.rx[viewPhase]||e.rx[0]):(e.rx||''); // v163: the prescription follows the phase being looked at // warmups carry their sets/reps in the name and have no rx array → render an empty prescription line, not "undefined"
  const swap=canSwap(e); // v137: today's tab only, a programmed exercise
  const rm=!!(e&&e._cust)&&customRemovable(id); // v146: a custom workout's card, today, nothing logged on it yet
  const drop=canRemove(e); // v147: any card of an editable section on today's tab — one tap, undo on the row it leaves
  return `<div class="ex" id="ex-${id}">
  <div class="exh" onclick="tog('${id}')">
   ${chkBtn(id,isOn,e.n)}
-  <div class="exn"><div class="n">${e.n}</div><div class="r" style="color:${PHASES[phase]&&PHASES[phase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n)}${lastLine(id)}</div>
+  <div class="exn"><div class="n">${e.n}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}</div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}${swap?`<button type="button" class="swapbtn" aria-label="Swap ${escAttr(e.n)} for another exercise" onclick="event.stopPropagation();toggleSwap('${id}')">⇄</button>`:''}${rm?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from the custom workout" onclick="event.stopPropagation();removeCustomExercise('${id}')">✕</button>`:''}${drop?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from today" onclick="event.stopPropagation();removeExercise('${id}')">✕</button>`:''}<div class="car">▼</div></div>${swap?`<div class="swp" id="swap-${id}">${_swapOpen[id]?swapPickerHtml(id):''}</div>`:''}
  <div class="exb">
   ${diaKey(e)?dia(diaKey(e)):""}

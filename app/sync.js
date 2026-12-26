@@ -323,7 +323,7 @@ function gatherDeviceLogs(){
  const ls={};
  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
   if(k&&k.startsWith('dj-'))ls[k]=localStorage.getItem(k)}
- return {v:PUSH_PAYLOAD_V,pushedAt:new Date().toISOString(),seq:pushSeq+1,...(device?{device}:{}),day,sec,phase,done:{...done},ls}} // v3 (v156): + device; v2 (v122) dropped `tueMode`
+ return {v:PUSH_PAYLOAD_V,pushedAt:new Date().toISOString(),seq:pushSeq+1,...(device?{device}:{}),day,sec,phase:progPhase,done:{...done},ls}} // v163: `phase` is always the programme's phase // v3 (v156): + device; v2 (v122) dropped `tueMode`
 /* The server refuses a snapshot older than the one it holds (409 {state:'stale-seq', seq}) — this install's
    counter fell behind (a sendBeacon flush, a lost answer). Adopt max(stored, own) so the retry sends the
    next number, and retry once. v156: 409 {state:'foreign-device'} = the PC's mirror is pinned to another install

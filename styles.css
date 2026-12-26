@@ -117,6 +117,9 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .li{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:12px 14px;margin-bottom:7px;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.5}
 .note{background:#12100A;border:1px solid #6B4A00;border-radius:11px;padding:13px 15px;font-size:13.5px;color:#FDE68A;line-height:1.6;margin:10px 0}
 .pban{border-radius:11px;padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid}
+/* v163: the banner's line while a phase chip other than the programme's is shown */
+.pprev{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);color:var(--mu);font-size:12px}
+.pprevb{background:none;border:1px solid var(--bd);border-radius:8px;color:var(--cy);font-family:inherit;font-size:12px;font-weight:700;padding:4px 10px;margin-left:4px;min-height:32px}
 
 /* muscle map */
 .mm{display:flex;gap:14px;justify-content:center;padding:4px 0}

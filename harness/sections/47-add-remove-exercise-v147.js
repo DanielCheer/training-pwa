@@ -45,7 +45,7 @@ const probe1=`(function(){${PRE}
   {id:'w-1',date:T,day:wd,exercise:list[1].n,weight:50,sets:1,reps:6,ld:ldOf(list[1].n)}]));
  toggleAddPicker(AID);R.picker=html('addpk-'+AID);swapSearch(AID,true);
  pickSwap(AID,'list',_swapOpts[AID].list.indexOf(A));R.recA=rec();R.idsA=ids();R.seg1=html('segrow');R.cardA=html('content');
- R.rxA=(function(x){return Array.isArray(x)?(x[phase]||x[0]):''})(exLibrary().get(A).rx);R.tA=targetFor(A,SEC);R.dA=dayObj(wd).secs[SEC][N0];
+ R.rxA=(function(x){return Array.isArray(x)?(x[viewPhase]||x[0]):''})(exLibrary().get(A).rx);R.tA=targetFor(A,SEC);R.dA=dayObj(wd).secs[SEC][N0];
  document.getElementById('setw-'+P+N0).value='40';document.getElementById('setr-'+P+N0).value='6';addSet(P+N0);R.setA=loadWorkoutLog().slice(-1)[0];
  // 3. + New exercise from the add bar
  toggleAddPicker(AID);openUserExForm(AID,null);R.form=html('uxf-'+AID);

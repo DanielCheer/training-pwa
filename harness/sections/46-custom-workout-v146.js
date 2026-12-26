@@ -137,7 +137,7 @@ ok(R.inboxBadSame&&['c-cs-3','c-cs-4','c-cs-5','c-cs-6','c-cs-7'].every(x=>R.imp
 ok(R.tToday&&R.tToday.touchedSwap,'a custom-session for today re-renders the day');
 // a week later: the set logged in the custom workout drives that exercise's target and "last" line
 const later=run(MOD,2026,10,2,{seed:[...n.store],probe:`(function(){var R={},T=localDayKey(),wd=wdKeyOf(T),A=${JSON.stringify(R.A)};setDay(wd);
- R.top=lastTopSetByName(A);R.t=targetFor(A,'main');R.build=phase>=BUILD_PHASE;
+ R.top=lastTopSetByName(A);R.t=targetFor(A,'main');R.build=progPhase>=BUILD_PHASE;
  startCustom();addCustomExercise(A);R.card=document.getElementById('content').innerHTML;R.old=JSON.parse(localStorage.getItem('dj-custom-2026-10-26')||'null');return R})()`});
 if(later.fatal)ok(false,'the later run threw '+later.fatal.split('\n')[0]);
 else{const L=later.probe;

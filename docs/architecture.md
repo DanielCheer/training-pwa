@@ -59,7 +59,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `data/overrides.js` | dated one-off schedule changes (`WEEK_OVERRIDES`) |
 | `data/seed.js` | first-open localStorage seed (the demo's history; `null` for a real install) |
 | `app/diagrams.js` | the stick-figure diagram library, the tween engine, the muscle map |
-| `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase |
+| `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase (v163: `progPhase`, where the programme is, set only by `resolveWeek` and read by targets, the summary context, the push and the timeline; `viewPhase`, the phase chip being looked at, read only by the phase row, the banner's "Preview" line and the cards' prescription text) |
 | `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV, Sheet sync, End Workout |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos), drafts, the status strip, Meal History |
 | `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |

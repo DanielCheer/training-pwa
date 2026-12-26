@@ -7,7 +7,7 @@
 module.exports=async({run,ok,MOD})=>{
 console.log('\n=== P56. A guardrail hold stays a hold after the lift has history (v161) ===');
 const probe=`(function(){var R={holds:[],plain:null};
- phase=BUILD_PHASE;
+ progPhase=BUILD_PHASE;
  var Y=fmtDayKey(new Date(Date.now()-864e5));
  var mk=function(name,w,r){var ld=ldOf(name);return {id:'w-h-'+name,date:Y,day:wdKeyOf(Y),exercise:name,weight:w,sets:1,reps:r,ld:ld,unit:(LOAD_TYPES[ld]&&LOAD_TYPES[ld].unit)||'lb'}};
  var at=function(name,hist){localStorage.setItem('dj-workout-log',JSON.stringify(hist?[hist]:[]));var t=targetFor(name,'main');return t&&{kind:t.kind,weight:t.weight,text:t.text}};

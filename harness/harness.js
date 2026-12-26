@@ -45,7 +45,7 @@ console.log('data: '+(OVERLAY?'private overlay '+OVERLAY:'demo (repo data/)')+' 
    its capture lands on the result as .<key>. Order = EPI_ORDER, whatever order the flags are given. */
 const SHARED_EPI=`;(function(){
  var cap={};
- cap.phase=phase;
+ cap.phase=typeof progPhase!=='undefined'?progPhase:phase; // v163 split the phase; the v119 baseline (ORIG) still has the single phase global
  cap.todayKey=todayKey();cap.localDayKey=localDayKey();
  cap.phasesD=PHASES.map(function(p){return p.d});
  cap.dayT=(typeof DAY_TARGETS!=='undefined')?DAY_TARGETS:null; // v104: Fuel-tab assertions derive from these
@@ -80,7 +80,7 @@ const FMT_EPI=`;(function(){var c={};
 const T8_EPI=`;(function(){var c={};
  c.buildPhase=(typeof BUILD_PHASE!=='undefined')?BUILD_PHASE:null;
  c.buildStart=(typeof BUILD_START!=='undefined')?BUILD_START:null;
- c.phase=phase;c.wkNow=wkNow;
+ c.phase=typeof progPhase!=='undefined'?progPhase:phase;c.wkNow=wkNow;
  function secHTML(dk,sk){try{setDay(dk);setSec(sk);return document.getElementById('content').innerHTML}catch(e){return 'ERR:'+e}}
  c.tueMain=secHTML('tue','main');
  c.satMain=secHTML('sat','main');
