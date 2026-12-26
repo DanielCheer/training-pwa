@@ -48,6 +48,8 @@
 
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);overscroll-behavior-y:contain;touch-action:manipulation;-webkit-font-smoothing:antialiased}
+/* v191: touch-action is not inherited, and iOS applies double-tap zoom per tapped element; every element opts out (pinch zoom still works) */
+*,*::before,*::after{touch-action:manipulation}
 body{padding-bottom:calc(140px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}/* v172: the last card scrolls clear of the nav AND the floating timer */
 /* Form controls are 16px everywhere: iOS Safari auto-zooms the page when a control under 16px gets
    focus, and a page left zoomed pans sideways. Sizes live here only, never inline on a control. */

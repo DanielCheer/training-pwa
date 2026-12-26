@@ -2,6 +2,11 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v191 (upload page part needs a serve.py restart)
+
+- Double-tapping no longer zooms the app. `touch-action:manipulation` was only on `html,body`; it is not inherited and iOS picks double-tap zoom per tapped element, so it now applies to every element (`*,*::before,*::after`) in `styles.css` and on the upload page. Pinch zoom still works.
+- Tests: `tests/test_no_double_tap_zoom.py` (fails on v190, passes now).
+
 ## v190 (serve.py restart for the push cap's source; the value is unchanged)
 - Dead code: the one-time `dj-foodlog-imported` migration (the phone's mirror has no such key), the `preset` id a
   shake chip wrote and nothing read, and renderContent's empty-section branch (an empty section has no tab, so it
