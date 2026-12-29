@@ -72,6 +72,19 @@ function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS
  const o=loadHomeOpen(),v=!!el.open;if(o[k]===v)return; // applyHomeOpen's own toggles write nothing new
  o[k]=v;lsSet('dj-home-open',JSON.stringify(Object.fromEntries(HOME_SECS.filter(s=>typeof o[s]=='boolean').map(s=>[s,o[s]]))))}
 applyHomeOpen();
+/* v200: Home's Licences line — each credit from FORM3D.credits in words (always, offline too), and its licence text
+   loaded on request from the file that ships with it (FORM3D.base + file). The text is escaped, never markup. */
+function licencesHtml(){return FORM3D.credits.map((c,i)=>`<div class="licrow"><div><b>${escHtml(c.name)}</b> — ${escHtml(c.what)}</div>
+ <div class="small">${escHtml(c.licence)} licence · © ${escHtml(c.year)} ${escHtml(c.holder)}</div>
+ <button type="button" class="efno" aria-expanded="false" id="licb-${i}" onclick="showLicence(${i})">Show the licence text</button><pre class="lictext" id="lict-${i}" hidden></pre></div>`).join('')}
+function renderLicences(){const el=$("licenceList");if(el)el.innerHTML=licencesHtml()}
+function showLicence(i){const c=FORM3D.credits[i],pre=$("lict-"+i),b=$("licb-"+i);if(!c||!pre)return Promise.resolve(null);
+ if(!pre.hidden){pre.hidden=true;if(b)b.setAttribute('aria-expanded','false');return Promise.resolve(null)}
+ pre.hidden=false;if(b)b.setAttribute('aria-expanded','true');pre.textContent='Loading…';
+ return fetch(FORM3D.base+c.file).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})
+  .then(t=>{pre.textContent=t;return t})
+  .catch(e=>{pre.textContent='Could not load the licence text ('+String(e&&e.message||e)+'). It ships as '+FORM3D.base+c.file+'.';return null})}
+renderLicences();
 migrateSetLoadFields();retireSheetKeys(); // v176: once, before the first render reads the log
 renderBW();
 renderWorkoutStats();

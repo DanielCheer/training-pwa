@@ -310,6 +310,27 @@ def live_type(rel):
             return types.get(os.path.splitext(rel)[1].lower(), 'application/octet-stream')
     return None
 
+# v200: the 3D form demos (vendor/form3d/: the vendored player + three.js, the licence texts, and the asset pack that
+# tools/form3d-fetch.py writes into data/). The one served tree deeper than one file: at most FORM3D_DEPTH path segments
+# after vendor/form3d/, each [A-Za-z0-9._-]+ not starting with a dot, and only the kinds in FORM3D_TYPES, each with its
+# one Content-Type (a .html or anything else is a 404, never served). Revalidated (no-cache): the paths do not carry the
+# pinned commit, so an immutable HTTP cache would outlive a pin change; the app's own offline copy is the service
+# worker's form3d cache, which is named from the commit (v202).
+FORM3D_DIR   = 'vendor/form3d/'
+FORM3D_DEPTH = 3
+FORM3D_TYPES = {'.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.bin': 'application/octet-stream',
+                '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8'}
+FORM3D_SEG   = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9._-]*')
+
+def form3d_type(rel):
+    """The Content-Type of a servable vendor/form3d/ path, else None (not servable)."""
+    if not rel.startswith(FORM3D_DIR):
+        return None
+    segs = rel[len(FORM3D_DIR):].split('/')
+    if not (1 <= len(segs) <= FORM3D_DEPTH and all(FORM3D_SEG.fullmatch(x) for x in segs)):
+        return None
+    return FORM3D_TYPES.get(os.path.splitext(segs[-1])[1])
+
 def overlay_active():
     return os.path.isdir(os.path.join(PRIVATE_DIR, 'data'))
 
@@ -328,7 +349,7 @@ def public_rel(raw_path):
         name = rel[len(d):]
         if rel.startswith(d) and name and '/' not in name and not name.startswith('.'):
             return rel
-    return None
+    return rel if form3d_type(rel) else None
 
 class Handler(SimpleHTTPRequestHandler):
     # HTTP/1.1: the phone reuses one TLS-proxied connection for the shell's ~18 files instead of one per
@@ -365,7 +386,8 @@ class Handler(SimpleHTTPRequestHandler):
         return os.path.join(APP_DIR, *rel.split('/')) if rel else APP_DIR
 
     def guess_type(self, path):
-        return live_type(self._rel or '') or super().guess_type(path)
+        rel = self._rel or ''
+        return live_type(rel) or form3d_type(rel) or super().guess_type(path)
 
     def do_GET(self):
         if not self._begin():
@@ -420,7 +442,8 @@ class Handler(SimpleHTTPRequestHandler):
             # app/*.js, data/*.js (and styles.css) are shell too: a heuristically-cached data/program.js
             # would pair a new index.html with an old program (or demo data with the private overlay).
             if (rel == '' or rel.endswith('.html') or rel in ('sw.js', 'manifest.json')
-                    or rel.startswith('app/') or rel.startswith('data/') or rel.endswith('.css')):
+                    or rel.startswith('app/') or rel.startswith('data/') or rel.endswith('.css')
+                    or rel.startswith(FORM3D_DIR)):   # v200: the 3D tree (see FORM3D_DIR)
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
             elif rel in ('money.json', os.path.basename(WP['car'].state)):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
                 self.send_header('Cache-Control', 'no-store')

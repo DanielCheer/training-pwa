@@ -23,10 +23,13 @@ EXPECTED='^(\.gitattributes|\.gitignore|\.github/workflows/(ci|pages)\.yml|CHANG
 EXPECTED+='|index\.html|styles\.css|sw\.js|manifest\.json|app/[a-z]+\.js|data/(profile|program|overrides|seed)\.js'
 EXPECTED+='|icons/[a-z0-9-]+\.png|docs/[a-z-]+\.md|docs/img/[a-z-]+\.png|docs/verification/v[0-9]+-v[0-9]+\.md'
 EXPECTED+='|harness/harness\.js|harness/draft-calibration\.py|harness/baseline/demo\.json|harness/sections/[0-9]{2}-[a-z0-9-]+\.js'
-EXPECTED+='|tests/(conftest|test_[a-z_]+)\.py|tools/(precommit-pii|audit-public)\.sh|tools/(device-pin|check-claude-sandbox)\.py|tools/hooks/pre-commit'
+EXPECTED+='|tests/(conftest|test_[a-z0-9_]+)\.py|tools/(precommit-pii|audit-public)\.sh|tools/(device-pin|check-claude-sandbox)\.py|tools/hooks/pre-commit'
+# v200: the 3D form demos' vendored code, licences and pin (the asset pack, vendor/form3d/data/, is gitignored and forbidden)
+EXPECTED+='|vendor/form3d/(player/[a-z]+\.js|three/(three\.core|three\.module|OrbitControls)\.js|LICENSE-[a-z0-9]+\.txt|pin\.json|README\.md)|tools/form3d-(fetch\.py|vendor\.mjs)'
 EXPECTED+='|(serve|server-watchdog|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common|pin_common|worker_common|inbox)\.py|budget-apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt|constraints\.txt)$'
 FORBIDDEN='(^|/)private/|device-logs|shared-log\.json|server-synced\.json|autofill-state|draft-state|summary-state|car-state|car-photos|food-photos/|videos/|exports/'
 FORBIDDEN+='|\.log$|\.lock$|food-defaults|index\.orig\.html|(^|/)\.env|\.db$|\.key$|\.pem$|server\.json$|upload-budget'
+FORBIDDEN+='|^vendor/form3d/data/'
 if [ "$MODE" = --staged ]; then
   files=$(git diff --cached --name-only --diff-filter=ACMR)
   unexpected=$(echo "$files" | grep -v '^$' | grep -vE "$EXPECTED" || true)

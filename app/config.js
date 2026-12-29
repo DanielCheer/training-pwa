@@ -42,7 +42,8 @@ const SHARED=/*SHARED-BEGIN*/{
  "DRAFT_BIAS_MIN_N":5,
  "IMPORTED_KEY":"dj-shared-imported-ids",
  "INBOX_STATUS_KEY":"dj-inbox-status",
- "SUMMARY_LIMITS":{"items":4,"chars":240}
+ "SUMMARY_LIMITS":{"items":4,"chars":240},
+ "FORM3D_ID_PATTERN":"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 }/*SHARED-END*/;
 /* ── Set-logging load types ─────────────────────────────────────────────────
    Every exercise is classified by HOW it's loaded so the log form captures the
@@ -293,6 +294,19 @@ function gameConfigProblems(G){const out=[],num=(v,p)=>{if(!(typeof v=='number'&
   if(c&&c.bwFrac!=null&&!(typeof c.bwFrac=='number'&&c.bwFrac>0&&c.bwFrac<=1))out.push(w+'.bwFrac must be in (0, 1]');
   if(c&&c.hands!=null&&!(Number.isInteger(c.hands)&&c.hands>=1))out.push(w+'.hands must be a whole number >= 1')});
  return out}
+/* v200: the 3D form demos (Part B of plan v194-game-3d). The vendored player, three.js and the licence texts live under
+   FORM3D.base (vendor/form3d/, committed); the asset pack (clips, bodies, skin, equipment) is fetched by
+   tools/form3d-fetch.py into FORM3D.base + 'data/' (gitignored) and never committed. sex: the body the pack holds (the
+   owner's decision 12/29: male only; tools/form3d-fetch.py SEX must agree, pinned by tests/test_form3d_pin.py).
+   credits: what Home's Licences line shows, each with the MIT text that ships with the files (FORM3D.base + file). The
+   upstream's name is attribution only: its name and logo are not part of its licence, so the app never brands with
+   them. FORM3D_ID_RX (SHARED: inbox.py and the fetch tool read the same pattern) = what a catalogue id looks like. */
+const FORM3D={base:'vendor/form3d/',sex:'male',
+ credits:[{what:'3D exercises, players and body models',name:'TalktoFit 3D Exercises',holder:'Mustafa Cihat Aykaş',year:'2026',licence:'MIT',file:'LICENSE-talktofit.txt'},
+  {what:'Gym machines, benches and cable towers in the 3D demos',name:'gym3d',holder:'devteamdrew',year:'2026',licence:'MIT',file:'LICENSE-gym3d.txt'},
+  {what:'The 3D renderer',name:'three.js',holder:'three.js authors',year:'2010–2026',licence:'MIT',file:'LICENSE-three.txt'}]};
+const FORM3D_ID_PATTERN=SHARED.FORM3D_ID_PATTERN,FORM3D_ID_RX=new RegExp(FORM3D_ID_PATTERN);
+
 /* A config with a problem turns the game off (its cards say so) instead of throwing mid-boot: the banner names it. */
 const GAME_PROBLEMS=gameConfigProblems(GAME),GAME_OK=!GAME_PROBLEMS.length;
 GAME_PROBLEMS.forEach(m=>cfgFail(m));

@@ -1,0 +1,61 @@
+{
+ "code": {
+  "LICENSE-gym3d.txt": {
+   "sha256": "4ecfd208cb0529e99a8865a7977683647a2d0e10dff4783449c07513e1c34cd5",
+   "size": 1068
+  },
+  "LICENSE-talktofit.txt": {
+   "sha256": "7e6bfd79d84a38822a178600383599a302d0ad5b84738d9fd6024630c1241a90",
+   "size": 1077
+  },
+  "LICENSE-three.txt": {
+   "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+   "size": 1081
+  },
+  "player/asset.js": {
+   "sha256": "bf31b7ff5dd5f53663a6a98fc8da345b06096a0777e6314dbdadc68f36c6b8a8",
+   "size": 2656
+  },
+  "player/index.js": {
+   "sha256": "17b588164b4aa368739f2391af12ed0b9adfd777763d2d1fbd34b5b5788f3b9e",
+   "size": 21199
+  },
+  "player/paint.js": {
+   "sha256": "d702902be1cfb91d865e912aafb99e94d531270120bed707e7ce9f22e6a2d30b",
+   "size": 2771
+  },
+  "player/skin.js": {
+   "sha256": "c03569b330dbbfc12322de10fc215e33e6af4c5c7399d73b6e28c3f8587ef6d9",
+   "size": 14071
+  },
+  "three/OrbitControls.js": {
+   "sha256": "6a07fcb47f668ed8de06761abb566aaf7ddb02010b839daf0901cb3e8415d465",
+   "size": 41020
+  },
+  "three/three.core.js": {
+   "sha256": "d1b39908842386771ba74ea324af1e0e9778f9c3667a95fb2e4bef07038519a7",
+   "size": 1500994
+  },
+  "three/three.module.js": {
+   "sha256": "39285d39d35cc2200d6f702a4ecdd72289ee905fdc47efee823b3b254221e25d",
+   "size": 675006
+  }
+ },
+ "commit": "61230a8e997d0199d31db7978fc77ba22f13c1dd",
+ "files": {
+  "data/catalog.json": {
+   "sha256": "6f76d020a64d360a202e578e2f2d1a3e9006670de1d86e687110161da9a30508",
+   "size": 422136
+  },
+  "data/skins/male.jpg": {
+   "sha256": "69a9465992434333a81b7bb52f1b449f0ac1d00bdc8b016fdad604293d936af3",
+   "size": 752393
+  }
+ },
+ "repo": "cihataykas/talktofit-3d-exercises",
+ "three": {
+  "integrity": "sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==",
+  "tarball": "https://registry.npmjs.org/three/-/three-0.188.0.tgz",
+  "version": "0.188.0"
+ }
+}

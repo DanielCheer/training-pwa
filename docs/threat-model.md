@@ -46,6 +46,13 @@ served as `text/html`: a page uploaded as a "video" would have run on the app's 
 its own types (`LIVE_TYPES`: JPEG photos; MP4 / M4V / MOV videos), anything else there as
 `application/octet-stream`; `/upload-video` refuses any other extension (`415`); and every response carries
 `X-Content-Type-Options: nosniff`.
+v200: one served tree is deeper than one file, `vendor/form3d/` (the 3D demos' vendored code, licence texts and the
+fetched asset pack): at most three path segments below it, each `[A-Za-z0-9._-]+` not starting with a dot, and only
+`.js`, `.json`, `.bin`, `.jpg` and `.txt`, each with its one `Content-Type` (`FORM3D_TYPES`; anything else, a `.html`
+included, is a 404). Everything in it is third-party public material; the asset pack is written only by
+`tools/form3d-fetch.py`, which keeps every byte equal to a SHA-256 pin and, for a new pin line, to upstream's git blob
+at the pinned commit (the supply-chain control: a moved tag or a tampered download cannot reach the phone). The tree is
+revalidated (`no-cache`), never `immutable`, because its paths do not carry the commit.
 
 **2b. DNS rebinding (v178).** A page on another site whose DNS name is pointed at this PC would be same-origin with
 itself and could read the app. Every request's `Host` must name loopback (`127.0.0.1`, `localhost`, `::1`) or the

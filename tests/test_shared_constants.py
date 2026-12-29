@@ -21,7 +21,8 @@ import pin_common   # noqa: E402
 CFG = REPO / 'app' / 'config.js'
 SRC = CFG.read_text(encoding='utf-8')
 SHARED_KEYS = {'LOAD_TYPES', 'BW_MAX', 'SECTIONS', 'FOOD_DAY_ROLL_HOUR', 'FOOD_BACKDATE_DAYS', 'MACROS', 'NUTRIENTS', 'PUSH_MAX_BYTES',
-               'DRAFT_BIAS_MIN_N', 'IMPORTED_KEY', 'INBOX_STATUS_KEY', 'SUMMARY_LIMITS'}
+               'DRAFT_BIAS_MIN_N', 'IMPORTED_KEY', 'INBOX_STATUS_KEY', 'SUMMARY_LIMITS',
+               'FORM3D_ID_PATTERN'}   # v200: a catalogue id (the app, inbox.py and tools/form3d-fetch.py)
 
 
 def js_list(name):

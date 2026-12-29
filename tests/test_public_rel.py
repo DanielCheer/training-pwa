@@ -213,3 +213,51 @@ def test_host_name_parses_every_spelling():
     assert serve.host_name('a.b:1') == 'a.b' and serve.host_name('[::1]:80') == '::1' and serve.host_name('A.B') == 'a.b'
     assert serve.host_name(None) is None and serve.host_name('') is None and serve.host_name('a b') is None
     assert serve.host_name('a:b:c') is None and serve.host_name('[zz]') is None
+
+
+# ---------- v200: the 3D form demos' tree (vendor/form3d/) ----------
+
+FORM3D_OK = ['/vendor/form3d/data/clips/x-male.bin', '/vendor/form3d/data/index.json', '/vendor/form3d/player/index.js',
+             '/vendor/form3d/three/three.module.js', '/vendor/form3d/LICENSE-gym3d.txt', '/vendor/form3d/data/skins/male.jpg',
+             '/vendor/form3d/data/rigs/body-grip-male.json', '/vendor/form3d/data/equipment/gym-bench_flat.bin',
+             '/vendor/%66orm3d/player/index.js']
+FORM3D_REFUSED = ['/vendor/form3d/../../device-logs.json', '/vendor/form3d/data/../../../serve.py',
+                  '/vendor/form3d/data/clips/../../../../device-logs.json', '/vendor/form3d/.hidden.js',
+                  '/vendor/form3d/data/.up.bin', '/vendor/form3d/data/clips/.x.bin', '/vendor/form3d/data/a/b/c.bin',
+                  '/vendor/form3d/x.html', '/vendor/form3d/data/clips/x.html', '/vendor/form3d/README.md',
+                  '/vendor/form3d/data/x.py', '/vendor/form3d/data/clips/x.BIN', '/vendor/form3d/', '/vendor/form3d',
+                  '/vendor/form3d/data/', '/vendor/form3d/data', '/vendor/form3d/player', '/vendor/', '/vendor/x.js',
+                  '/vendor/other/x.js', '/vendor/form3d/data/clips/x y.bin', '/vendor/form3d/data/clips/x%20y.bin']
+
+
+@pytest.mark.parametrize('path', FORM3D_OK)
+def test_the_form3d_tree_serves_its_kinds_three_levels_deep(path):
+    assert serve.public_rel(path) is not None, path
+
+
+@pytest.mark.parametrize('path', FORM3D_REFUSED)
+def test_the_form3d_tree_refuses_everything_else(path):
+    assert serve.public_rel(path) is None, path
+
+
+def test_form3d_files_are_served_with_their_one_type_and_revalidated(app):
+    files = {'vendor/form3d/data/clips/x-male.bin': b'TTF1', 'vendor/form3d/data/index.json': b'{}',
+             'vendor/form3d/player/index.js': b'export {}', 'vendor/form3d/LICENSE-three.txt': b'MIT',
+             'vendor/form3d/data/skins/male.jpg': b'\xff\xd8', 'vendor/form3d/x.html': b'<script>alert(1)</script>'}
+    for rel, b in files.items():
+        f = app / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b)
+    srv = serve_dir(app)
+    try:
+        want = {'vendor/form3d/data/clips/x-male.bin': 'application/octet-stream', 'vendor/form3d/data/index.json': 'application/json',
+                'vendor/form3d/player/index.js': 'text/javascript; charset=utf-8', 'vendor/form3d/LICENSE-three.txt': 'text/plain; charset=utf-8',
+                'vendor/form3d/data/skins/male.jpg': 'image/jpeg'}
+        for rel, ctype in want.items():
+            status, h, body = get_full(srv, '/' + rel)
+            assert (status, h['Content-Type'], body) == (200, ctype, files[rel]), rel
+            assert h.get('Cache-Control') == 'no-cache, must-revalidate', rel   # paths do not carry the commit: never immutable
+        assert get_full(srv, '/vendor/form3d/x.html')[0] == 404
+        assert get_full(srv, '/vendor/form3d/data/')[0] == 404, 'no folder listing'
+    finally:
+        srv.shutdown(); srv.server_close()

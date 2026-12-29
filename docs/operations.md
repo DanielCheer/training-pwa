@@ -251,6 +251,23 @@ python inbox.py add '<entry JSON>'
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.
 
+## The 3D form demos' assets (v200)
+
+The exercise cards' 3D demos need an asset pack the repository does not carry (third-party binaries, `vendor/form3d/README.md`).
+On the PC that serves the app, from the app folder:
+
+```
+python tools/form3d-fetch.py --update-pin    # after the program's FORM3D_BY_NAME (or a custom exercise's form3d) changed
+python tools/form3d-fetch.py                 # any time: fetch what is missing, verify everything, drop what is unmapped
+python tools/form3d-fetch.py --check         # verify only, no network
+```
+
+It downloads from the pinned upstream commit only (`vendor/form3d/pin.json`), writes `vendor/form3d/data/` (gitignored)
+and its `index.json`, which the app reads to know what is installed. A refused file (`not pinned`, `do not match the
+pin`, `not the git blob`) is never written. New pin lines go to `vendor/form3d/pin.json` (the demo program's files) or
+`private/form3d-pin.json` (the rest); review them. `serve.py` needs a restart once after v200 (the `vendor/form3d/`
+tree rule); the pack itself needs none.
+
 ## Dependencies (R1)
 
 - The runtime is the standard library. Pillow is optional, imported only when `draft-food.py` drafts a photo

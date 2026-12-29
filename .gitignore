@@ -43,3 +43,6 @@ __pycache__/
 node_modules/
 Thumbs.db
 .DS_Store
+
+# v200: the 3D form demos asset pack (tools/form3d-fetch.py; third-party binaries, never committed)
+vendor/form3d/data/

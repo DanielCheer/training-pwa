@@ -237,3 +237,29 @@ that lift's live target to "go up". Rehab is a quest of its own so the game pays
 as much as for progress, and never suggests progress on a held lift. An uncounted day is unknown, not low: it earns
 nothing rather than a guess (errors are never data).
 
+## One vendored module: the 3D player (v200)
+
+**Context.** The owner asked for 3D form demos on the exercise cards. A maintained MIT library exists
+(`cihataykas/talktofit-3d-exercises`): a web player in TypeScript on three.js, and a custom binary format for 682
+exercises. Writing a skinned-mesh renderer from scratch is not a reasonable alternative.
+
+**Decision.** One scoped exception to "No framework, no bundler, no dependencies": the upstream player, converted to
+plain ES modules by `tools/form3d-vendor.mjs` (Node's built-in type stripping, nothing installed), and three.js 0.188.0
+(its own files, unmodified but for one import path), committed under `vendor/form3d/` at a **pinned full commit SHA**.
+It is loaded only on demand (`import()` when a card's 3D button is tapped), never at boot and never in the shell; our
+own code stays classic scripts with no build step. The binary assets are **not** committed: `tools/form3d-fetch.py`
+(standard library) downloads exactly the subset the program maps into the gitignored `vendor/form3d/data/`, every byte
+checked against a SHA-256 pin (`vendor/form3d/pin.json` for the demo, `private/form3d-pin.json` for the owner's other
+files), and a new pin line is admitted only when its bytes are upstream's git blob at the commit. The phone fetches
+everything from `serve.py`; there is no CDN at runtime.
+
+**Why.** The feature is additive and removable (delete `vendor/form3d`, the mapping and one module). Pinning the commit
+and hashing every file means an upstream change, a moved tag or a tampered download can never reach the phone, and a
+hand edit of the vendored output fails `tests/test_form3d_pin.py`. Not committing the ~35 MB of AI-generated body
+models keeps their open provenance question (upstream issue #12) upstream's, and keeps third-party binaries out of
+this repository's history.
+
+**Cost.** ~2.2 MB of unminified three.js (0.188 ships no minified build, and minifying would need a tool we don't
+install) on the first demo opened; a fresh clone has no demos until the fetch runs; re-vendoring is a documented
+four-step procedure (`vendor/form3d/README.md`).
+
