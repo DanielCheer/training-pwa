@@ -24,10 +24,12 @@ function incFor(name){const tg=TARGETS[name]||{},c=LOAD_TYPES[ldOf(name)]||{};
    counts toward a set total. An entry without `wu` is a working set (no migration). This is the one predicate every
    such read uses; summary_common.is_work_set is the PC's copy of it. */
 function isWorkSet(e){return !!e&&e.wu!==true}
-function lastTopSetByName(name){
- const today=workoutDayKey(),timed=isTimed(name);
+/* v198: `before` / `log` (optional) read the history as of a date — the weekly quests ask what a lift's target was on
+   that week's Monday, so a quest does not change mid-week when a set moves the target. */
+function lastTopSetByName(name,before,log){
+ const today=before||workoutDayKey(),timed=isTimed(name);
  // a hold's history is its TIMED rows (old reps-logged holds stay history, not a target); a lift's is its weighted rows; never a warm-up (v152)
- const prior=loadWorkoutLog().filter(e=>isWorkSet(e)&&e.exercise===name&&e.date<today&&(timed?e.sec!=null:e.weight!=null));
+ const prior=(log||loadWorkoutLog()).filter(e=>e&&isWorkSet(e)&&e.exercise===name&&e.date<today&&(timed?e.sec!=null:e.weight!=null));
  if(!prior.length)return null;
  const d=prior.reduce((m,e)=>e.date>m?e.date:m,prior[0].date); // latest prior session
  return prior.filter(e=>e.date===d)
@@ -36,7 +38,7 @@ function lastTopSetByName(name){
 /* v144: targetFor(name, sk) is the target as DATA — {kind, weight, unit, text, html, col} or null — so the PC's
    workout summary reads the same rule the card shows (writeWorkoutCtx). kind: 'beat-reps' | 'go-up' | 'hold' |
    'seed' | 'establish' | 'time'. targetLine wraps it; its HTML is byte-identical to the pre-v144 one. */
-function targetFor(name,sk){
+function targetFor(name,sk,asOf){ // v198: asOf {before, log} = the target as of that date (lastTopSetByName)
  // v163: the PROGRAMME's phase, never the chip being looked at; sk = the section the lift is in (callers pass it)
  if(progPhase<BUILD_PHASE)return null;              // BEFORE Build (P1 Foundation) = pure feel-out week, no numbers yet
  const inBuild=(progPhase===BUILD_PHASE);           // seeds RAMP during Build; AFTER Build (Peak/Taper/in-season) they show as static working-weight references (the ramp `w` clamps to the last Build week below, so a seeded lift shows its final-Build number as the reference)
@@ -48,7 +50,7 @@ function targetFor(name,sk){
  /* v161 (decision 5): a guardrail hold is a reason NOT to progress, not a starting number, so it wins over logged
     history until it is removed from TARGETS (that is where the decision to end it belongs). With history it holds the
     last top weight; without, its seed (or "establish light"). It never returns go-up / beat-reps. */
- const hist=lastTopSetByName(name);
+ const hist=asOf?lastTopSetByName(name,asOf.before,asOf.log):lastTopSetByName(name);
  if(tg&&tg.hold){
   const hw=hist?hist.weight:tg.t0;
   return T('hold',hw,(hw!=null?'hold ~'+fmtTarget(name,hw):hist?'hold steady':'establish light')

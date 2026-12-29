@@ -72,7 +72,7 @@ const probe=`(function(){var R={},J=JSON.stringify,t=function(k,f){try{R[k]=f()}
  t('det',function(){var log=base.concat(many(D,'V195 Bar',100,6,3),weekOf(3,2));var o={bw:[{d:D,w:150}],cardio:[{date:D,activity:'Sauna',min:10}]};return J(ev(log,'2030-12-31',o))===J(ev(log,'2030-12-31',o))&&ev(log,'2030-12-31',o).length>0});
  // the live state reads the phone's keys; the card renders it
  t('live',function(){var log=base.concat(many(D,'V195 Bar',100,6,3));localStorage.setItem('dj-workout-log',J(log));localStorage.setItem('dj-bw-log','[]');localStorage.setItem('dj-cardio-log','[]');
-  var g=gameNow('2030-03-06'),c=gameCompute({log:log,bw:[],cardio:[]},'2030-03-06');
+  var g=gameNow('2030-03-06'),c=gameCompute({log:log,bw:[],cardio:[],food:gameFoodDays()},'2030-03-06'); // v198: + the food days (protein XP)
   renderProgressCard();var h=document.getElementById('progressCard').innerHTML;openXpLedger();var h2=document.getElementById('progressCard').innerHTML;
   localStorage.setItem('dj-workout-log',J(log.slice(0,-1)));var g2=gameNow('2030-03-06');
   return {same:g.xp===c.xp&&J(g.events)===J(c.events),xp:g.xp,lower:g2.xp,card:h.replace(/<[^>]*>/g,'|').replace(/\\s+/g,' ').replace(/\\|+/g,'|'),h2:h2.replace(/<[^>]*>/g,'|').replace(/\\s+/g,' ').replace(/\\|+/g,'|').slice(0,400),ledgerShut:/id="xpLedger" hidden/.test(h),ledger:/PR · V195 Bar/.test(h2)&&/3 sets · V195 Bar/.test(h2)&&/aria-expanded="true"/.test(h2)}});
@@ -107,7 +107,7 @@ ok(Array.isArray(R.noPlan)&&R.noPlan[0].planned===0&&R.noPlan[1]===2&&J(R.noPlan
 ok(Array.isArray(R.del)&&R.del[1]<R.del[0],'deleting a set lowers the XP ('+J(R.del)+')');
 ok(R.det===true,'the same inputs give identical events (run twice)');
 const L=R.live||{};
-ok(L.same===true&&L.lower<L.xp,'gameNow reads the phone\'s three logs (= gameCompute on them) and a deleted set lowers it at once ('+J([L.xp,L.lower])+')');
+ok(L.same===true&&L.lower<L.xp,'gameNow reads the phone\'s three logs and its food days (= gameCompute on them) and a deleted set lowers it at once ('+J([L.xp,L.lower])+')');
 ok(/\|The Forge\|/.test(L.card||'')&&/Level \d+/.test(L.card||'')&&/XP to Level \d+/.test(L.card||'')&&/week streak/.test(L.card||'')&&/This week: \d+ of \d+ training day/.test(L.card||'')&&/PRs? /.test(L.card||''),'the Progress card says the level, the XP to the next level, the streak, this week\'s training days and the PRs in words ('+J(L.card).slice(0,260)+')');
 ok(L.ledgerShut===true&&L.ledger===true,'the XP ledger is shut until tapped; open, it says why each XP was earned ('+J([L.ledgerShut,L.ledger,L.h2])+')');
 // a broken GAME config is a CONFIG ERROR

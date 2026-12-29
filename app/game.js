@@ -51,7 +51,7 @@ function levelOf(xp){let L=1;while(levelNeed(L+1)<=xp)L++;
  const floor=levelNeed(L),next=levelNeed(L+1);return {level:L,xp,floor,next,into:xp-floor,need:next-floor}}
 
 /* The order events sort in on one date (a stable, readable ledger). */
-const GAME_KIND_ORDER=['set','session','pr','newWeight','activity','weighIn','week'];
+const GAME_KIND_ORDER=['set','session','pr','newWeight','activity','weighIn','proteinDay','quest','week'];
 
 /* The whole derived state for (src, today): {events, xp, level, streak, prs, weeks}. One pass; every exported reader
    below goes through it. */
@@ -101,12 +101,63 @@ function gameCompute(src,today){
  // weigh-in: one per week that has one, on its first weigh-in; the number on the scale never matters
  const wkW=new Map();bw.filter(e=>e.d<=today).forEach(e=>{const k=weekKeyOf(e.d);if(!wkW.has(k))wkW.set(k,e)});
  wkW.forEach(e=>push({date:e.d,kind:'weighIn',xp:X.weighIn,ref:e.d,w:e.w}));
+ // v198 protein: a food day whose meals are ALL counted (none pending, so no draft) with protein at the day's floor
+ // less the verdict's slack. An uncounted day earns nothing: an error or a guess never becomes XP.
+ const pFloor=DAY_TARGETS.p[0]-PROFILE.verdict.proteinShortG;
+ (Array.isArray(src&&src.food)?src.food:[]).filter(f=>f&&cut(f.d)&&f.n>0&&f.pend===0&&f.p>=pFloor).sort((a,b)=>a.d<b.d?-1:1)
+  .forEach(f=>push({date:f.d,kind:'proteinDay',xp:X.proteinDay,ref:f.d,p:f.p}));
  // the weekly streak, replayed from the first logged week: kept / shielded / broken / running / no plan
  const streak=gameStreak(trainDays,dates.length?dates[0]:null,today,push);
+ // v198 weekly quests, every week from the first logged one: a done quest pays xp.quest on the day it was done
+ let quests=null;
+ if(dates.length)for(let wk=weekKeyOf(dates[0]),cur=weekKeyOf(today);wk<=cur;wk=addDaysKey(wk,7)){
+  const qs=weekQuests(wk,log,bw,trainDays,prs,today);
+  qs.forEach(q=>{if(q.done)push({date:q.date,kind:'quest',xp:X.quest,ref:wk+':'+q.id,text:q.text})});
+  if(wk===cur)quests=qs}
+ if(!quests)quests=weekQuests(weekKeyOf(today),log,bw,trainDays,prs,today);
  events.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:GAME_KIND_ORDER.indexOf(a.kind)-GAME_KIND_ORDER.indexOf(b.kind));
  const xp=events.reduce((s,e)=>s+e.xp,0);
  const ranks=gameRanks(rankBest,lastDate,bwAt(bw,today));
- return {events,xp,level:levelOf(xp),streak,prs,ranks,today}}
+ return {events,xp,level:levelOf(xp),streak,prs,ranks,quests,today}}
+/* ── v198 Weekly quests ── exactly three a week, from that week's base program (the epoch in force on its Monday) and
+   the log, never random and never stored:
+   1 Progress — hit REP_CAP reps on one of up to GAME.quest.progressLifts of the week's main lifts whose target on its
+     Monday is "beat the reps" (targetFor as of that day: a held lift never is), picked by a hash of the week key; with
+     none, set a PR on a lift that is not on hold.
+   2 Show up — train weekPlan's need of its planned gym days (the streak's own rule).
+   3 Look after it — when the week's base has a care section (SECTIONS `care`: the Prep block) or a held exercise: do
+     that block on min(the days it is planned, need) days (a date with a working set of one of those exercises); else
+     log the PROFILE.weighInDay weigh-in (any weigh-in that week when the profile's day is not a weekday name). */
+function gameHash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+const isHeldLift=n=>!!(TARGETS[n]&&TARGETS[n].hold);
+function weekQuestPlan(wk,log){
+ const days=baseDaysFor(wk)||[],plan=weekPlan(wk),names=l=>(l||[]).filter(e=>e&&typeof e.n=='string').map(e=>e.n);
+ const lifts=[...new Set(days.filter(isGymBaseDay).flatMap(d=>names((d.secs||{}).main)))]
+  .filter(n=>!isTimed(n)&&(targetFor(n,'main',{before:wk,log})||{}).kind==='beat-reps').sort(); // targetFor's hold wins over history, so a held lift is never beat-reps
+ const k=GAME.quest.progressLifts,at=lifts.length?gameHash(wk)%lifts.length:0;
+ const pick=lifts.length<=k?lifts:Array.from({length:k},(_,i)=>lifts[(at+i)%lifts.length]).sort();
+ const careIn=d=>Object.entries(d.secs||{}).flatMap(([sk,l])=>names(l).filter(n=>CARE_SECS.includes(sk)||isHeldLift(n)));
+ const care=[...new Set(days.flatMap(careIn))].sort(),careDays=days.filter(d=>careIn(d).length).length;
+ return {plan,pick,care,careNeed:care.length?Math.max(1,Math.min(careDays,plan.need)):0}}
+function weighInWd(){const w=String(PROFILE.weighInDay||'').trim().toLowerCase();return WD_KEYS.find(k=>w.startsWith(k))||null}
+function weekQuests(wk,log,bw,trainDays,prs,today){
+ const P=weekQuestPlan(wk,log),end=addDaysKey(wk,6),last=end<today?end:today,inWk=d=>typeof d=='string'&&d>=wk&&d<=last;
+ const sets=log.filter(e=>isWorkSet(e)&&inWk(e.date)).map((e,i)=>({e,i})).sort((a,b)=>a.e.date<b.e.date?-1:a.e.date>b.e.date?1:a.i-b.i).map(x=>x.e);
+ const Q=(id,text,have,need,date,extra)=>({id,text,have:Math.min(have,need),need,done:have>=need,date:have>=need?date:null,...(extra||{})});
+ let q1;
+ if(P.pick.length){const hit=sets.find(e=>P.pick.includes(e.exercise)&&e.sec==null&&Number.isInteger(e.reps)&&e.reps>=REP_CAP);
+  q1=Q('progress','Progress: hit '+REP_CAP+' reps on one of '+P.pick.join(', '),hit?1:0,1,hit&&hit.date,{lifts:P.pick})}
+ else{const pr=prs.find(p=>inWk(p.date)&&!isHeldLift(p.exercise));
+  q1=Q('progress','Progress: set a PR on a lift that is not on hold',pr?1:0,1,pr&&pr.date,{lifts:[]})}
+ const td=[...trainDays].filter(inWk).sort(),N=P.plan.need;
+ const q2=Q('showup','Show up: train '+N+' of '+P.plan.planned+' planned gym day'+(P.plan.planned==1?'':'s'),td.length,N,td[N-1]);
+ let q3;
+ if(P.care.length){const ds=[...new Set(sets.filter(e=>P.care.includes(e.exercise)).map(e=>e.date))];
+  q3=Q('care','Look after it: do the Prep / rehab block on '+P.careNeed+' day'+(P.careNeed==1?'':'s'),ds.length,P.careNeed,ds[P.careNeed-1],{lifts:P.care})}
+ else{const wd=weighInWd(),w=bw.find(e=>inWk(e.d)&&(!wd||wdKeyOf(e.d)===wd));
+  q3=Q('care','Look after it: log the '+(wd?PROFILE.weighInDay+' ':'')+'weigh-in',w?1:0,1,w&&w.d,{lifts:[]})}
+ return [q1,q2,q3]}
+function weeklyQuests(src,today){return gameCompute(src,today).quests}
 /* v196 per-region ranks, one per body-map region (RG). A region is ranked by the best of its classed lifts whose PRIMARY
    region it is; with none logged, by the best classed lift that also works it ("via"); with neither it is null —
    Unranked, never tier 0 (missing data is not a low rank). Tier = the highest i with score >= tierFracs[i]. A hold
@@ -162,16 +213,20 @@ function gameClassFor(name){const k=Object.prototype.hasOwnProperty.call(PROGRAM
  return k&&Object.prototype.hasOwnProperty.call(STRENGTH_CLASSES,k)?{...STRENGTH_CLASSES[k],key:k}:null}
 function regionRanks(src,today){return gameCompute(src,today).ranks}
 
-/* The exported readers. Each takes src = {log, bw, cardio} so the harness can pass fixtures. */
+/* The exported readers. Each takes src = {log, bw, cardio, food?} so the harness can pass fixtures (food = the food
+   days [{d, n, pend, p}], v198). */
 function gameEvents(src,today){return gameCompute(src,today).events}
 function streakOf(src,today){return gameCompute(src,today).streak}
 function prList(src,today){return gameCompute(src,today||'9999-12-31').prs}
 
 /* The live state, from the phone's own keys. Memoised on the raw strings it reads plus today (the _exLib pattern): a
    render pass reads it many times, and any write changes a raw string, so a stale state is never served. */
-const GAME_KEYS=['dj-workout-log','dj-bw-log','dj-cardio-log',USER_EX_KEY];
+const GAME_KEYS=['dj-workout-log','dj-bw-log','dj-cardio-log',USER_EX_KEY],GAME_FOOD_PREFIX='dj-foodlog-';
 let _gameMemo=null;
-function gameSrc(){return {log:readList('dj-workout-log'),bw:readList('dj-bw-log'),cardio:readList('dj-cardio-log')}}
-function gameNow(today){today=today||workoutDayKey();const raw=GAME_KEYS.map(k=>localStorage.getItem(k)).join('\u0000')+'\u0000'+today;
+/* v198: the food days (a dj-foodlog-<date> key each) as {d, n, pend, p} from dayFoodTotals — what proteinDay reads. */
+function gameFoodKeys(){return keysWithPrefix(GAME_FOOD_PREFIX).filter(k=>DATE_RX.test(k.slice(GAME_FOOD_PREFIX.length))).sort()}
+function gameFoodDays(){return gameFoodKeys().map(k=>{const d=k.slice(GAME_FOOD_PREFIX.length),t=dayFoodTotals(d);return {d,n:t.n,pend:t.pend,p:t.final.p}})}
+function gameSrc(){return {log:readList('dj-workout-log'),bw:readList('dj-bw-log'),cardio:readList('dj-cardio-log'),food:gameFoodDays()}}
+function gameNow(today){today=today||workoutDayKey();const raw=[...GAME_KEYS,...gameFoodKeys()].map(k=>k+'\u0001'+localStorage.getItem(k)).join('\u0000')+'\u0000'+today;
  if(_gameMemo&&_gameMemo.raw===raw)return _gameMemo.state;
  const state=gameCompute(gameSrc(),today);_gameMemo={raw,state};return state}

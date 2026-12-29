@@ -141,7 +141,7 @@ unique names of 2–60 characters without quotes, backslashes or `< > &` (the pr
 dash), resolved through `exLibrary()` (program + `dj-user-exercises`); `name` is up to 40 characters without quotes
 or apostrophes. In `replace` mode the date's pick `dj-session-<date>` is the reserved `CUSTOM_SESSION_ID` (`custom`)
 and `was` keeps the pick it replaced; in `add` mode the program day stays and the custom exercises sit beside it.
-Never pruned. It lives in the `custom: true` entry of `SECTIONS` (`cust`, before cardio, which must stay last), so
+Never pruned. (v198: the `care: true` entry of `SECTIONS` — the Prep block — is the weekly quests' "Look after it" block, with every held exercise.) It lives in the `custom: true` entry of `SECTIONS` (`cust`, before cardio, which must stay last), so
 card ids are `<weekday>cust<index>`; sets stay ordinary `dj-workout-log` rows with `day` = the weekday. The workout
 context (`dj-workout-ctx`) carries `custom` (the name, or `true`) only when the custom workout replaced the program.
 `validCustomSession` is the one validator; a malformed record is ignored with a console error.

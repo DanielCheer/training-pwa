@@ -19,6 +19,8 @@ function xpEventText(ev){
   case 'weighIn':return 'Weigh-in · '+ev.w+' lb (the number never matters)';
   case 'activity':return 'Activity · '+escHtml((ev.what||[]).join(', ')||'logged');
   case 'week':return 'Week kept · '+ev.streak+' in a row';
+  case 'proteinDay':return 'Protein day · '+gameLb(ev.p)+' g (every meal counted)';
+  case 'quest':return 'Quest · '+escHtml(ev.text);
   default:return escHtml(ev.kind)}}
 /* The ember: a small original mark that brightens one step per week of streak, up to 4 (the word says the number). */
 function emberSvg(weeks){const s=Math.min(4,Math.max(0,weeks|0));
@@ -41,8 +43,13 @@ function progressCardHtml(G,shown){
    <span class="prog-row prog-streak">${emberSvg(S.weeks)}<span>${streakTxt}</span></span>
    <span class="prog-sub">${weekTxt} · ${G.prs.length} PR${G.prs.length==1?'':'s'} · this week +${gameNum(wkXp)} XP · ${gameNum(G.xp)} XP in all</span>
   </span>
- </button>${_gameFirstRun?`<div class="small prog-first" role="status">Your history so far: Level ${L.level} — from here on, new PRs, weights, levels and ranks are announced as you earn them.</div>`:''}
+ </button>${questStripHtml(G.quests)}${_gameFirstRun?`<div class="small prog-first" role="status">Your history so far: Level ${L.level} — from here on, new PRs, weights, levels and ranks are announced as you earn them.</div>`:''}
  <div id="xpLedger"${_xpLedgerOpen?'':' hidden'}>${_xpLedgerOpen?xpLedgerHtml(G):''}</div>`}
+/* v198 the "This week" strip: the week's three quests, each with its state in words ("done", "1 of 2") and its XP. */
+function questStripHtml(qs){if(!qs||!qs.length)return '';
+ return `<div class="quests"><div class="small q-h">This week's quests · +${GAME.xp.quest} XP each</div>${qs.map(q=>{
+  const care=q.id==='care'&&q.lifts&&q.lifts.length?`<span class="q-l">${q.lifts.map(escHtml).join(', ')}</span>`:'';
+  return `<div class="q${q.done?' q-done':''}"><span class="q-s">${q.done?'Done':q.have+' of '+q.need}</span><span class="q-t">${escHtml(q.text)}${care}</span></div>`}).join('')}</div>`}
 function xpLedgerHtml(G){const ev=G.events.slice(-XP_LEDGER_N).reverse();
  if(!ev.length)return '<div class="small">Nothing earned yet — log a working set and it shows here.</div>';
  return `<div class="small xpl-h">The last ${ev.length} XP events, newest first. XP comes from the logs, so a corrected or deleted set corrects it.</div>`+
@@ -143,7 +150,7 @@ function gamePrIds(){return GAME_OK?new Set(gameNow().prs.map(p=>p.id).filter(Bo
 
 /* ── v197 the End Workout recap ── today's XP by kind (the same events as the ledger), its PRs and new weights, the
    level bar and this week's training days. Shown under the End Workout button until closed. */
-const GAME_KIND_LABEL={set:'Working sets',session:'Session',pr:'PRs',newWeight:'New weights',activity:'Activity',weighIn:'Weigh-in',week:'Week kept'};
+const GAME_KIND_LABEL={set:'Working sets',session:'Session',pr:'PRs',newWeight:'New weights',activity:'Activity',weighIn:'Weigh-in',proteinDay:'Protein day',quest:'Quests',week:'Week kept'};
 function recapHtml(G){const d=G.today,ev=G.events.filter(e=>e.date===d),L=G.level,T=G.streak.thisWeek;
  const by=GAME_KIND_ORDER.map(k=>[k,ev.filter(e=>e.kind===k).reduce((s,e)=>s+e.xp,0)]).filter(x=>x[1]>0),total=ev.reduce((s,e)=>s+e.xp,0);
  const recs=ev.filter(e=>e.kind==='pr'||e.kind==='newWeight');

@@ -434,4 +434,11 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 @keyframes rkfade{from{opacity:.25}to{opacity:1}}
 @keyframes rkstamp{from{transform:rotate(-8deg) scale(1.15)}to{transform:none}}
 @keyframes gtin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* v198 the week's quests on the Progress card: the state is a word in a bordered box ("Done", "1 of 2"), never colour alone */
+.quests{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.q{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--tx)}
+.q-s{flex:none;min-width:52px;text-align:center;font-size:11px;font-weight:800;padding:1px 6px;border-radius:var(--r-xs);border:1px solid var(--bd);color:var(--mu)}
+.q-done .q-s{border-color:var(--cy);color:var(--cy);background:var(--cy-tint)}
+.q-t{flex:1;min-width:0}
+.q-l{display:block;font-size:11.5px;color:var(--dim);margin-top:1px}
 

@@ -86,6 +86,9 @@ function saveLoadMode(name,mode){if(!LOAD_ENTRY_MODES.includes(mode))throw new E
 
 /* v146: the section that holds a date's custom workout (the one SECTIONS entry with `custom`, checked in sanityCheck). */
 const CUSTOM_SEC=(SECTIONS.find(s=>s.custom)||{}).k;
+/* v198: the sections whose exercises are the "Look after it" block of the weekly quests (SECTIONS `care`: the Prep block),
+   with any held exercise (TARGETS hold) wherever it sits. */
+const CARE_SECS=SECTIONS.filter(s=>s.care).map(s=>s.k);
 /* v147: the sections whose programmed cards can be swapped, removed or added to for a day — every exercise list of the
    program (not a check-only list, not the cardio logger, not the custom workout's own section). */
 const EDIT_SECS=SECTIONS.filter(x=>!x.chkOnly&&!x.special&&!x.custom).map(x=>x.k);

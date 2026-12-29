@@ -221,3 +221,19 @@ weight to a held lift: the hold is a decision to not progress, and it outranks a
 game's own rough calibration, not a population dataset, and the card says so; the owner's 15 results are pinned in
 the private harness so a re-tune is a visible diff.
 
+## Weekly quests are derived from the program, and rehab counts (v198)
+
+**Decision.** Each week has exactly three quests, computed (never stored, never random) from the base program in
+force on its Monday and the log: **Progress** — hit `REP_CAP` reps on one of up to `GAME.quest.progressLifts` of the
+week's main lifts whose target *on that Monday* is "beat the reps" (picked by a hash of the week key; a held lift is
+never one, because `targetFor`'s hold wins), else set a PR on a lift that is not on hold; **Show up** — the streak's own
+need of planned gym days; **Look after it** — the Prep / rehab block (the `care` section of `SECTIONS` and every held
+exercise) on min(the days it is planned, need) days, or, in a week without one, the profile's weigh-in. A done quest
+pays `GAME.xp.quest` once, on the day it was done. A food day pays `GAME.xp.proteinDay` only when every meal is counted
+(nothing pending, so no draft) and protein reaches `DAY_TARGETS.p[0]` less the verdict's `proteinShortG`.
+
+**Why.** Reading the target as of Monday keeps a week's quests stable: the set that completes "hit 7 reps" also turns
+that lift's live target to "go up". Rehab is a quest of its own so the game pays for looking after an injury
+as much as for progress, and never suggests progress on a held lift. An uncounted day is unknown, not low: it earns
+nothing rather than a guess (errors are never data).
+

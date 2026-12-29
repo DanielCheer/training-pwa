@@ -2,6 +2,14 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v198
+
+- The game layer, part 4: **weekly quests**. Three a week on the Progress card, each with its state in words ("Done", "1 of 2") — **Progress**: hit 7 reps (`REP_CAP`) on one of three of the week's main lifts whose target on Monday was "beat the reps" (picked from the week key, never at random; never a held lift); with none, set a PR on a lift not on hold. **Show up**: the streak's own need of planned gym days ("train 2 of 5"). **Look after it**: the Prep / rehab block (the Prep section and the held exercises) on min(its planned days, need) days; in a week with neither, the Sunday weigh-in (`PROFILE.weighInDay`). A done quest pays 30 XP once, on the day it was done; quests are derived for every week since the first logged one.
+- **Protein days**: a food day whose meals are all counted (none pending, so no draft) with protein at least `DAY_TARGETS.p[0]` − `PROFILE.verdict.proteinShortG` earns 10 XP. An uncounted day earns nothing.
+- `targetFor(name, sk, asOf)` / `lastTopSetByName(name, before, log)` read a target as of a date, so a set that turns "beat the reps" into "go up" mid-week does not change that week's quest. `SECTIONS` marks the Prep block `care: true` (no section name in the game code). `GAME.xp.proteinDay`, `GAME.xp.quest`, `GAME.quest.progressLifts` are checked at load.
+- The ledger and the recap name the two new kinds; the Home game cards re-render after every inbox apply (a counted meal can make a protein day).
+- Tests: harness P83 (fails on v197: no quests), P80's live check includes the food days; private section 60 pins this week's three quests on the owner's program; private 58 re-pinned (+14 quests, +56 protein days: 6,370 → 7,350 XP, Level 12 → 14; backup in `private/snapshots/backup-v198/`). Snapshots unchanged on both data sets. Evidence: `docs/verification/v195-v199.md`.
+
 ## v197
 
 - The game layer, part 3: **moments**. A set logged on the card that sets a PR, a new weight, a level or a rank up shows one dismissable toast saying so in words with its XP ("PR · Barbell Bench Press 200lb×6 · +25 XP", "Rank up · Chest: Tempered (was Wrought)", "Level 13 reached"); the toast is a `role="status"` live region with the update toast's look, and it clears itself after 8 s. Never per set.
