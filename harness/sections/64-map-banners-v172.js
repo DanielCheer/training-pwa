@@ -32,10 +32,14 @@ ok(R.cfg&&R.cfg.cls==='banner cfgfail'&&!R.cfg.css&&/CONFIG ERROR: test/.test(R.
 ok(!/class="mcal-d[^"]*"[^>]*style=/.test(R.cal)&&/class="mcal-d off spent" data-d="2026-11-02"><b>2<\/b><span>!\$12<\/span>/.test(R.cal)&&/class="mcal-d plan spent" data-d="2026-11-03"><b>3<\/b><span>\$20<\/span>/.test(R.cal),'money calendar: marks are classes (no inline style); off-day spending carries a "!" as well as its colour');
 const css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
 const rule=sel=>[...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(m=>m[1].split(',').map(x=>x.trim()).includes(sel)).map(m=>m[2]).join(';');
-ok(/border-left:3px solid var\(--accent\)/.test(rule('.toast'))&&/background:var\(--accent-fill\)/.test(rule('#tmr.run'))&&!/var\(--accent\)/.test(rule('#tmr').replace(/;?color:var\(--tx\)/,'')),'the toast\'s left rule and the running timer use the accent; the idle timer is plain');
-{const px=(r,prop)=>{const m=r.match(new RegExp('(?:^|;)'+prop+':calc\\((\\d+)px \\+ env\\(safe-area-inset-bottom\\)\\)'));return m?+m[1]:null};
- const tb=px(rule('#tmr'),'bottom'),th=+((rule('#tmr').match(/min-height:(\d+)px/)||[])[1]||0),bp=px(rule('body'),'padding-bottom'),to=px(rule('.toast'),'bottom');
- ok(tb!=null&&bp!=null&&to!=null&&tb+th<=bp&&to>=tb+th,'the timer sits above the nav (and the home indicator); the page\'s last card scrolls clear of it; a toast shows above it (timer '+tb+'+'+th+', page end '+bp+', toast '+to+')')}
+ok(/background:var\(--accent-fill\)/.test(rule('#tmr.run'))&&/color:var\(--on-accent\)/.test(rule('#tmr.run'))&&!/background/.test(rule('#tmr')),'the running timer is a solid accent fill; the idle one is the glass of its class (v208)');
+{// v208: every offset is written in the bar's own lengths, so the stack follows the bar; worked out here for a home indicator of 0 and 34 px
+ const tok=Object.fromEntries([...css.slice(0,css.indexOf('\n}')).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map(m=>[m[1],m[2]]));
+ const px=(v,inset)=>{let x=String(v||'');for(let i=0;i<9&&/var\(--/.test(x);i++)x=x.replace(/var\(--([a-z0-9-]+)\)/g,(m,k)=>'('+(tok[k]||'NaN')+')');
+  x=x.replace(/env\(safe-area-inset-bottom\)/g,inset+'px').replace(/\bcalc\(/g,'(').replace(/\bmax\(/g,'Math.max(').replace(/(\d)px/g,'$1');return /^[-+*/(). ,0-9Mathmx]+$/.test(x)?Function('return '+x)():NaN};
+ const prop=(sel,p)=>(rule(sel).match(new RegExp('(?:^|;)\\s*'+p+':([^;]+)'))||[])[1];
+ for(const inset of [0,34]){const barB=px(prop('nav','bottom'),inset),barTop=barB+px(prop('nav','height'),inset),tb=px(prop('#tmr','bottom'),inset),tt=tb+px(prop('#tmr','min-height'),inset),end=px(prop('body','padding-bottom'),inset),to=px(prop('.toast','bottom'),inset),gt=px(prop('.gtoast','bottom'),inset);
+  ok(barB>=10&&barB>=inset-12&&tb>=barTop+8&&end>=tt&&to>=tt+8&&gt>=to+56,'home indicator '+inset+' px: bar '+barB+'–'+barTop+', timer '+tb+'–'+tt+' above it, the page ends '+end+' from the bottom, toasts at '+to+' and '+gt)}}
 for(const c of ['.why','.cue','.note'])ok(/border-left:3px solid/.test(rule(c))&&/color:var\(--tx\)/.test(rule(c)),c+': a call-out with a 3 px left rule and body-colour text');
 const all=['styles.css','index.html',...fs.readdirSync(path.join(DIR,'app')).map(f=>'app/'+f),...fs.readdirSync(path.join(DIR,'data')).map(f=>'data/'+f)].map(f=>fs.readFileSync(path.join(DIR,f),'utf8')).join('\n');
 const gone=[...new Set([...all.matchAll(/--([a-z]+(?:-[a-z]+)*-(?:b|c|d|e)|[a-z]+-soft(?:-[bc])?|alert(?:-warn)?|on-strong(?:-line)?)\b/g)].map(m=>m[1]))];

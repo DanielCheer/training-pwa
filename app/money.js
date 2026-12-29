@@ -77,4 +77,4 @@ function moneyHTML(st,err,busy,today){
 
 function renderMoney(){const el=$("moneyBody");if(!el)return;el.innerHTML=moneyHTML(loadMoneyState(),_moneyErr,_moneyBusy,localDayKey());renderCar()} // v149: the Car card rides the same summary (app/car.js)
 function openMoney(){renderMoney();fetchMoney()}
-{const b=$("navMoney");if(b&&serverHas('money'))b.style.display=''}
+{const b=$("navMoney");if(b&&serverHas('money'))b.style.display='';moveLens()}

@@ -692,10 +692,15 @@ const _scroll={};
 const PAGES=['home','plan','log','money'];
 /* v171: each tab names its page in data-page (it used to be matched by the text of its onclick handler) */
 function navButton(p){return Array.from(document.querySelectorAll("nav button")).find(b=>b.dataset.page===p)||null}
+/* v208: the lens under the selected tab. The bar has three or four tabs (Money only with the PC), so its place is counted
+   from the tabs that show; app/money.js calls this too when it reveals Money. */
+function moveLens(){const lens=document.querySelector("nav .lens");if(!lens)return;
+ const tabs=Array.from(document.querySelectorAll("nav button")).filter(b=>b.style.display!=='none');
+ lens.style.setProperty('--tabs',tabs.length);lens.style.setProperty('--tab',Math.max(0,tabs.findIndex(b=>b.classList.contains('on'))))}
 function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
  const cur=document.querySelector(".pg.on");if(cur)_scroll[cur.id]=window.scrollY; // remember where you were on the page you're leaving
  document.querySelectorAll(".pg").forEach(e=>e.classList.remove("on"));$("pg-"+p).classList.add("on");
- document.querySelectorAll("nav button").forEach(b=>{b.classList.remove("on");b.removeAttribute('aria-current')});btn=btn||navButton(p);if(btn){btn.classList.add("on");btn.setAttribute('aria-current','page')}
+ document.querySelectorAll("nav button").forEach(b=>{b.classList.remove("on");b.removeAttribute('aria-current')});btn=btn||navButton(p);if(btn){btn.classList.add("on");btn.setAttribute('aria-current','page')}moveLens()
  if(p==='money'){openMoney();openCar()} // v128: re-read the budget sheet each time the tab opens (server caches 60 s); v150: + car-state.json
  if(p!=='plan')closeForm3d(); // v201: the 3D demo lives on the Workout page only
  if(p==='home'){renderWorkoutStats();renderGameCards();renderForm3dOffline()} // v195: and the game cards; refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"

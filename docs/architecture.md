@@ -11,8 +11,9 @@ The app has two halves that share no code and talk only through files and three 
   same tokens, and `app/theme.js` sets those attributes on `<html>` before the first paint. Cards are see-through over
   a ground made of four token colours; section 62 holds the contrast matrix for every mode, accent and glass setting and
   keeps the theme-color metas, both manifests and `--ground` in step, and section 91 checks on the rendered markup that
-  a card only ever sits on the ground (`harness/theme.js` reads the stylesheet, `harness/dom.js` the markup). No mark carries its meaning by colour alone (v171–v172, sections 63–64): a
-  warm-up row says "not counted", a drop says "↘ Drop", the active tab has an indicator, off-day spending has a
+  a card only ever sits on the ground (`harness/theme.js` reads the stylesheet, `harness/dom.js` the markup). v208: real glass (`.glass`, `.glass-thick`,
+  `.glass-clear`, a tint over a backdrop blur) is only on what floats over the page; section 92 bounds its contrast. No mark carries its meaning by colour alone (v171–v172, sections 63–64): a
+  warm-up row says "not counted", a drop says "↘ Drop", the active tab has a lens, a filled icon and weight, off-day spending has a
   "!". The body map (`bodyMapHtml`, app/diagrams.js) has a third "also works" step only where the day holds
   secondary-muscle data (a custom exercise's `regions`, `mapAlso` in app/schedule.js), with a legend in words
   and an `aria-label` naming the muscles.

@@ -332,3 +332,19 @@ because the paper look had no dark form; this one does.
 
 **Cost.** Six palettes to hold to contrast instead of one, which is why the matrix is a function run per environment.
 `light-dark()` needs Safari 17.5; on an older iPhone the app would fall back to the browser's plain black on white.
+
+## Real glass only on what floats (v208)
+
+**Decision.** A backdrop blur is on the tab bar, the rest timer, the toasts and the media viewer's close button, and nowhere
+else: three CSS classes hold every `backdrop-filter` in the app, and the harness fails on a fourth. Text on the bars is the
+strongest ink only; the selected tab is a fill (the lens), weight and a filled icon. The tint has an opacity floor
+(62% white, 78% slate): whatever scrolls under a bar lies between black and white, so those two bound the contrast, and
+below 49% / 63% the labels could not be read over the worst of them. No refraction: Safari cannot bend what is behind an
+element, and faking it means filtering live content on every frame.
+
+**Why.** Each blurred element is a pass on every frame of a scroll. Three small ones are affordable on a phone; one per card
+is not. The blur values are written out in each rule because Safari 18 stopped applying a custom property inside
+`-webkit-backdrop-filter`.
+
+**If it stutters on the owner's phone** the fallbacks go in this order: a pre-rendered ground image, blur on the tab bar
+only, no blur at all (the cards and the ground carry the look), Solid as the default.

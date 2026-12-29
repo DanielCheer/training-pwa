@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v208
+
+- Glass redesign, step 3: **the floating glass tab bar**. A capsule 12 px in from the sides, above the home indicator, with the page showing through it; the selected tab is a bright lens with a filled icon and heavier text (never a colour), and the lens slides to the tab you tap (not under Reduce Motion). The rest timer is glass at rest and a solid accent button while it runs; the toasts and the photo viewer's close button are glass too.
+- **Only these few things blur what is behind them**; the cards still have no blur. Solid, Increase Contrast and a browser that cannot blur get opaque bars.
+- The four tab icons are redrawn (a house, a dumbbell, a fork and knife, a card).
+- The page fades out softly under the status bar and under the tab bar. Everything above the bar (timer, toasts, the end of the page) is placed from the bar's own height, so nothing sits behind it on any iPhone.
+- Design decision: "Real glass only on what floats".
+- Tests: new harness P92 (contrast over black and over white, where a blur may be, what may be written on it, the ways out, motion, the lens); P41 and P64 updated for the new bar; all fail on v207. Snapshots unchanged. Evidence: `docs/verification/v206-v208.md`.
+
 ## v207
 
 - Glass redesign, step 2: **the new look**. See-through cards over a soft coloured ground (three out-of-focus plates: blue, coral, sand), in **light and dark, following the phone**. The beige theme, the serif titles and the bronze accent are gone.

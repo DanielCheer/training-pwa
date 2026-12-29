@@ -205,23 +205,24 @@
   <div class="small" id="nutFoot" style="text-align:center;padding:0 8px"></div>
 </div>
 
-<button id="tmr" onclick="timer()" aria-label="Rest timer">⏱ 90s</button>
+<button id="tmr" class="glass" onclick="timer()" aria-label="Rest timer">⏱ 90s</button>
 
 <!-- In-app media lightbox (reels + food photos) — keeps the PWA foregrounded (no reload on return) -->
 <div id="lightbox" onclick="closeLightbox(event)" style="display:none;position:fixed;inset:0;z-index:200;background:var(--scrim);align-items:center;justify-content:center;padding:16px">
   <video id="lbVideo" playsinline controls preload="none" style="display:none;max-width:100%;max-height:88vh;border-radius:10px"></video>
   <img id="lbImg" alt="" style="display:none;max-width:100%;max-height:88vh;border-radius:10px;object-fit:contain">
-  <button onclick="closeLightbox()" aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:var(--scrim-btn);color:var(--on-scrim);border:1px solid var(--scrim-line);border-radius:999px;width:44px;height:44px;font-size:20px;font-weight:800">✕</button>
+  <button onclick="closeLightbox()" aria-label="Close" class="glass-clear" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;border-radius:999px;width:44px;height:44px;font-size:20px;font-weight:800">✕</button>
 </div>
 
 <!-- v197: the game's moments (a PR, a new weight, a level, a rank) — one live region, empty (and not shown) until a moment -->
-<div id="gameToast" class="toast gtoast" role="status" aria-live="polite"></div>
+<div id="gameToast" class="toast gtoast glass-thick" role="status" aria-live="polite"></div>
 
-<nav>
-  <button class="on" data-page="home" aria-current="page" onclick="nav('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
-  <button data-page="plan" onclick="nav('plan',this)"><svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>Workout</button>
-  <button data-page="log" onclick="nav('log',this)"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v2H9zM8 11h8M8 15h5"/></svg>Meals</button>
-  <button id="navMoney" style="display:none" data-page="money" onclick="nav('money',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/><path d="M6 6l9-3 2 3"/></svg>Money</button>
+<nav class="glass" aria-label="Main">
+  <span class="lens" aria-hidden="true"></span>
+  <button class="on" data-page="home" aria-current="page" onclick="nav('home',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-page="plan" onclick="nav('plan',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="fillable" x="5.6" y="6.5" width="2.8" height="11" rx="1.2"/><rect class="fillable" x="15.6" y="6.5" width="2.8" height="11" rx="1.2"/><path d="M3 9.8v4.4M21 9.8v4.4M8.4 12h7.2"/></svg>Workout</button>
+  <button data-page="log" onclick="nav('log',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4.5 4v4a2.5 2.5 0 0 0 5 0V4M16.5 20v-7"/><path class="fillable" d="M16.5 13c-2 0-3-2-3-4.500S15 4 16.500 4z"/></svg>Meals</button>
+  <button id="navMoney" style="display:none" data-page="money" onclick="nav('money',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="fillable" x="3.500" y="6" width="17" height="12.500" rx="2.500"/><path class="cut" d="M3.500 10.200h17"/><path class="cut" d="M7 14.500h3"/></svg>Money</button>
 </nav>
 
 <script src="app/util.js"></script>

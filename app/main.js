@@ -212,7 +212,7 @@ function hasUnsavedText(){ // a field whose value differs from what it was rende
  return [...document.querySelectorAll('textarea,input')].some(el=>!['file','hidden','checkbox','radio','button','submit'].includes(el.type)&&el.value!==el.defaultValue)}
 function showUpdateToast(){
  if($("swToast"))return;
- const t=document.createElement('div');t.id='swToast';t.className='toast';t.setAttribute('role','status');
+ const t=document.createElement('div');t.id='swToast';t.className='toast glass-thick';t.setAttribute('role','status');
  t.innerHTML='<span>New version ready</span><span class="toastbtns"><button type="button" class="toastgo" onclick="location.reload()">Reload</button><button type="button" class="toastx" aria-label="Dismiss — the update applies next time the app opens" onclick="dismissUpdateToast()">✕</button></span>';
  document.body.appendChild(t)}
 function dismissUpdateToast(){const t=$("swToast");if(t)t.remove()} // once per update: controllerchange won't fire again for it

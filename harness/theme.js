@@ -46,10 +46,13 @@ function loadTheme(css){
  const tokens=({accent,glass})=>({...root,...pick(':root[data-accent="'+accent+'"]'),...(glass!=='regular'?pick(':root[data-glass="solid"]'):{}),...(glass==='contrast'?pick(':root[data-glass]','prefers-contrast'):{})});
  const env=e=>{const c=resolver(tokens(e),e.mode);
   const grounds=['ground','ground-1','ground-2','ground-3'].map(c),cards=c('card')&&grounds.every(Boolean)?grounds.map(g=>over(c('card'),g)):[],wells=c('well')?cards.map(x=>over(c('well'),x)):[];
-  /* every colour a surface can show: see-through ones over each of the four ground colours */
-  const surface=k=>k==='page'?grounds:k==='card'?cards:k==='well'?wells:[c(k)];
+  /* v208 real glass: whatever scrolls under it, each pixel behind it lies between black and white, and contrast is monotonic
+     in the backdrop's luminance, so the tint over those two bounds every case */
+  const onGlass=k=>c(k)?[[0,0,0,1],[255,255,255,1]].map(x=>over(c(k),x)):[],lens=c('lens')?onGlass('glass').map(x=>over(c('lens'),x)):[];
+  /* every colour a surface can show: see-through ones over each of the four ground colours, glass over black and white */
+  const surface=k=>k==='page'?grounds:k==='card'?cards:k==='well'?wells:/^glass(-thick|-clear)?$/.test(k)?onGlass(k):k==='lens'?lens:[c(k)];
   const worst=(ink,k)=>Math.min(...surface(k).map(s=>cr(c(ink),s)));
-  return {...e,name:e.mode+' '+e.accent+' '+e.glass,c,grounds,cards,wells,surface,worst}};
+  return {...e,name:e.mode+' '+e.accent+' '+e.glass,glass:e.glass,c,grounds,cards,wells,surface,worst}};
  const envs=MODES.flatMap(mode=>ACCENTS.flatMap(accent=>GLASS.map(glass=>env({mode,accent,glass}))));
  return {rules,blocks,root,rest,envs,tokens}}
 module.exports={MODES,ACCENTS,GLASS,loadTheme,rulesOf,declsOf,parseColor,resolver,split,cr,over,hex,noComments};
