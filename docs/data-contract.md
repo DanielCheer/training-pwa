@@ -117,12 +117,17 @@ marker `dj-seeded`, so it never runs twice or overwrites data.
 
 ## Custom exercises (v142)
 
-`dj-user-exercises` = `[{n, ld, region, regions?, rx?, std?, at, edited?, hidden?}]`: exercises DJ created in the swap
+`dj-user-exercises` = `[{n, ld, region, regions?, rx?, std?, form3d?, at, edited?, hidden?}]`: exercises DJ created in the swap
 picker. `ld` is a `LOAD_TYPES` key, `region` a `MUSCLE_GROUPS` key (labelled by `RG_LABELS` in `app/diagrams.js`), `n`
 2–60 characters of letters, numbers, spaces and `( ) + . , : / -`, never a case-insensitive repeat of an exercise in
 the program. They join `exLibrary()` (a program name always wins) and `ldOf()`; never pruned, hide-only
 (`hidden: true` leaves the picker, old dates still resolve). `validUserExercise` is the one validator (form, edit,
 inbox, loader) and `userExRow` the one row builder; a malformed stored row is skipped with a console error.
+
+v203: `form3d` (optional) = the catalogue id of its 3D form demo (`SHARED.FORM3D_ID_PATTERN`), picked in the form or its
+Edit from the demos the PC installed, or set by an `exercise-update` (`null` clears it; an edit that names none keeps
+it). `form3dId` reads it after the program's `FORM3D_BY_NAME`; `tools/form3d-fetch.py` reads it from the mirror and
+fetches that id's files; the CSV export's custom-exercise block carries it as its last column, "3D demo".
 
 v153: `regions` (optional) = the other muscles it works, distinct `MUSCLE_GROUPS` keys other than `region`; an empty
 list is not stored. `regionsOf` returns `region` then `regions`; `primaryRegion` stays `region`. The secondaries weigh

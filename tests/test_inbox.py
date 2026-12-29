@@ -123,6 +123,7 @@ VALID = [
     {'id': 'c-eu1', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull-Apart', 'renameTo': 'Band Pull Apart',
      'region': 'back', 'expect': {'rows': 1}},
     {'id': 'c-eu2', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull Apart', 'std': 'rearFly'},  # v196
+    {'id': 'c-eu3', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull Apart', 'form3d': 'band-pull-apart'},  # v203
     {'id': 'ws-2026-12-24-1', 'type': 'workout-summary', 'date': '2026-12-24', 'day': 'thu', 'sess': 'push', 'sets': 12,
      'model': 'default', 'at': '2026-12-24T23:00:00Z',
      'sections': {'headline': 'Solid push day.', 'progress': ['Bench up 5 lb'], 'improve': [], 'add': [], 'goal': 'On track.',
@@ -178,6 +179,8 @@ def test_every_type_the_phone_handles_has_a_valid_example_that_passes(tmp_path):
     ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'ld': 'rocket'}, 'ld must be one of'),
     ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'std': 5}, 'std must be a strength class'),  # v196
     ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'std': 'bench<b>'}, 'std must be a strength class'),
+    ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'form3d': 'Bench Press'}, 'form3d must be a catalogue id'),  # v203
+    ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'form3d': 7}, 'form3d must be a catalogue id'),
     ({'id': 'c-x', 'type': 'food-update', 'date': '2026-12-24', 'target': 'f', 'ifPending': 'yes'}, 'ifPending must be'),
     ({'id': 'c-x', 'type': 'food-move', 'date': '2026-12-24', 'from': '2026-12-24', 'target': 'f'}, 'different from date'),
     ({'id': 'c-x', 'type': 'food-update', 'date': '2026-12-24', 'target': 'f', 'photo': '../x.jpg'}, 'photo must be'),
@@ -189,6 +192,19 @@ def test_add_refuses_what_the_phone_would_not_apply(tmp_path, entry, want):
     state, _, problems = inbox.add(str(d), [entry, dict(MEAL, id='c-good')], now=NOW)
     assert state == 'invalid' and any(want in p for p in problems), problems
     assert (d / 'shared-log.json').read_bytes() == before, 'nothing written: the good entry in the batch waits too'
+
+
+def test_a_3d_demo_id_must_be_in_the_fetched_catalogue_and_null_clears_it(tmp_path):
+    """v203: with the pack fetched, an exercise-update's form3d must name an id of vendor/form3d/data/catalog.json;
+    without it only the shape is checked (the PC's fetch then names an unknown id); null clears it."""
+    d = app(tmp_path, [MEAL])
+    (d / 'vendor' / 'form3d' / 'data').mkdir(parents=True)
+    (d / 'vendor' / 'form3d' / 'data' / 'catalog.json').write_text(json.dumps([{'id': 'band-pull-apart'}]), encoding='utf-8')
+    eu = {'id': 'c-3d', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull Apart'}
+    state, _, problems = inbox.add(str(d), [dict(eu, form3d='not-in-it')], now=NOW)
+    assert state == 'invalid' and any('"not-in-it" is not in the 3D catalogue' in p for p in problems), problems
+    state, added, problems = inbox.add(str(d), [dict(eu, form3d='band-pull-apart'), dict(eu, id='c-3e', form3d=None)], now=NOW)
+    assert not problems and len(added) == 2, problems
 
 
 def test_a_repeated_id_is_refused(tmp_path):

@@ -274,20 +274,20 @@ function inboxCardioPatch(e,del){
   if(e.min!==undefined&&!(typeof e.min=='number'&&isFinite(e.min)&&e.min>0))return inboxRefuse(e,'min must be a positive number');
   if(e.activity!==undefined)clog[i].activity=e.activity;if(e.min!==undefined)clog[i].min=e.min}
  return inboxSave('dj-cardio-log',clog,{cardio:true})}
-/* exercise-update {target: a name, renameTo?, ld?, region?, regions?, rx?, expect?}: ld / region / regions / rx change
+/* exercise-update {target: a name, renameTo?, ld?, region?, regions?, rx?, std?, form3d?, expect?}: ld / region / regions / rx change
    one of DJ's custom exercises (updateUserExercise); renameTo renames it, or moves sets logged under a name the
    library never had onto a library name (renameExercise). expect may name {rows: the sets under target, ld, region}. */
 function inboxExerciseUpdate(e){
  if(typeof e.target!='string'||!e.target)return inRejected('no target');
  const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
  const u=userEx(e.target),rows=wlog.filter(x=>x&&x.exercise===e.target).length;
- const fields=['ld','region','regions','rx','std'].filter(k=>e[k]!==undefined); // v196: + std (a strength class; null clears it)
+ const fields=['ld','region','regions','rx','std','form3d'].filter(k=>e[k]!==undefined); // v196: + std (a strength class; null clears it); v203: + form3d (a catalogue id; null clears it)
  if(!fields.length&&e.renameTo===undefined)return inRejected('nothing to change');
  if(!u&&!rows)return inNoop('already gone'); // nothing under that name: renamed or never logged
  const mm=expectMismatch({rows,...(u?{ld:u.ld,region:u.region}:{})},e.expect);if(mm)return inboxRefuse(e,mm);
- if(fields.length){if(!u)return inboxRefuse(e,'"'+e.target+'" is not one of your exercises: only those change ld / region / regions / rx / std');
+ if(fields.length){if(!u)return inboxRefuse(e,'"'+e.target+'" is not one of your exercises: only those change ld / region / regions / rx / std / form3d');
   const why=updateUserExercise(e.target,{ld:e.ld!==undefined?e.ld:u.ld,region:e.region!==undefined?e.region:u.region,
-   regions:e.regions!==undefined?e.regions:u.regions,rx:e.rx!==undefined?e.rx:u.rx,std:e.std!==undefined?e.std:u.std});
+   regions:e.regions!==undefined?e.regions:u.regions,rx:e.rx!==undefined?e.rx:u.rx,std:e.std!==undefined?e.std:u.std,form3d:e.form3d!==undefined?e.form3d:u.form3d});
   if(why)return /storage full/.test(why)?inRetry(why):inboxRefuse(e,why)}
  if(e.renameTo!==undefined){const r=renameExercise(e.target,e.renameTo);
   if(r.why)return inboxRefuse(e,r.why);

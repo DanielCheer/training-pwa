@@ -2,6 +2,14 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v203
+
+- The 3D form demos, part 4: **mistakes, muscles, and our own exercises**. Under an open demo, **Good form** plus one chip per common mistake from the catalogue entry (e.g. "Elbows flare out"): a mistake chip makes the body do it wrong and marks the spot; **All muscles** plus one chip per muscle worked: a muscle chip lights that muscle alone (a tap on the body picks one too). Every chip is a button whose text says what it shows, with `aria-pressed`, and a line under them says it in words ("Showing the mistake: Elbows flare out (the spot is marked on the body).") — never colour alone.
+- **A custom exercise can have a 3D demo**: the new-exercise form and its Edit gain "3D demo (optional)", a search over the demos the PC installed; the pick shows by name with "Remove the 3D demo". Stored as `form3d` (a catalogue id) on `dj-user-exercises`. Walked through every consumer: `validUserExercise` (the one validator: form, edit, inbox, loader), `userExRow`, `exLibrary`, `updateUserExercise` (an edit that names none keeps it), the `exercise-update` inbox handler (`null` clears it), `inbox.py` (the shape from `SHARED.FORM3D_ID_PATTERN`; with the pack fetched, an id of the pinned catalogue), the CSV export (last column "3D demo"), `form3dId` (after the program's map), and `tools/form3d-fetch.py` (reads the mirror, never writes it, fetches the id). The phone needs the PC to fetch a new pick: run `python tools/form3d-fetch.py --update-pin` after it syncs.
+- Not built (plan's "(b)", owner's default): authoring brand-new movements (e.g. the Spanish squat) with upstream's generator.
+- Docs: data contract, agent contracts (`exercise-update` `form3d`), architecture.
+- Tests: harness P88 (21 checks; fails on v202), pytest +4 (`inbox.py`: a non-id refused twice, an id outside the fetched catalogue refused, `null` accepted; the fetch tool reads a custom exercise's `form3d` from the mirror). Snapshots unchanged on both data sets. Evidence: `docs/verification/v200-v203.md`.
+
 ## v202
 
 - The 3D form demos, part 3: **offline**. Home › **3D demos offline** (shown only when the PC installed demos) says how many of this week's exercises have a demo and how many MB they take, and **Download this week's demos** saves them on the phone for the gym's bad signal: a progress line in MB, each file checked against its size, a file already saved not downloaded again, each failed file named with the exercises that need it (the rest are saved), a full phone stopping with "out of space … what is saved is kept", and then the storage line ("This app now uses N MB of the phone's storage").

@@ -208,11 +208,11 @@ function programLibrary(){if(_progLib)return _progLib;const m=new Map();
  return _progLib=m}
 function exLibrary(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(_exLib&&_exLibRaw===raw)return _exLib;
  const m=new Map(programLibrary());
- loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,...(u.regions&&u.regions.length?{regions:u.regions}:{}),...(u.std?{std:u.std}:{}),_user:true,...(u.hidden?{hidden:true}:{})})});
+ loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,...(u.regions&&u.regions.length?{regions:u.regions}:{}),...(u.std?{std:u.std}:{}),...(u.form3d?{form3d:u.form3d}:{}),_user:true,...(u.hidden?{hidden:true}:{})})});
  _exLibRaw=raw;return _exLib=m}
 /* ── Custom exercises (v142) ───────────────────────────────────────────────
    DJ: "when adding the quick swap, allow me to create a new exercise if not listed". dj-user-exercises =
-   [{n, ld, region, regions?, rx?, at, edited?, hidden?}]: mirrored by the device push, never pruned (a set logged
+   [{n, ld, region, regions?, rx?, std?, form3d?, at, edited?, hidden?}] (v196 std, v203 form3d: its 3D demo's catalogue id): mirrored by the device push, never pruned (a set logged
    under one keeps resolving), hide-only (hidden = left out of the picker, still resolves for old dates).
    validUserExercise is the ONE validator for the form, the edit, the inbox and the loader; userExRow the one row
    builder. v153: `regions` = the other muscles it works (MUSCLE_GROUPS keys, never the primary `region`), and the
@@ -235,6 +235,7 @@ function validUserExercise(x,taken){
    if(r===x.region)return 'the main muscle is not also one of the others';
    if(x.regions.indexOf(r)!==i)return 'each other muscle once'}}
  if(x.std!=null&&stdProblem(x.std,x.ld))return stdProblem(x.std,x.ld); // v196: optional strength class (the Ranks card)
+ if(x.form3d!=null&&!(typeof x.form3d=='string'&&FORM3D_ID_RX.test(x.form3d)))return 'the 3D demo must be a catalogue id (lower-case words joined by "-")'; // v203: optional; the PC fetches it
  if(x.rx!=null&&!(typeof x.rx=='string'&&x.rx.length<=60&&USER_EX_RX_RX.test(x.rx)))return 'the sets × reps note can be up to 60 characters, without quotes, backslashes or < > &';
  if(x.hidden!=null&&typeof x.hidden!='boolean')return 'hidden must be true or false';
  if(x.edited!=null&&typeof x.edited!='string')return 'edited must be a time (text)';
@@ -248,7 +249,7 @@ function stdProblem(std,ld){if(typeof std!='string'||!Object.prototype.hasOwnPro
 /* One stored row from its fields: an empty rx note or an empty list of other muscles is left out (anything else is kept
    as given, so the validator sees it). */
 function userExRow(x){return {n:x.n,ld:x.ld,region:x.region,...(x.regions!=null&&!(Array.isArray(x.regions)&&!x.regions.length)?{regions:x.regions}:{}),
- ...(x.rx!=null&&x.rx!==''?{rx:x.rx}:{}),...(x.std!=null?{std:x.std}:{}),at:x.at,...(x.edited!=null?{edited:x.edited}:{}),...(x.hidden!=null?{hidden:x.hidden}:{})}}
+ ...(x.rx!=null&&x.rx!==''?{rx:x.rx}:{}),...(x.std!=null?{std:x.std}:{}),...(x.form3d!=null?{form3d:x.form3d}:{}),at:x.at,...(x.edited!=null?{edited:x.edited}:{}),...(x.hidden!=null?{hidden:x.hidden}:{})}}
 let _userExRaw=null,_userEx=[],_userExAt=new Map(); // _userExAt: name -> index of the row the loader took in the stored list
 function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(raw===_userExRaw)return _userEx;
  _userExRaw=raw;_userEx=[];_userExAt=new Map();if(!raw)return _userEx;
@@ -290,7 +291,7 @@ function saveUserExercises(rows){if(!rows.length)return true;
    -> null, or why it was refused (nothing written). Sets already logged keep the load type they were logged with. */
 function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(name),raw=readList(USER_EX_KEY);
  if(i==null||!raw[i]||raw[i].n!==name)return '"'+name+'" is not one of your exercises';
- const old=raw[i],row=userExRow({n:name,ld:f.ld,region:f.region,regions:f.regions,rx:f.rx,std:f.std!==undefined?f.std:old.std,at:old.at,edited:new Date().toISOString(),hidden:old.hidden}); // v196: an edit that names no std keeps it; std null clears it
+ const old=raw[i],row=userExRow({n:name,ld:f.ld,region:f.region,regions:f.regions,rx:f.rx,std:f.std!==undefined?f.std:old.std,form3d:f.form3d!==undefined?f.form3d:old.form3d,at:old.at,edited:new Date().toISOString(),hidden:old.hidden}); // v196: an edit that names no std keeps it; std null clears it
  const why=validUserExercise(row,[...exLibrary().keys()].filter(k=>k!==name));if(why)return why;
  raw[i]=row;return lsSet(USER_EX_KEY,JSON.stringify(raw))?null:'it could not be saved (storage full)'}
 /* Body-map regions (MUSCLE_GROUPS, data/program.js) an exercise's `t` tags fall in; its primary region is

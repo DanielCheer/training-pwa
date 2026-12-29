@@ -16,17 +16,21 @@ const FORM3D_ENV={
 };
 let _f3dIndex=null,_f3dIndexP=null,_f3dMod=null,_f3d=null,_f3dResume=null;
 
-/* The catalogue id an exercise maps to (program data), or null. */
-function form3dId(name){const id=PROGRAM_FORM3D[name];return typeof id=='string'&&FORM3D_ID_RX.test(id)?id:null}
+/* The catalogue id an exercise maps to, or null: the program's FORM3D_BY_NAME, else (v203) the custom exercise's own
+   `form3d` (dj-user-exercises; a custom exercise never has a program name). */
+function form3dId(name){const id=Object.prototype.hasOwnProperty.call(PROGRAM_FORM3D,name)?PROGRAM_FORM3D[name]:(userEx(name)||{}).form3d;
+ return typeof id=='string'&&FORM3D_ID_RX.test(id)?id:null}
 /* An installed exercise's catalogue entry, or null (not mapped, or not installed on the PC). */
-function form3dEntry(name){const id=form3dId(name),ex=id&&_f3dIndex?_f3dIndex.exercises[id]:null;return ex?Object.assign({id},ex):null}
+function form3dEntry(name){if(!_f3dIndex)return null;const id=form3dId(name),ex=id?_f3dIndex.exercises[id]:null;return ex?Object.assign({id},ex):null}
 function form3dInstalled(){return !!_f3dIndex}
 /* index.json's shape: the body this app plays, and per exercise its muscles, mistakes and files. -> the index, or null. */
 function form3dIndexOk(ix){
  if(!ix||typeof ix!='object'||ix.sex!==FORM3D.sex||!ix.exercises||typeof ix.exercises!='object'||Array.isArray(ix.exercises))return null;
  const files=f=>Array.isArray(f)&&f.every(x=>Array.isArray(x)&&typeof x[0]=='string'&&/^[A-Za-z0-9._/-]+$/.test(x[0])&&!/(^|\/)\./.test(x[0])&&Number.isInteger(x[1])&&x[1]>=0);
  for(const [id,e] of Object.entries(ix.exercises))
-  if(!FORM3D_ID_RX.test(id)||!e||typeof e.name!='string'||!Array.isArray(e.muscles)||!Array.isArray(e.mistakes)||!files(e.files))return null;
+  if(!FORM3D_ID_RX.test(id)||!e||typeof e.name!='string'||!Array.isArray(e.muscles)||!Array.isArray(e.mistakes)||!files(e.files)
+   ||!e.muscles.every(m=>m&&typeof m.name=='string'&&typeof m.share=='number')
+   ||!e.mistakes.every(m=>m&&typeof m.id=='string'&&typeof m.label=='string'&&typeof m.region=='string'))return null;
  if(!files(ix.shared||[])||!files(ix.code||[]))return null;
  return ix}
 /* Take an index (the fetched JSON): validated, then the cards already on screen get their buttons. */
@@ -52,9 +56,26 @@ function form3dModule(){if(!_f3dMod)_f3dMod=Promise.resolve().then(()=>FORM3D_EN
 function form3dCss(n){try{return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||null}catch(e){return null}}
 function form3dSay(cardId,msg){const m=$("f3dm-"+cardId);if(m)m.textContent=msg||''}
 function form3dCredit(){const c=FORM3D.credits[0];return '3D: '+c.name+' ('+c.licence+')'}
-function form3dViewHtml(cardId){return `<div class="f3dv" id="f3dv-${cardId}"><canvas class="f3dcv" id="f3dc-${cardId}" aria-label="3D demo of the exercise: drag to turn it"></canvas>
+/* v203: the catalogue entry's mistakes ("Good form" + one chip each: the player's compare) and muscles ("All muscles" +
+   one chip each: select). Every chip is a button whose text says what it shows, with aria-pressed (never colour alone). */
+function form3dChipsHtml(cardId,ex){const chip=(fn,i,label,on)=>`<button type="button" class="f3dchip" id="f3d${fn==='form3dMistake'?'k':'u'}-${cardId}-${i+1}" aria-pressed="${on}" onclick="event.stopPropagation();${fn}('${cardId}',${i})">${escHtml(label)}</button>`;
+ return (ex.mistakes.length?`<div class="f3dchips" role="group" aria-label="The right way and the common mistakes">${chip('form3dMistake',-1,'Good form',true)}${ex.mistakes.map((m,i)=>chip('form3dMistake',i,m.label,false)).join('')}</div>`:'')
+  +(ex.muscles.length?`<div class="f3dchips" role="group" aria-label="Muscles it works">${chip('form3dMuscle',-1,'All muscles',true)}${ex.muscles.map((m,i)=>chip('form3dMuscle',i,m.name,false)).join('')}</div>`:'')
+  +`<div class="small f3dnow" id="f3dn-${cardId}" role="status"></div>`}
+function form3dViewHtml(cardId,ex){return `<div class="f3dv" id="f3dv-${cardId}"><canvas class="f3dcv" id="f3dc-${cardId}" aria-label="3D demo of the exercise: drag to turn it"></canvas>
  <div class="f3dctl"><button type="button" class="efno" id="f3dp-${cardId}" onclick="event.stopPropagation();form3dPause('${cardId}')">Pause</button><button type="button" class="efno" id="f3ds-${cardId}" aria-pressed="false" onclick="event.stopPropagation();form3dSlow('${cardId}')">Half speed</button></div>
+ ${ex?form3dChipsHtml(cardId,ex):''}
  <div class="small f3dcr">${escHtml(form3dCredit())}</div></div>`}
+function form3dPress(cardId,k,n,i){for(let j=0;j<=n;j++){const b=$("f3d"+k+"-"+cardId+"-"+j);if(b)b.setAttribute('aria-pressed',String(j===i+1))}}
+/* Show mistake i of the open demo (-1: good form): the body moves the wrong way and the spot is marked; the line under
+   the chips says it in words. */
+function form3dMistake(cardId,i){const t=_f3d;if(!t||t.cardId!==cardId||!t.player)return;const m=i>=0?t.ex.mistakes[i]:null;if(i>=0&&!m)return;
+ t.player.compare(m?{id:m.id,region:m.region}:null,!!m);form3dPress(cardId,'k',t.ex.mistakes.length,i);
+ const n=$("f3dn-"+cardId);if(n)n.textContent=m?'Showing the mistake: '+m.label+' (the spot is marked on the body).':'Showing good form.'}
+/* Light one muscle of the open demo (-1: all of them, by their share of the work). Tapping the body picks one too. */
+function form3dMuscle(cardId,i){const t=_f3d;if(!t||t.cardId!==cardId||!t.player)return;const m=i>=0?t.ex.muscles[i]:null;if(i>=0&&!m)return;
+ t.player.select(i+1);form3dPress(cardId,'u',t.ex.muscles.length,i);
+ const n=$("f3dn-"+cardId);if(n)n.textContent=m?'Showing one muscle: '+m.name+'.':'Showing every muscle it works.'}
 
 function toggleForm3d(cardId){return _f3d&&_f3d.cardId===cardId?(closeForm3d(),Promise.resolve(false)):openForm3d(cardId)}
 /* Open the demo in card `cardId` (closing any other first). -> a promise of true once the clip plays, false otherwise. */
@@ -62,12 +83,13 @@ function openForm3d(cardId){closeForm3d();
  const card=$("ex-"+cardId),box=$("f3d-"+cardId),ex=card&&card.dataset?form3dEntry(card.dataset.n):null;
  if(!box||!ex)return Promise.resolve(false);
  if(!FORM3D_ENV.webgl()){form3dSay(cardId,'3D demo unavailable: this browser cannot draw 3D (no WebGL).');return Promise.resolve(false)}
- box.insertAdjacentHTML('beforeend',form3dViewHtml(cardId));
- const t=_f3d={cardId,id:ex.id,canvas:$("f3dc-"+cardId),player:null,slow:false,paused:false},b=$("f3db-"+cardId);
+ box.insertAdjacentHTML('beforeend',form3dViewHtml(cardId,ex));
+ const t=_f3d={cardId,id:ex.id,ex,canvas:$("f3dc-"+cardId),player:null,slow:false,paused:false},b=$("f3db-"+cardId);
  if(b){b.setAttribute('aria-expanded','true');b.textContent='Hide 3D'}
  form3dSay(cardId,'Loading the 3D demo…');
  return form3dModule().then(m=>{if(_f3d!==t)return false;
-  t.player=new m.ExercisePlayer(t.canvas,{data:FORM3D.base+'data',accent:form3dCss('--or'),background:null});
+  t.player=new m.ExercisePlayer(t.canvas,{data:FORM3D.base+'data',accent:form3dCss('--or'),background:null,
+   onMuscle:g=>form3dMuscle(cardId,g>0&&g<=ex.muscles.length?g-1:-1)}); // a tap on the body (not a drag): its muscle, or all
   return Promise.resolve(t.player.load(ex.id,FORM3D.sex,ex.muscles.map(x=>typeof x.share=='number'?x.share:0))).then(ok=>{
    if(_f3d!==t)return false;
    form3dSay(cardId,ok===false?'':'Drag to turn it.');return ok!==false})})
@@ -164,3 +186,11 @@ async function form3dDownload(){const ix=_f3dIndex,out={saved:[],failed:[],stopp
   :'Saved '+out.saved.length+' of '+Object.keys(p.ids).length+' demos for this week ('+form3dMB(done)+' MB): they open with no signal.';
  if(out.failed.length)msg+='<ul class="f3dfail">'+out.failed.map(f=>'<li>'+escHtml(f[2].length?f[2].join(', '):'every demo')+': '+escHtml(f[1])+' ('+escHtml(f[0])+')</li>').join('')+'</ul>';
  form3dStatus(msg+(store?'<div>'+escHtml(store)+'</div>':''));return out}
+
+/* ── v203: a custom exercise's own 3D demo (the new-exercise form and its Edit, app/plan.js) ─────────────────────── */
+/* Installed demos whose name has every word of q, best first (name starts with q), at most n. -> [{id, name}]. */
+function form3dChoices(q,n){if(!_f3dIndex)return [];const w=String(q||'').toLowerCase().split(/\s+/).filter(Boolean);if(!w.length)return [];
+ return Object.entries(_f3dIndex.exercises).map(([id,e])=>({id,name:e.name,l:e.name.toLowerCase()})).filter(x=>w.every(k=>x.l.includes(k)||x.id.includes(k)))
+  .sort((a,b)=>(b.l.startsWith(w[0])-a.l.startsWith(w[0]))||a.l.localeCompare(b.l)).slice(0,n||8).map(x=>({id:x.id,name:x.name}))}
+/* An id's name in the installed index, else the id itself (installed on another day, or not yet fetched). */
+function form3dName(id){const e=_f3dIndex&&_f3dIndex.exercises[id];return e?e.name:id}

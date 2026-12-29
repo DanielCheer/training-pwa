@@ -90,6 +90,11 @@ class AppRules:
                           'wMax': num(t.get('wMax')), 'lbl': t.get('lbl') or k}
                       for k, t in lt.items() if isinstance(t, dict)}
         self.bw_max = num(shared.get('BW_MAX'))
+        # v203: what a 3D demo's catalogue id looks like (one copy: the phone's FORM3D_ID_RX), and, when the PC fetched
+        # the pack, the catalogue at the pin (an exercise-update's form3d must name one of its ids)
+        pat = shared.get('FORM3D_ID_PATTERN')
+        self.form3d_rx = re.compile(pat) if isinstance(pat, str) and pat else None
+        self.form3d_ids = self._load_form3d_ids(app_dir)
         self.library, self.library_error = self._load_library(app_dir)
         secs = shared.get('SECTIONS') if isinstance(shared.get('SECTIONS'), list) else []
         # EDIT_SECS (app/schedule.js): every section that is not chkOnly, not special, not custom
@@ -97,6 +102,12 @@ class AppRules:
                           and not (s.get('chkOnly') is True or 'special' in s or s.get('custom') is True)]
         self.ok = bool(self.nutrients and self.limits and self.load_types and self.edit_secs and self.bw_max
                        and all(t['wMax'] for t in self.types.values()))
+
+    @staticmethod
+    def _load_form3d_ids(app_dir):
+        """The ids in vendor/form3d/data/catalog.json (fetched by tools/form3d-fetch.py), or None when it is not there."""
+        cat = food_common.read_json(os.path.join(app_dir, 'vendor', 'form3d', 'data', 'catalog.json'), retries=0)
+        return {e['id'] for e in cat if isinstance(e, dict) and isinstance(e.get('id'), str)} if isinstance(cat, list) else None
 
     @staticmethod
     def _load_library(app_dir):
@@ -364,9 +375,9 @@ def _v_cardio_update(e, r):
 
 def _v_exercise_update(e, r):
     p = _target_expect(e, 'the exercise name')
-    fields = [k for k in ('ld', 'region', 'regions', 'rx', 'std') if k in e]
+    fields = [k for k in ('ld', 'region', 'regions', 'rx', 'std', 'form3d') if k in e]
     if not fields and 'renameTo' not in e:
-        p.append('nothing to change (renameTo, ld, region, regions, rx, std)')
+        p.append('nothing to change (renameTo, ld, region, regions, rx, std, form3d)')
     if 'renameTo' in e and (not _text(e['renameTo']) or e['renameTo'] == e.get('target')):
         p.append('renameTo must be another name')
     if 'ld' in e and e['ld'] not in r.load_types:
@@ -380,6 +391,14 @@ def _v_exercise_update(e, r):
     # v196: a strength class key (STRENGTH_CLASSES in app/config.js; the phone checks the key), or null to clear it
     if 'std' in e and not (e['std'] is None or (_text(e['std']) and re.fullmatch(r'[A-Za-z]+', e['std']))):
         p.append('std must be a strength class key (letters) or null')
+    # v203: a 3D demo's catalogue id (SHARED.FORM3D_ID_PATTERN; in the fetched catalogue when there is one), or null
+    if 'form3d' in e and e['form3d'] is not None:
+        if r.form3d_rx is None:
+            p.append('form3d cannot be checked: no FORM3D_ID_PATTERN in app/config.js')
+        elif not (isinstance(e['form3d'], str) and r.form3d_rx.fullmatch(e['form3d'])):
+            p.append('form3d must be a catalogue id (lower-case words joined by "-") or null')
+        elif r.form3d_ids is not None and e['form3d'] not in r.form3d_ids:
+            p.append('form3d "%s" is not in the 3D catalogue at the pinned commit' % e['form3d'])
     return p
 
 

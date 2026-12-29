@@ -290,25 +290,34 @@ function userExFormHtml(id){const f=_userExForm[id]||{},ed=!!f.edit,also=f.regio
   <label class="efl" for="uxr-${id}">Muscle it works</label><select id="uxr-${id}">${opt('','Pick one',!f.region)}${Object.keys(MUSCLE_GROUPS).map(r=>opt(r,RG_LABELS[r]||r,r===f.region)).join('')}</select>
   <div class="efl" id="uxsl-${id}">Also works (optional)</div><div class="uxs" role="group" aria-labelledby="uxsl-${id}">${Object.keys(MUSCLE_GROUPS).map(r=>`<label class="uxchk"><input type="checkbox" id="uxs-${id}-${r}"${also.includes(r)?' checked':''}>${escHtml(RG_LABELS[r]||r)}</label>`).join('')}</div>
   <label class="efl" for="uxx-${id}">Sets × reps (optional)</label><input id="uxx-${id}" type="text" maxlength="60" placeholder="e.g. 3 × 5–6" value="${escAttr(f.rx||'')}" autocomplete="off">
+  ${form3dInstalled()||f.form3d?`<div class="efl" id="ux3l-${id}">3D demo (optional)</div><div id="ux3-${id}" role="group" aria-labelledby="ux3l-${id}">${userEx3dHtml(id)}</div>`:''}
   <div class="eferr" id="uxe-${id}" role="alert"></div>
   <div class="efbtns"><button type="submit" class="efok">${ed?'Save changes':addPickSec(id)?'Save + add':'Save + swap in'}</button><button type="button" class="efno" onclick="closeUserExForm('${id}')">Cancel</button></div></form>`}
+/* v203: the form's 3D demo field: the one picked (with Remove), or a search over the installed demos (form3dChoices).
+   Shown only when the PC installed demos or the exercise already has one; a picked id is a catalogue id by construction. */
+function userEx3dHtml(id){const f=_userExForm[id]||{};
+ return f.form3d?`<div class="small">3D demo: <b>${escHtml(form3dName(f.form3d))}</b></div><button type="button" class="efno" onclick="userEx3dSet('${id}',null)">Remove the 3D demo</button>`
+  :`<label class="vh" for="ux3q-${id}">Search the 3D demos</label><input id="ux3q-${id}" type="search" class="inp" placeholder="Search the 3D demos" autocomplete="off" oninput="userEx3dSearch('${id}')" style="width:100%"><div id="ux3r-${id}"></div>`}
+function userEx3dSearch(id){const q=$("ux3q-"+id),el=$("ux3r-"+id);if(!el)return;const c=form3dChoices(q?q.value:'',8);
+ el.innerHTML=c.length?c.map(x=>`<button type="button" class="efno ux3opt" onclick="userEx3dSet('${id}','${x.id}')">${escHtml(x.name)}</button>`).join(''):(q&&q.value.trim()?`<div class="small">No installed 3D demo matches.</div>`:'')}
+function userEx3dSet(id,v){const f=_userExForm[id];if(!f)return;f.form3d=v&&FORM3D_ID_RX.test(v)?v:null;const el=$("ux3-"+id);if(el)el.innerHTML=userEx3dHtml(id)}
 function openUserExForm(id,histIdx){const q=$("swq-"+id),h=histIdx==null?null:((_swapOpts[id]||{}).hist||[])[histIdx];
  _userExForm[id]=h?{n:h.n,ld:h.ld}:{n:(q&&q.value||'').trim(),ld:null};
  const el=$("uxf-"+id);if(el)el.innerHTML=userExFormHtml(id);const r=$((h?"uxr-":"uxn-")+id);if(r&&r.focus)r.focus()}
 /* v153: Edit one of DJ's own exercises — the one at LIST[I] of picker ID, or (LIST null) the card's own exercise. */
 function openUserExEdit(id,list,i){const n=list==null?exName(id):((_swapOpts[id]||{})[list]||[])[i],u=n&&(exLibrary().get(n)||{})._user?userEx(n):null;
  if(!u)return;
- _userExForm[id]={edit:true,n:u.n,ld:u.ld,region:u.region,regions:(u.regions||[]).slice(),rx:u.rx||''};
+ _userExForm[id]={edit:true,n:u.n,ld:u.ld,region:u.region,regions:(u.regions||[]).slice(),rx:u.rx||'',form3d:u.form3d||null};
  const el=$("uxf-"+id);if(el)el.innerHTML=userExFormHtml(id);const r=$("uxl-"+id);if(r&&r.focus)r.focus()}
 function closeUserExForm(id){delete _userExForm[id];const el=$("uxf-"+id);if(el)el.innerHTML=''}
 function saveUserExercise(id){
  const f=_userExForm[id]||{},v=k=>{const el=$(k+id);return el?String(el.value||''):''},er=$("uxe-"+id),say=why=>{if(er)er.textContent=why[0].toUpperCase()+why.slice(1)+'.'};
  const region=v('uxr-'),regions=Object.keys(MUSCLE_GROUPS).filter(r=>r!==region&&!!($("uxs-"+id+"-"+r)||{}).checked),rx=v('uxx-').trim();
- if(f.edit){const why=updateUserExercise(f.n,{ld:v('uxl-'),region,regions,rx});if(why)return say(why);
+ if(f.edit){const why=updateUserExercise(f.n,{ld:v('uxl-'),region,regions,rx,form3d:f.form3d||null});if(why)return say(why);
   delete _userExForm[id];keepCardState(renderDay);writeWorkoutCtx();schedulePush();
   const el=$("uxf-"+id);if(el)el.innerHTML=`<div class="small" role="status" style="color:var(--gr);margin-top:6px">Saved ${escHtml(f.n)}: ${escHtml([region,...regions].map(r=>RG_LABELS[r]||r).join(' + '))}.</div>`;
   return}
- const row=userExRow({n:v('uxn-').trim().replace(/\s+/g,' '),ld:v('uxl-'),region,regions,rx,at:new Date().toISOString()});
+ const row=userExRow({n:v('uxn-').trim().replace(/\s+/g,' '),ld:v('uxl-'),region,regions,rx,form3d:f.form3d||null,at:new Date().toISOString()});
  const why=validUserExercise(row,exLibrary().keys());
  if(why)return say(why);
  if(!saveUserExercises([row]))return;
@@ -1042,8 +1051,8 @@ function workoutCSVRows(){
  if(ux.length){
   rows.push([]);
   rows.push(["CUSTOM EXERCISES:"]);
-  rows.push(["Name","Load type","Muscle","Also works","Sets × reps","Added","Hidden"]);
-  for(const x of ux)rows.push([x.n,x.ld,x.region,(x.regions||[]).join("; "),x.rx||"",x.at||"",x.hidden?"yes":""]);
+  rows.push(["Name","Load type","Muscle","Also works","Sets × reps","Added","Hidden","3D demo"]); // v203: + the 3D demo's catalogue id (last, so older readers keep their columns)
+  for(const x of ux)rows.push([x.n,x.ld,x.region,(x.regions||[]).join("; "),x.rx||"",x.at||"",x.hidden?"yes":"",x.form3d||""]);
  }
  return rows}
 function allCustom(){const out=[],p=customKey('');

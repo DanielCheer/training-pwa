@@ -189,6 +189,22 @@ def test_a_file_the_demo_needs_is_pinned_publicly_even_if_an_owner_id_pinned_it_
     assert 'data/clips/owner-lift-male.bin' in priv and 'data/clips/owner-lift-male.bin' not in pub
 
 
+def test_a_custom_exercises_3d_demo_is_fetched_from_the_mirror_and_pinned_privately(app):
+    """v203: the phone's custom exercises name their own demo (`form3d`); the tool reads the mirror (never writes it) and
+    fetches those ids too, pinned like any owner line (private when there is an overlay)."""
+    (app / 'private' / 'data').mkdir(parents=True)
+    (app / 'private' / 'data' / 'program.js').write_text('const FORM3D_BY_NAME={};\n', encoding='utf-8')
+    mirror = {'v': 3, 'ls': {'dj-user-exercises': json.dumps([{'n': 'Cable Curl', 'ld': 'cable', 'region': 'bi', 'form3d': 'owner-lift', 'at': 'x'},
+                                                             {'n': 'No Demo', 'ld': 'bw', 'region': 'core', 'at': 'x'}])}}
+    (app / 'device-logs.json').write_text(json.dumps(mirror), encoding='utf-8')
+    before = (app / 'device-logs.json').read_bytes()
+    index = pack(app, FakeUpstream(UPSTREAM), update_pin=True).run()
+    assert sorted(index['exercises']) == ['demo-lift', 'owner-lift']
+    priv = json.loads((app / 'private' / 'form3d-pin.json').read_text(encoding='utf-8'))['files']
+    assert 'data/clips/owner-lift-male.bin' in priv
+    assert (app / 'device-logs.json').read_bytes() == before, 'the mirror is read only'
+
+
 def test_a_tampered_download_is_refused_and_never_written(app):
     up = FakeUpstream(UPSTREAM)
     up.served = {'data/clips/demo-lift-male.bin': UPSTREAM['data/clips/demo-lift-male.bin'] + b'x'}
