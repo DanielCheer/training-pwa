@@ -2,6 +2,11 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v194
+
+- The page no longer bounces when you pull down at the top or up at the bottom (owner's call). `html,body` use `overscroll-behavior:none`; the old `overscroll-behavior-y:contain` stopped scroll chaining but left iOS's rubber-band on the page itself, which showed an empty band above the header. Inner scroll areas are unchanged.
+- Test: `tests/test_no_double_tap_zoom.py::test_page_does_not_bounce` (fails on v193).
+
 ## v193
 
 - A plate machine's starting weight is program data. The optional program global `BASE_BY_NAME` (`{exerciseName: lb}`, next to `LD_BY_NAME`) gives a plate-loaded exercise its own starting weight. `baseFor` reads the phone's override first, then `BASE_BY_NAME`, then the load type's `base`. The plate panel, its total, the typed-total hint and a logged set's `plates.base` all use `baseFor`. A data file without the global still runs (`DATA_OPTIONAL` in `app/schedule.js`, default `{}`).

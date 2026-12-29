@@ -174,3 +174,5 @@ too.
 ## No zoom (v191–v192, owner's call 2026-12-26)
 
 Double-tap and pinch zoom are both off: the viewport fixes the scale (`maximum-scale=1, user-scalable=no`) and every element has `touch-action: pan-x pan-y`, in the app and on the upload page. This reverses the earlier "viewport allows pinch-zoom" accessibility rule at the owner's request; readable size comes from the type scale and the 44 px targets instead. Harness P11 now pins the decision.
+
+No rubber-band bounce either (v194, owner's call 2026-12-29: "it should function like a proper app"): `html,body{overscroll-behavior:none}`. `contain` (v191 and before) only stops scroll chaining; on iOS the page itself still bounced past the top and bottom and showed a blank band. tests/test_no_double_tap_zoom.py pins it.

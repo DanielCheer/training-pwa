@@ -47,7 +47,7 @@
 }
 
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);overscroll-behavior-y:contain;touch-action:pan-x pan-y;-webkit-font-smoothing:antialiased}
+html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);overscroll-behavior:none;touch-action:pan-x pan-y;-webkit-font-smoothing:antialiased}
 /* v191/v192: touch-action is not inherited and iOS decides zoom per touched element, so every element allows only
    panning: no double-tap zoom (v191) and no pinch zoom (v192, owner's call) */
 *,*::before,*::after{touch-action:pan-x pan-y}

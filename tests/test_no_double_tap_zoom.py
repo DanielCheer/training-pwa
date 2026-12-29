@@ -20,3 +20,10 @@ def test_upload_page_allows_only_panning():
     src = (ROOT / 'serve.py').read_text(encoding='utf-8')
     assert RULE.search(src)
     assert VIEWPORT.search(src)
+
+
+def test_page_does_not_bounce():
+    """v194: no rubber-band overscroll on the page (owner's call). `contain` still bounced on iOS; only `none` stops it."""
+    css = (ROOT / 'styles.css').read_text(encoding='utf-8')
+    rule = re.search(r'html\s*,\s*body\s*\{([^}]*)\}', css)
+    assert rule and re.search(r'overscroll-behavior\s*:\s*none', rule.group(1))
