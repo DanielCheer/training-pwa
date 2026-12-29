@@ -36,6 +36,7 @@ function renderAfterInbox(t){
  if(t.touchedSwap)keepCardState(renderDay)
  else if(t.touchedWorkout)refreshSetLists()
  if(t.touchedSummary)renderSummaryCard()
+ if(t.touchedForm&&!t.touchedSwap)renderFormChecks() // v204: a result replaces the card's pending line, in place
  gameSeenSync(false);renderGameCards()} // v195: the game is derived from the logs; v197: what the PC added is merged silently (no toast for a set logged elsewhere); v198: always, like the meal history — a counted meal can make a protein day (gameNow is memoised, so an unchanged state costs nothing)
 /* Record a failure (shown on the strip), or clear a recorded one after a good sync. Writes nothing when all is well. */
 function inboxSyncRecord(error){
@@ -67,9 +68,10 @@ const INBOX_HANDLERS={
  'food-move':inboxFoodMove,'food-update':inboxFoodUpdate,'workout-summary':inboxWorkoutSummary,
  // v177: corrections (a patch or a delete by target, with an optional expect guard)
  'workout-delete':inboxWorkoutDelete,'food-delete':inboxFoodDelete,'weigh-update':inboxWeighUpdate,
- 'cardio-update':e=>inboxCardioPatch(e,false),'cardio-delete':e=>inboxCardioPatch(e,true),'exercise-update':inboxExerciseUpdate};
+ 'cardio-update':e=>inboxCardioPatch(e,false),'cardio-delete':e=>inboxCardioPatch(e,true),'exercise-update':inboxExerciseUpdate,
+ 'form-check':inboxFormCheck}; // v204: the PC's video form check (form-check.py) → dj-formchecks (app/formcheck.js)
 const KNOWN_INBOX_TYPES=Object.keys(INBOX_HANDLERS); // a plain food entry has no type: inboxMeal
-const INBOX_TOUCH={today:'touchedToday',workout:'touchedWorkout',cardio:'touchedCardio',bw:'touchedBW',swap:'touchedSwap',summary:'touchedSummary'};
+const INBOX_TOUCH={today:'touchedToday',workout:'touchedWorkout',cardio:'touchedCardio',bw:'touchedBW',swap:'touchedSwap',summary:'touchedSummary',form:'touchedForm'};
 const inApplied=t=>({r:'applied',t:t||{}}),inNoop=why=>({r:'noop',why}),inRetry=why=>({r:'retry',why}),inRejected=why=>({r:'rejected',why});
 const inSuperseded=why=>({r:'noop',why,superseded:true}); // v175: nothing written because the phone's own change wins
 /* The ledger as a Map id -> the local day it was imported; an absent one is empty; null = it exists but is unreadable
@@ -112,7 +114,7 @@ function inboxList(k){const v=readList(k);
  return null}
 const inboxSave=(k,v,t)=>lsSet(k,JSON.stringify(v))?inApplied(t):inRetry('store full');
 function applySharedEntries(entries){
- const out={touchedToday:false,touchedWorkout:false,touchedCardio:false,touchedBW:false,touchedSwap:false,touchedSummary:false,results:[],stopped:null};
+ const out={touchedToday:false,touchedWorkout:false,touchedCardio:false,touchedBW:false,touchedSwap:false,touchedSummary:false,touchedForm:false,results:[],stopped:null};
  const imported=loadImportedLedger();
  if(!imported){
   console.error('shared-log: '+IMPORTED_KEY+' is unreadable — nothing imported (re-importing without it would bring back deleted entries)');

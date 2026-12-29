@@ -4,9 +4,9 @@ import warnings
 
 import pytest
 
-from conftest import REPO
+from conftest import REPO, repo_python_files
 
-FILES = sorted(p for p in REPO.rglob('*.py') if not ({'private', '.git', 'node_modules', '.venv', 'venv'} & set(p.relative_to(REPO).parts)))
+FILES = repo_python_files()   # v204: git's list (ignored folders such as private/ and .venv-form/ are not ours)
 
 
 @pytest.mark.parametrize('path', FILES, ids=lambda p: str(p.relative_to(REPO)))

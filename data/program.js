@@ -55,6 +55,10 @@ const FORM3D_BY_NAME={
  "Lying Hamstring Curl":"lying-leg-curl","Cable Crunch":"kneeling-cable-crunch","Medicine Ball Chest Pass":"medicine-ball-throw",
  "Box Jump":"box-jump","Pull-up":"pull-ups","Hollow Hold":"hollow-body-hold","Bird Dog":"bird-dog"
 };
+/* v204 (optional): the movement pattern (FORM_PATTERNS in app/config.js) the video form check measures each exercise by —
+   keyed by exact exercise name (a LD_BY_NAME exercise; sanityCheck). Only these get a "Check my form" button, and only
+   when the PC runs the form check (SERVER.form). Start small: a pattern is added once its numbers look right. */
+const FORM_BY_NAME={"Barbell Row":"row","Pull-up":"pulldown"};
 
 /* Body-map regions (RG in app/diagrams.js) → the exercise `t` tags that work them. The exercise-swap
    picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. Every

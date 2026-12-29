@@ -16,6 +16,8 @@
 # v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
 # --trigger=meal, or a poke to the run in flight); the local draft (draft-food.py) is the fallback while
 # that is off (private/server.json autofill.perMeal), the claude CLI is missing, or a failed count backed off.
+# v204: POST /upload-video with ex, date, pattern, held (+ slot, h) is a FORM CHECK: the video goes to
+# private/form-videos/<job id>.<ext> (never served) with its job file, and form-check.py is started (or poked).
 # v159: POST /restore -> the mirror's keys, once, to the install a PC-side grant names (tools/device-pin.py
 # --grant-restore); the pin moves when that install pushes the restored store (pin_common).
 # Every POST must carry the right Content-Type and the X-Train-Client header (push-logs: JSON alone, for
@@ -33,7 +35,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 def set_app_dir(app_dir):
     """Every on-disk path the server touches derives from the one app dir (set once, at startup)."""
     global APP_DIR, PRIVATE_DIR, DEVICE, PREV, UPLOAD_DIR, FOOD_DIR, ALLOWED_ORIGINS, UPLOAD_BUDGET_FILE
-    global SHARED, WP, WLOG, CAR_DIR
+    global SHARED, WP, WLOG, CAR_DIR, FORM_DIR
     global SNAPSHOT_DIR, SNAPSHOT_DAYS, ERROR_LOG, ALLOWED_HOSTS
     APP_DIR     = os.path.abspath(app_dir)
     PRIVATE_DIR = os.path.join(APP_DIR, 'private')               # gitignored: the owner's real data overlay
@@ -46,6 +48,7 @@ def set_app_dir(app_dir):
     WP          = worker_common.all_paths(APP_DIR)
     WLOG        = {n: worker_common.make_log(p.log) for n, p in WP.items()}   # '<iso> [serve] msg' in that worker's log
     CAR_DIR    = os.path.join(PRIVATE_DIR, 'car-photos')   # v150: gas-fill / odometer photos - no GET route, ever
+    FORM_DIR   = os.path.join(APP_DIR, *form_common.JOB_DIR_REL.split('/'))   # v204: form-check uploads - no GET route
     SNAPSHOT_DIR = os.path.join(PRIVATE_DIR, 'snapshots')   # v155: one dated copy of the mirror per PC day (never served)
     ERROR_LOG  = os.path.join(APP_DIR, 'serve-error.log')     # v155: what the server could not do (a snapshot, a .prev)
     ALLOWED_ORIGINS = load_allowed_origins(os.path.join(PRIVATE_DIR, 'server.json'))
@@ -116,6 +119,7 @@ import budget_common  # v128: the budget sheet web app client (Money tab)
 import car_common     # v150: the car photo name and "what needs doing" rules (shared with car-log.py)
 import pin_common     # v156: which browser install may replace the mirror (private/device-pin.json)
 import worker_common  # v188: the worker registry (paths, state files, logs, spawns), the ports
+import form_common    # v204: the form check's job fields, its config, its folder
 set_app_dir(os.path.dirname(os.path.abspath(__file__)))   # after the imports: the worker paths come from worker_common
 # v190: the JSON body cap (a device push is the biggest) is SHARED.PUSH_MAX_BYTES, so the phone can warn before it is hit
 MAX_BODY = food_common.config_int(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app', 'config.js'), 'PUSH_MAX_BYTES')
@@ -217,7 +221,8 @@ label{display:flex;align-items:center;justify-content:center;min-height:46px;bac
 .f{background:#FBF8F2;border:1px solid #DDD3C2;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;overflow-wrap:anywhere}
 .bar{height:6px;background:#E0D7C7;border-radius:3px;margin-top:7px}.fill{height:100%;background:#7A5426;border-radius:3px;width:0%}
 .done{color:#3F6B2A;font-weight:700}.err{color:#9A1F3D;font-weight:700}</style></head><body>
-<h1>Send files to the PC</h1>
+<h1 id="ttl">Send files to the PC</h1>
+<p id="formfor" hidden></p>
 <p>Pick the videos - they upload <b>one at a time</b>, straight to the machine that serves this app over your own tailnet, and <b>auto-retry</b> if your wifi hiccups. Keep this page open until every file says saved.</p>
 <label for="pick">Choose files</label>
 <input id="pick" type="file" multiple>
@@ -226,6 +231,11 @@ label{display:flex;align-items:center;justify-content:center;min-height:46px;bac
 /* Sequential queue: exactly one upload in flight at a time (parallel uploads over flaky wifi
    were stalling and looking "frozen"), with auto-retry + backoff on network drops/timeouts. */
 var listEl=document.getElementById('list'),queue=[],active=false;
+/* v204: opened with ?ex=&date=&pattern=&held=[&slot=][&h=] (a form check), every upload carries those fields, so the
+   PC checks the set's form; the exercise name is shown as text, never markup. */
+var FORMQ='',Q=new URLSearchParams(location.search);
+if(Q.get('ex')){['ex','date','slot','pattern','held','h'].forEach(function(k){if(Q.get(k)!==null)FORMQ+='&'+k+'='+encodeURIComponent(Q.get(k));});
+ var ff=document.getElementById('formfor');ff.textContent='Form check for '+Q.get('ex')+': pick one video of one set, filmed from the side.';ff.hidden=false;}
 document.getElementById('pick').addEventListener('change',function(e){
  for(var i=0;i<e.target.files.length;i++){
   var f=e.target.files[i];
@@ -253,7 +263,7 @@ function send(job){
  var st=job.row.querySelector('.st'),fill=job.row.querySelector('.fill');
  st.textContent=job.tries?'uploading (retry '+job.tries+')':'uploading';st.className='st';
  var xhr=new XMLHttpRequest();
- xhr.open('POST','/upload-video?name='+encodeURIComponent(job.file.name));
+ xhr.open('POST','/upload-video?name='+encodeURIComponent(job.file.name)+FORMQ);
  xhr.setRequestHeader('X-Train-Client','1');
  xhr.setRequestHeader('Content-Type',/^(image|video)\\//.test(job.file.type)?job.file.type:'application/octet-stream');
  xhr.timeout=1200000;
@@ -552,14 +562,56 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _upload_video(self):
         from urllib.parse import urlparse, parse_qs, unquote
-        q = parse_qs(urlparse(self.path).query)
+        q = parse_qs(urlparse(self.path).query, keep_blank_values=True)   # v204: an empty ex= is a bad form check, not a plain upload
         raw = unquote(q.get('name', ['video'])[0])
         name = re.sub(r'[^A-Za-z0-9._ -]', '_', os.path.basename(raw)) or 'video'
         if live_type('videos/' + name) == 'application/octet-stream' or name.startswith('.'):   # v178: video files only
             self.send_error(415, 'Only %s videos' % ', '.join(sorted(LIVE_TYPES['videos/']))); return
+        if 'ex' in q:   # v204: a form check
+            self._upload_form_video(q, os.path.splitext(name)[1].lower()); return
         res = self._receive_upload(MAX_VIDEO, UPLOAD_DIR, name)
         if res:
             self._json(200, {"ok": True, "saved": os.path.basename(res[0]), "bytes": res[1]})
+
+    def _upload_form_video(self, q, ext):
+        """v204: one set video for the form check. Its fields (ex, date, pattern, held 0|1, optional slot and h = the
+        owner's height in cm) are checked by form_common.job_problems BEFORE the body is read (400 with the problems);
+        form.off is a 503 form-off. The video lands as private/form-videos/<job id><ext> (gitignored, no GET route), its
+        job file next to it, and form-check.py is started (or poked). -> {ok, job, bytes}."""
+        one = lambda k: (q.get(k) or [None])[0]
+        try:
+            cfg = form_common.load_form_cfg(food_common.config_path(APP_DIR))
+        except form_common.FormConfigError as ex:
+            server_error('form check config: %s' % ex)
+            self._json(503, {'ok': False, 'state': 'config-error'}, close=True); return
+        try:
+            h = float(one('h')) if one('h') not in (None, '') else None
+        except ValueError:
+            h = 'bad'
+        job = {'ex': one('ex'), 'date': one('date'), 'slot': one('slot') or None, 'pattern': one('pattern'),
+               'held': {'0': False, '1': True}.get(one('held') or '', 'bad'), 'heightCm': h}
+        probs = form_common.job_problems(job, cfg)
+        if probs:
+            self._json(400, {'ok': False, 'state': 'bad-form-fields', 'problems': probs}, close=True); return
+        if os.path.exists(WP['form'].off):
+            self._json(503, {'ok': False, 'state': 'form-off'}, close=True); return
+        jid = form_common.new_job_id(datetime.now(), os.urandom(4).hex())
+        res = self._receive_upload(MAX_VIDEO, FORM_DIR, jid + ext)
+        if not res:
+            return
+        job.update(v=1, id=jid, video=os.path.basename(res[0]), bytes=res[1],
+                   at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+        if os.path.basename(res[0]) != jid + ext or not form_common.write_json(os.path.join(FORM_DIR, jid + '.job.json'), job):
+            server_error('form check %s: the job file could not be written' % jid)
+            try: os.unlink(res[0])
+            except OSError: pass
+            self._json(500, {'ok': False, 'state': 'job-write-error'}); return
+        self._json(200, {'ok': True, 'job': jid, 'bytes': res[1]})
+        try:
+            how = worker_common.spawn_if_work(APP_DIR, WP['form'], 'upload')
+            WLOG['form']('%s form-check.py for %s (%s, %d bytes)' % (how, jid, job['ex'], res[1]))
+        except Exception as ex:   # the upload is saved and answered; the next upload (or a manual run) picks it up
+            server_error('form check %s: spawn failed: %r' % (jid, ex))
 
     def _upload_food(self):
         from urllib.parse import urlparse, parse_qs

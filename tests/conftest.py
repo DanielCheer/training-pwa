@@ -21,6 +21,16 @@ def assert_tmp(path):
     return p
 
 
+def repo_python_files():
+    """v204: the repo's own Python files: what git tracks plus new files not yet added, minus everything .gitignore
+    excludes (private/, the form check's .venv-form/ with its thousands of third-party files, caches). One rule for every
+    test that walks the source, instead of each keeping its own list of folders to skip."""
+    import subprocess
+    out = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.py'],
+                         cwd=str(REPO), capture_output=True, check=True).stdout.decode('utf-8')
+    return sorted(REPO / p for p in out.split('\0') if p and (REPO / p).is_file())
+
+
 def load_script(filename, argv):
     """Import a hyphenated script (draft-food.py ...) as a fresh module with the given argv[1:].
     argv[0] (the app dir) must be a tmp dir."""

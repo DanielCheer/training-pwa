@@ -100,7 +100,7 @@ function exRow(e,idx){
   <div class="exlog">
    <div class="exlogt">Log sets</div>
    ${logInputHtml(id,e.n)}
-   <div id="setlist-${id}">${setListHtml(id)}</div>
+   <div id="setlist-${id}">${setListHtml(id)}</div>${formCheckBtnHtml(e.n,id)}${formCheckResultHtml(e.n,id)}
    <div class="exlogt" style="margin-top:10px">Notes</div>
    <label class="vh" for="exlog-in-${id}">Notes for ${escAttr(e.n)}</label><textarea id="exlog-in-${id}" placeholder="Swaps, form notes, how it felt..."></textarea>
    <button class="savebtn" onclick="saveExLog('${id}')">+ Save note</button>

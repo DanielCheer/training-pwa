@@ -62,7 +62,7 @@ jobs:
       - run: bash tools/audit-public.sh --tree
 
   pip-audit:
-    name: pip-audit (dev requirements)
+    name: pip-audit (dev + form-check requirements)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -73,3 +73,5 @@ jobs:
       # Each ignored advisory has no fixed release, does not reach this code, and is listed with its reason in
       # docs/operations.md "Dependencies"; tests/test_dependencies.py holds the premise (and the list) to the code.
       - run: pip-audit -r requirements-dev.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
+      # v204: the optional form-check engine's exact pins (requirements-form.txt), audited as written: never installed here
+      - run: pip-audit -r requirements-form.txt --no-deps --disable-pip --ignore-vuln GHSA-rr9w-vmjp-9cg9

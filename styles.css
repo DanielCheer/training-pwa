@@ -126,6 +126,20 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
    the canvas is for turning the model (the player's orbit controls); the page still scrolls everywhere else. */
 .f3d{margin:8px 0}
 .f3dbtn{min-height:44px}
+/* v204: the video form check (app/formcheck.js) — the button, its upload line, and the result under the set list */
+.fchk{margin:8px 0}
+.fcbtn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.fcres{margin-top:6px}
+.fcres:empty{display:none}
+.fcerr{color:var(--rd);font-weight:700}
+.fccue{margin:4px 0;font-weight:600}
+.fcline{color:var(--mu);margin-top:2px}
+.fclim{color:var(--mu);margin-top:6px;font-style:italic}
+.fctblw{overflow-x:auto;margin:6px 0}
+.fctbl{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;min-width:100%}
+.fctbl th,.fctbl td{padding:3px 6px;text-align:right;border-bottom:1px solid var(--bd);white-space:nowrap}
+.fctbl th:first-child,.fctbl td:first-child{text-align:left}
+.fctbl th{font-weight:700;color:var(--mu)}
 .f3dmsg{color:var(--mu);margin-top:4px}
 .f3dmsg:empty{display:none}
 .f3dv{margin-top:8px;background:var(--card2);border:1px solid var(--bd);border-radius:var(--r-md);padding:8px;max-width:360px}

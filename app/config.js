@@ -43,7 +43,21 @@ const SHARED=/*SHARED-BEGIN*/{
  "IMPORTED_KEY":"dj-shared-imported-ids",
  "INBOX_STATUS_KEY":"dj-inbox-status",
  "SUMMARY_LIMITS":{"items":4,"chars":240},
- "FORM3D_ID_PATTERN":"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+ "FORM3D_ID_PATTERN":"^[a-z0-9]+(?:-[a-z0-9]+)*$",
+ "FORM_CHECK":{"keepDays":14,"maxSeconds":120,"sampleFps":30,"maxSide":720,"minVisibility":0.5,"minTrackedFrac":0.6,
+  "minTrackedFrames":45,"maxGapS":0.35,"smoothS":0.2,"settleS":0.2,"maxDriftFrac":0.15,"minRepRomDeg":30,"zoneFrac":0.25,"bandFrac":0.05,
+  "partialMinFrac":0.5,"maxReps":60,"cueBelow":0.9,"timeoutS":900,"listMax":50,"heightCmRange":[120,230],
+  "bodyRatios":{"trunk":0.288,"upperArm":0.186,"forearm":0.146},
+  "limits":"One phone camera, from the side: keep your whole body in the picture and the phone still, and keep filming a second after the last rep. Machines, plates and other people can hide joints. This measures tempo and range of motion, not injury risk."},
+ "FORM_PATTERNS":{
+  "curl":{"label":"curl","joint":["shoulder","elbow","wrist"],"lift":"close","view":"side","checks":{"romMinDeg":95,"eccMinS":1.5,"torsoMaxDeg":12,"upperArmMaxDeg":30}},
+  "row":{"label":"row","joint":["shoulder","elbow","wrist"],"lift":"close","view":"side","checks":{"romMinDeg":60,"eccMinS":1.5,"torsoMaxDeg":20}},
+  "pulldown":{"label":"pulldown","joint":["shoulder","elbow","wrist"],"lift":"close","view":"side","checks":{"romMinDeg":90,"eccMinS":1.5,"torsoMaxDeg":22}}
+ },
+ "FORM_SCORE":{"romMinDeg":35,"eccMinS":35,"torsoMaxDeg":20,"upperArmMaxDeg":10},
+ "FORM_CUES":{"eccMinS":"Lower slower: {got} s down, aim for {want} s","romMinDeg":"Use the full range: {got}° of movement, aim for {want}°",
+  "torsoMaxDeg":"Keep your body still: your torso moved {got}°, keep it under {want}°","upperArmMaxDeg":"Pin your elbow: your upper arm moved {got}°, keep it under {want}°",
+  "ok":"Every rep met the checklist — no fix needed"}
 }/*SHARED-END*/;
 /* ── Set-logging load types ─────────────────────────────────────────────────
    Every exercise is classified by HOW it's loaded so the log form captures the
@@ -310,3 +324,22 @@ const FORM3D_ID_PATTERN=SHARED.FORM3D_ID_PATTERN,FORM3D_ID_RX=new RegExp(FORM3D_
 /* A config with a problem turns the game off (its cards say so) instead of throwing mid-boot: the banner names it. */
 const GAME_PROBLEMS=gameConfigProblems(GAME),GAME_OK=!GAME_PROBLEMS.length;
 GAME_PROBLEMS.forEach(m=>cfgFail(m));
+
+/* v204: the video form check (plan v194-game-3d Part C; design decision "The form check is measured on the PC, never
+   by a model call"). The PC (form-check.py + form_common.py, MediaPipe Pose in .venv-form) does the measuring; these
+   are the SAME numbers it reads, one copy (SHARED). FORM_CHECK: tracking and segmentation thresholds, retention
+   (keepDays: a job's video and body points are deleted that many days after the upload), the most results the phone
+   keeps (listMax), the owner's height range, the body-segment shares of height that turn pixels into cm, and the limits
+   line every result shows. FORM_PATTERNS: per movement pattern, the joint whose angle is the rep (three body points),
+   whether lifting bends it ("close"), the camera view and its checklist (romMinDeg, eccMinS, torsoMaxDeg,
+   upperArmMaxDeg); the program's FORM_BY_NAME maps an exercise to a pattern. FORM_SCORE: each check's weight in a rep's
+   score. FORM_CUES: the one fix, worded per check ({got} / {want}), and "ok". form_common.check_form_cfg checks every
+   value on the PC; the phone checks what it reads. */
+const FORM_CHECK=SHARED.FORM_CHECK,FORM_PATTERNS=SHARED.FORM_PATTERNS,FORM_SCORE=SHARED.FORM_SCORE,FORM_CUES=SHARED.FORM_CUES;
+const FORM_KEY='dj-formchecks';   // the phone's form check results (and its own pending uploads), newest first
+(function(){const F=FORM_CHECK||{},H=F.heightCmRange;
+ if(!(Number.isInteger(F.listMax)&&F.listMax>=1&&Number.isInteger(F.maxReps)&&F.maxReps>=1&&typeof F.limits=='string'&&F.limits
+  &&Array.isArray(H)&&H.length===2&&H.every(x=>typeof x=='number'&&isFinite(x))&&H[0]<H[1]))cfgFail('FORM_CHECK needs listMax, maxReps (whole numbers ≥ 1), limits (text) and heightCmRange [low, high].');
+ if(!FORM_PATTERNS||typeof FORM_PATTERNS!='object'||!Object.keys(FORM_PATTERNS).length||Object.values(FORM_PATTERNS).some(p=>!p||typeof p.label!='string'||!p.checks||typeof p.checks!='object'))
+  cfgFail('FORM_PATTERNS must map each pattern to {label, checks}.');
+ if(!FORM_CUES||typeof FORM_CUES.ok!='string')cfgFail('FORM_CUES needs an "ok" line.')})();

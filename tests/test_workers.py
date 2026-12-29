@@ -44,7 +44,8 @@ def test_serve_names_no_worker_file_by_hand():
 
 
 @pytest.mark.parametrize('script,name', [('autofill-food.py', 'autofill'), ('draft-food.py', 'draft'),
-                                         ('workout-summary.py', 'summary'), ('car-log.py', 'car')])
+                                         ('workout-summary.py', 'summary'), ('car-log.py', 'car'),
+                                         ('form-check.py', 'form')])
 def test_each_worker_takes_its_paths_from_the_registry(tmp_path, script, name):
     assert_tmp(tmp_path)
     mod = load_script(script, [str(tmp_path)])

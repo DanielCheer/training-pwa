@@ -33,13 +33,16 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','GOAL_STR','START','SEASON
    v196: STD_BY_NAME {exerciseName: strength class} = the STRENGTH_CLASSES key (app/config.js) a lift is ranked by on
    the Ranks card (app/game.js regionRanks); a custom exercise names its own in `std`.
    v201: FORM3D_BY_NAME {exerciseName: catalogue id} = the 3D form demo an exercise card offers (app/form3d.js), once
-   tools/form3d-fetch.py has installed it; checked in sanityCheck. */
-const DATA_OPTIONAL={BASE_BY_NAME:{},STD_BY_NAME:{},FORM3D_BY_NAME:{}};
+   tools/form3d-fetch.py has installed it; checked in sanityCheck.
+   v204: FORM_BY_NAME {exerciseName: FORM_PATTERNS key} = the movement pattern the video form check measures it by
+   (app/formcheck.js); an exercise left out has no "Check my form" button. */
+const DATA_OPTIONAL={BASE_BY_NAME:{},STD_BY_NAME:{},FORM3D_BY_NAME:{},FORM_BY_NAME:{}};
 function dataOptional(n){let v;try{v=(0,eval)('typeof '+n)==='undefined'?undefined:(0,eval)(n)}catch(e){v=undefined}
  return v===undefined?DATA_OPTIONAL[n]:v}
 const PROGRAM_BASES=dataOptional('BASE_BY_NAME');
 const PROGRAM_STDS=dataOptional('STD_BY_NAME');
 const PROGRAM_FORM3D=dataOptional('FORM3D_BY_NAME');
+const PROGRAM_FORMS=dataOptional('FORM_BY_NAME');   // v204: {exerciseName: FORM_PATTERNS key} - the card's "Check my form"
 
 /* v186: the programme's shape, DERIVED here from the data (PHW, each phase's `role`, HOLD_AT_ROLE) — a data file
    declares none of it. The Build phase is the one with role 'build' (it was a regex on the display name, so renaming
@@ -570,6 +573,14 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  else Object.entries(PROGRAM_FORM3D).forEach(([n,id])=>{const w='FORM3D_BY_NAME "'+n+'"';
   if(!LD_BY_NAME[n])cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');
   if(!(typeof id=='string'&&FORM3D_ID_RX.test(id)))cfgFail(w+': '+JSON.stringify(id)+' is not a catalogue id (lower-case words joined by "-").')});
+ // v204: FORM_BY_NAME — each entry a program exercise (LD_BY_NAME), its value a FORM_PATTERNS key (app/config.js)
+ if(!PROGRAM_FORMS||typeof PROGRAM_FORMS!='object'||Array.isArray(PROGRAM_FORMS))cfgFail('FORM_BY_NAME must be an object {exerciseName: form pattern}, or left out.');
+ else Object.entries(PROGRAM_FORMS).forEach(([n,k])=>{const w='FORM_BY_NAME "'+n+'"';
+  if(!LD_BY_NAME[n])cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');
+  if(!Object.prototype.hasOwnProperty.call(FORM_PATTERNS,k))cfgFail(w+': "'+k+'" is not a form pattern ('+Object.keys(FORM_PATTERNS).join(', ')+').')});
+ // v204: PROFILE.heightCm (optional) — the owner's height, so the form check can give cm and m/s
+ if(PROFILE.heightCm!==undefined&&!(typeof PROFILE.heightCm=='number'&&PROFILE.heightCm>=FORM_CHECK.heightCmRange[0]&&PROFILE.heightCm<=FORM_CHECK.heightCmRange[1]))
+  cfgFail('PROFILE.heightCm must be a height in cm from '+FORM_CHECK.heightCmRange[0]+' to '+FORM_CHECK.heightCmRange[1]+', or left out.');
  // v176: every program exercise has a load type, so LD_BY_NAME (+ the custom exercises) IS the library a set is checked
  // against, on the phone and by inbox.py (which reads LD_BY_NAME from the program file)
  [...programLibrary().keys()].forEach(n=>{if(!LD_BY_NAME[n])cfgFail('The program exercise "'+n+'" has no load type in LD_BY_NAME — a set logged under it would be refused.')});

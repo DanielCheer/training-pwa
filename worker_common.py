@@ -17,6 +17,7 @@ WORKERS = {
     'draft':    'draft-food.py',         # the local model's draft while a meal waits (v119)
     'summary':  'workout-summary.py',    # the post-workout summary (v144)
     'car':      'car-log.py',            # gas fills and odometer readings by photo (v150)
+    'form':     'form-check.py',         # the video form check: pose tracking on the PC, no Claude (v204)
 }
 
 

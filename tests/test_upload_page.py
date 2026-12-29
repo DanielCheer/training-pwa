@@ -78,31 +78,50 @@ def test_status_is_a_word_not_only_a_colour():
 NODE = shutil.which('node')
 
 
-@pytest.mark.skipif(not NODE, reason='node is not installed')
-def test_file_name_is_text_not_markup(tmp_path):
-    script = PAGE[PAGE.index('<script>') + 8:PAGE.index('</script>')]
-    harness = r"""
+HARNESS = r"""
 const parsed=[];let nid=0;
 function el(tag){const e={tag,children:[],className:'',style:{},_t:'',
   set textContent(v){this._t=String(v);this.children=[]},get textContent(){return this._t+this.children.map(c=>c.textContent).join('')},
   set innerHTML(v){parsed.push(String(v))},get innerHTML(){return ''},
   appendChild(c){this.children.push(c);return c},addEventListener(t,f){this['on_'+t]=f},
   querySelector(sel){const cls=sel.slice(1);const walk=n=>{if((' '+n.className+' ').includes(' '+cls+' '))return n;for(const c of n.children){const r=walk(c);if(r)return r}return null};return walk(this)}};return e}
-const els={list:el('div'),pick:el('input')};
+const els={list:el('div'),pick:el('input'),formfor:el('p')};const opened=[];
 global.document={getElementById:id=>els[id],createElement:el};
-global.XMLHttpRequest=function(){this.upload={};this.open=()=>{};this.setRequestHeader=()=>{};this.send=()=>{}};
+global.location={search:typeof SEARCH=='string'?SEARCH:''};
+global.XMLHttpRequest=function(){this.upload={};this.open=(m,u)=>{opened.push(u)};this.setRequestHeader=()=>{};this.send=()=>{}};
 global.setTimeout=()=>0;
 eval(SCRIPT);
 const name='<img src=x onerror=alert(1)>.mp4';
 els.pick.on_change({target:{files:[{name,size:2097152,type:'video/mp4'}],value:'x'}});
 const row=els.list.children[0];
-process.stdout.write(JSON.stringify({parsed,text:row?row.textContent:null,st:row?row.querySelector('.st').textContent:null}));
+process.stdout.write(JSON.stringify({parsed,text:row?row.textContent:null,st:row?row.querySelector('.st').textContent:null,
+  opened,formfor:els.formfor.textContent,hidden:els.formfor.hidden}));
 """
+
+
+def run_page(tmp_path, search=''):
+    script = PAGE[PAGE.index('<script>') + 8:PAGE.index('</script>')]
     js = tmp_path / 'run.js'
-    js.write_text('const SCRIPT=' + json.dumps(script) + ';\n' + harness, encoding='utf-8')
+    js.write_text('const SCRIPT=' + json.dumps(script) + ';\nconst SEARCH=' + json.dumps(search) + ';\n' + HARNESS, encoding='utf-8')
     out = subprocess.run([NODE, str(js)], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
-    got = json.loads(out.stdout)
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_file_name_is_text_not_markup(tmp_path):
+    got = run_page(tmp_path)
     assert got['parsed'] == [], 'markup was parsed: %r' % got['parsed']
     assert got['text'].startswith('<img src=x onerror=alert(1)>.mp4 (2.0 MB) '), got
     assert got['st'] == 'uploading', 'the queue picked the file up'
+    assert got['opened'] == ['/upload-video?name=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E.mp4'] and got.get('hidden') is not False
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_a_form_check_link_sends_its_fields_with_the_upload_and_names_the_exercise_as_text(tmp_path):
+    """v204: /upload?ex=…&date=…&pattern=…&held=…&slot=…&h=… makes every upload a form check of that exercise."""
+    got = run_page(tmp_path, '?ex=%3Cb%3ECurl&date=2026-12-29&slot=main2&pattern=curl&held=0&h=168')
+    assert got['parsed'] == [] and got.get('hidden') is False
+    assert got['formfor'] == 'Form check for <b>Curl: pick one video of one set, filmed from the side.'
+    assert got['opened'] == ['/upload-video?name=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E.mp4'
+                             '&ex=%3Cb%3ECurl&date=2026-12-29&slot=main2&pattern=curl&held=0&h=168']

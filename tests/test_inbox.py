@@ -124,6 +124,8 @@ VALID = [
      'region': 'back', 'expect': {'rows': 1}},
     {'id': 'c-eu2', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull Apart', 'std': 'rearFly'},  # v196
     {'id': 'c-eu3', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull Apart', 'form3d': 'band-pull-apart'},  # v203
+    {'id': 'fc-20261224T150501-a1b2c3', 'type': 'form-check', 'date': '2026-12-24', 'exercise': 'Barbell Row',   # v204
+     'slot': 'main2', 'state': 'unavailable', 'why': 'form check unavailable: the pose engine is not installed on the PC'},
     {'id': 'ws-2026-12-24-1', 'type': 'workout-summary', 'date': '2026-12-24', 'day': 'thu', 'sess': 'push', 'sets': 12,
      'model': 'default', 'at': '2026-12-24T23:00:00Z',
      'sections': {'headline': 'Solid push day.', 'progress': ['Bench up 5 lb'], 'improve': [], 'add': [], 'goal': 'On track.',
@@ -152,6 +154,13 @@ def test_every_type_the_phone_handles_has_a_valid_example_that_passes(tmp_path):
     ({'id': 'c-x', 'type': 'custom-session', 'date': '2026-12-24', 'exercises': [{'n': 'New', 'ld': 'bar'}]}, 'both ld and region'),
     ({'id': 'c-x', 'type': 'day-edit', 'date': '2026-12-24', 'add': [{'n': 'Calf Raise', 'sec': 'cardio'}]}, 'sec must be one of'),
     ({'id': 'c-x', 'type': 'weigh', 'date': '2026-12-24', 'w': 0}, 'above 0'),
+    # v204: a form-check is the worker's result shape (form_common.entry_problems)
+    ({'id': 'c-x', 'type': 'form-check', 'date': '2026-12-24', 'exercise': 'Barbell Row', 'state': 'unavailable',
+      'why': 'form check unavailable: x'}, 'id must be fc-'),
+    ({'id': 'fc-20261224T150501-a1b2c3', 'type': 'form-check', 'date': '2026-12-24', 'exercise': 'Barbell Row',
+      'state': 'unreadable', 'why': 'no reps found', 'score': 80}, 'carries no reps, score or cue'),
+    ({'id': 'fc-20261224T150501-a1b2c3', 'type': 'form-check', 'date': '2026-12-24', 'exercise': 'Barbell Row',
+      'state': 'pending'}, "pending is the phone's own state"),
     # v176: the card's set check (validSetInput), on the PC
     ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'exercise': 'Mystery Press', 'reps': 5}, 'not in the exercise library'),
     ({'id': 'c-x', 'type': 'workout', 'date': '2026-12-24', 'day': 'mon', 'exercise': 'Barbell Row', 'reps': 5}, 'day must be thu'),

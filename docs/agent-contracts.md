@@ -163,6 +163,7 @@ Entry types:
 | `cardio-update` | `{id, date, target, activity?, min?, expect?}` | v177: patches the cardio entry whose `id === target`; not there yet = waits |
 | `cardio-delete` | `{id, date, target, expect?}` | v177: deletes the cardio entry whose `id === target`; already gone = done |
 | `exercise-update` | `{id, date, target, renameTo?, ld?, region?, regions?, rx?, std?, form3d?, expect?}` | v177: `target` is an exercise name. `ld` / `region` / `regions` / `rx` change one of DJ's custom exercises; v196 `std` names its strength class (a `STRENGTH_CLASSES` key, `app/config.js`; `null` clears it), which ranks it on the Ranks card; v203 `form3d` names its 3D form demo (a catalogue id, `SHARED.FORM3D_ID_PATTERN`; when the pack is fetched, one of `vendor/form3d/data/catalog.json`; `null` clears it — run `python tools/form3d-fetch.py --update-pin` after the phone syncs it). `renameTo` renames it everywhere a record names it (sets, custom workouts, day edits, swaps; into a library name its definition is hidden), or moves sets logged under a name the library never had onto a library name (the repair for those rows). Nothing under `target` = done. `expect` may name `rows` (sets under `target`), `ld`, `region` |
+| `form-check` | `{id: 'fc-<YYYYMMDDTHHMMSS>-<6 hex>', date, exercise, slot?, at, state: 'done'\|'unreadable'\|'unavailable', why?, pattern?, side?, frames?, held?, reps?, partials?, cut?, score?, cue?, cueKey?, fade?, cm?, tookS?}` | v204: the PC's video form check of one uploaded set video (`form-check.py`, §11), stored in `dj-formchecks` (newest `FORM_CHECK.listMax`); it replaces the phone's own `pending` record with the same id (the upload's job id). Written only by `form-check.py`; `inbox.py` checks it with `form_common.entry_problems`, the worker's own rule |
 
 `expect` (v177, on every correction type): `{field: value}` that must match the record as it is on the phone now —
 the version the PC saw. A mismatch rejects the entry (status `rejected`, `expect: <field> is …`) and leaves the record
@@ -305,6 +306,10 @@ count replaces it.
   with the same rules (no-clobber, idempotent, 15 MB) and returns `{ok, saved: "car-…jpg"}`; there is **no GET
   route** for it. A bad id or index is a `400`. See §10.
 - `POST /upload-video` (the `/upload` page): large files to `videos/`, served back with range support.
+- v204: `POST /upload-video?name=…&ex=…&date=…&pattern=…&held=0|1[&slot=…][&h=<cm>]` is a **form check** (§11): the
+  fields are checked before the body is read (`400 bad-form-fields` with the problems; `503 form-off` while `form.off`
+  exists), the video lands as `private/form-videos/<job id><ext>` (no GET route) with `<job id>.job.json`, and the
+  answer is `{ok, job, bytes}`.
 - All uploads share a per-day byte budget and a free-disk floor; past either the server answers `507`.
 
 ## 6. Google Sheet sync (removed in v185)
@@ -480,6 +485,43 @@ before the sheet's last fill is never appended.
   `out-of-order`). A post moves `lastPostAt`, which drops `/money.json`'s cached month so the card shows the fill.
 
 `car.off` in the app folder pauses it; `car.log` is its log.
+
+## 11. Video form check: `form-check.py` (v204, optional)
+
+The exercise card's **Check my form** (only for an exercise the program's `FORM_BY_NAME` maps to a pattern, and only
+with `SERVER.form`) uploads one set video; the PC measures it and answers with one `form-check` inbox entry (§2). **No
+model call of any kind**: pose tracking (MediaPipe Pose Landmarker, the pinned model in `tools/form-model-pin.json`) and
+arithmetic, on the PC's CPU; nothing leaves the PC.
+
+- **The upload** (§5): the job file `private/form-videos/<id>.job.json` = `{v:1, id, ex, date, slot, pattern, held,
+  heightCm, video, bytes, at}`. `held` = the exercise was on a `TARGETS` hold when it was filmed (the result then
+  carries no cue); `heightCm` = `PROFILE.heightCm` when the profile has it (then cm and m/s; never estimated without).
+  The phone stores `{id, date, exercise, slot?, state:'pending', at}` in `dj-formchecks` at once.
+- **The engine**: `form-check.py` (standard library) runs `form-pose.py extract` with the dedicated Python
+  (`.venv-form`, or `private/server.json` `"form": {"python": path}`), below-normal priority, `FORM_CHECK.timeoutS`.
+  Exit 0 = body points written (`<id>.pose.json`: `{v, fps, width, height, durationS, truncated, frames:[{t, lm:
+  33×[x, y, visibility] | null}]}`); 3 = the video cannot be read; 2 = the engine cannot run. The model is checked
+  against its SHA-256 pin before every run.
+- **The measuring** (`form_common.py`, pure): the side the camera sees best; a frame is left out (and counted) when it
+  has no body (`noBody`), the pattern's joints are below `minVisibility` (`hidden`), or the shoulder is farther than
+  `maxDriftFrac` of the frame from its usual place (`drift`: someone else, a slip). Too few usable frames, or no
+  complete rep, = `unreadable` with the reason. Reps: the joint angle, gaps up to `maxGapS` filled, smoothed over
+  `smoothS`; a rep leaves the rest zone, reaches the top zone (`zoneFrac` of the set's range from each end) and comes
+  back; lifting / pause / lowering are timed between `bandFrac` of the rep's own range from each end. A rep whose start
+  or end was not seen (a gap, the video's edge, under `settleS` of rest in view) is `cut`: counted, never measured; an
+  excursion that turns back early is a `partial`. Per rep: `liftS, pauseS, lowerS, romDeg, torsoDeg, upperArmDeg?
+  (curl), cm?, mps?, score`. The score (0–100) weighs each check of the pattern (`FORM_SCORE`); the cue is the check
+  with the lowest mean score, worded from `FORM_CUES` with the set's median and the bound, or `FORM_CUES.ok`; a held
+  exercise gets none. `fade` = first rep → last rep: range % and lifting-time %.
+- **Failures fail closed**: no engine, a model that does not match its pin, a timeout, a crash, or a result the
+  validator refuses = `unavailable` with "form check unavailable: <why>"; never a score. An inbox write that fails
+  leaves the job unanswered; the next run sends it.
+- **State: `form-state.json`** (single writer `form-check.py`; served network-only): `{v:1, lastRun, startedBy,
+  lastResult, error, running, durationS, jobs:{<id>:{state, at, doneAt, exercise, date, reps?, score?, why?}}}`.
+- **Retention**: every run first deletes each job's files (video, body points, job file) `FORM_CHECK.keepDays` (14)
+  days after its upload. The videos are never served, logged or sent anywhere.
+
+`form.off` in the app folder pauses it (an upload is then refused `503 form-off`); `form.log` is its log.
 
 ## 7. POST hardening (every endpoint)
 

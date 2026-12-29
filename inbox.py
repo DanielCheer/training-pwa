@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common  # noqa: E402
 import summary_common  # noqa: E402
+import form_common  # noqa: E402
 
 DATE_RX = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 PHOTO_RX = re.compile(r'^food-photos/[A-Za-z0-9._-]+$')
@@ -96,6 +97,11 @@ class AppRules:
         self.form3d_rx = re.compile(pat) if isinstance(pat, str) and pat else None
         self.form3d_ids = self._load_form3d_ids(app_dir)
         self.library, self.library_error = self._load_library(app_dir)
+        # v204: the form check's config (a form-check entry is checked by form_common.entry_problems, the worker's own rule)
+        try:
+            self.form_cfg, self.form_cfg_error = form_common.check_form_cfg(shared), None
+        except form_common.FormConfigError as ex:
+            self.form_cfg, self.form_cfg_error = None, str(ex)
         secs = shared.get('SECTIONS') if isinstance(shared.get('SECTIONS'), list) else []
         # EDIT_SECS (app/schedule.js): every section that is not chkOnly, not special, not custom
         self.edit_secs = [s['k'] for s in secs if isinstance(s, dict) and isinstance(s.get('k'), str)
@@ -412,6 +418,14 @@ def _v_workout_summary(e, r):
     return p
 
 
+def _v_form_check(e, r):
+    """v204: form-check.py's result for one uploaded set video (form_common.entry_problems: the same rule the worker
+    checks before it sends)."""
+    if r.form_cfg is None:
+        return ['app/config.js form check config: %s' % r.form_cfg_error]
+    return form_common.entry_problems(e, r.form_cfg)
+
+
 # One validator per type the phone handles (INBOX_HANDLERS in app/sync.js; tests keep the two key sets equal).
 # None = a plain counted meal (no `type`).
 VALIDATORS = {None: _v_meal, 'workout': _v_workout, 'workout-update': _v_workout_update,
@@ -419,7 +433,8 @@ VALIDATORS = {None: _v_meal, 'workout': _v_workout, 'workout-update': _v_workout
               'day-edit': _v_day_edit, 'cardio': _v_cardio, 'weigh': _v_weigh, 'food-move': _v_food_move,
               'food-update': _v_food_update, 'workout-summary': _v_workout_summary,
               'workout-delete': _v_delete, 'food-delete': _v_delete, 'weigh-update': _v_weigh_update,
-              'cardio-update': _v_cardio_update, 'cardio-delete': _v_delete, 'exercise-update': _v_exercise_update}
+              'cardio-update': _v_cardio_update, 'cardio-delete': _v_delete, 'exercise-update': _v_exercise_update,
+              'form-check': _v_form_check}
 KNOWN_TYPES = sorted(k for k in VALIDATORS if k)
 
 

@@ -7,7 +7,8 @@ WORKFLOWS = sorted((ROOT / '.github' / 'workflows').glob('*.yml'))
 
 
 def tracked_python():
-    return [p for p in ROOT.glob('**/*.py') if '.git' not in p.parts and 'private' not in p.parts]
+    from conftest import repo_python_files   # v204: git's list, so .venv-form/ (MediaPipe's own files) is never read
+    return repo_python_files()
 
 
 def test_every_action_is_pinned_to_a_commit():
@@ -48,6 +49,20 @@ def test_the_imagemath_advisory_stays_unreachable():
         return
     users = [p.name for p in tracked_python() if p.name != 'test_dependencies.py' and 'ImageMath' in p.read_text(encoding='utf-8')]
     assert not users, 'ImageMath is used in %s: the pip-audit ignore no longer holds - drop it' % users
+
+
+def test_the_form_check_engine_is_pinned_exactly_and_audited():
+    """v204: requirements-form.txt (the optional MediaPipe venv) pins every package to one version, is never pulled into
+    the runtime or test requirements, and CI audits it."""
+    lines = [l.split('#')[0].strip() for l in (ROOT / 'requirements-form.txt').read_text(encoding='utf-8').splitlines()]
+    pins = [l for l in lines if l]
+    assert pins and all(re.fullmatch(r'[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*', p) for p in pins), pins
+    assert any(p.startswith('mediapipe==') for p in pins)
+    for f in ('requirements.txt', 'requirements-dev.txt', 'constraints.txt'):
+        assert 'mediapipe' not in (ROOT / f).read_text(encoding='utf-8').lower(), f
+    ci = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
+    assert re.search(r'pip-audit -r requirements-form\.txt --no-deps --disable-pip', ci)
+    assert set(re.findall(r'requirements-form\.txt.*?--ignore-vuln\s+(\S+)', ci)) <= set(ignored_advisories())
 
 
 def test_the_commit_hook_runs_both_checks():

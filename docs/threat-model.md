@@ -54,6 +54,17 @@ included, is a 404). Everything in it is third-party public material; the asset 
 at the pinned commit (the supply-chain control: a moved tag or a tampered download cannot reach the phone). The tree is
 revalidated (`no-cache`), never `immutable`, because its paths do not carry the commit.
 
+v204: a **form-check video** (`/upload-video` with the form fields) lands in `private/form-videos/` — not `videos/` —
+under the server's own name (`fc-<time>-<random>` + the checked extension), so it has **no GET route** and is never
+served back; the fields are checked before the body is read (`400 bad-form-fields`), the exercise name may hold no
+quote, angle bracket or control character. The phone's file name is not kept (`serve-access.log` has the request
+line, as for every upload: the exercise, date and pattern; `form.log` the job id, exercise and result). The
+worker deletes every job's files after `FORM_CHECK.keepDays`. The pose engine runs locally (no network at run time);
+its model file is downloaded only from Google's model storage and checked against a SHA-256 pin
+(`tools/form-model-pin.json`) by the fetch tool **and** before every run, so a swapped model is refused
+("form check unavailable"), never run. The engine's packages are exact pins in their own venv
+(`requirements-form.txt`), audited in CI.
+
 **2b. DNS rebinding (v178).** A page on another site whose DNS name is pointed at this PC would be same-origin with
 itself and could read the app. Every request's `Host` must name loopback (`127.0.0.1`, `localhost`, `::1`) or the
 host of an origin in `private/server.json` `allowedOrigins` (by name, any port, any case); anything else is

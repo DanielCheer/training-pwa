@@ -7,14 +7,17 @@ autofill-state.json
 draft-state.json
 summary-state.json
 car-state.json
+form-state.json
 *.lock
 draft.poke
 autofill.poke
 car.poke
+form.poke
 draft.off
 autofill.off
 summary.off
 car.off
+form.off
 *.log
 *.log.prev
 *.tmp
@@ -46,3 +49,7 @@ Thumbs.db
 
 # v200: the 3D form demos asset pack (tools/form3d-fetch.py; third-party binaries, never committed)
 vendor/form3d/data/
+
+# v204: the video form check - its dedicated Python (MediaPipe) and the pinned pose model (tools/form-model-fetch.py)
+.venv-form/
+models/

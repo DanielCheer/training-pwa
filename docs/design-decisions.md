@@ -270,3 +270,24 @@ installed pack), a new pin starts a new cache that activate swaps for the old, a
 (v165) is untouched. `vendor/form3d/` is answered from that cache first; `data/index.json` network-first, falling back
 to the saved copy that lists only the demos saved, so with no signal only demos that will open show a button.
 
+## The form check is measured on the PC, never by a model call (v204)
+
+**Context.** The owner wanted feedback on a filmed set. A vision model could describe a video, but its numbers would
+not be repeatable and every check would spend the Claude budget.
+
+**Decision.** The PC measures: MediaPipe Pose (Google, Apache-2.0) finds 33 body points per frame, and plain
+arithmetic in `form_common.py` (standard library, unit-tested on synthetic body points) counts the reps, times the
+lifting, pause and lowering, and measures range and torso swing against a per-pattern checklist in config
+(`FORM_PATTERNS`, `FORM_SCORE`, `FORM_CUES`). The engine is the second scoped dependency exception, kept apart: its own
+virtual environment (`.venv-form`, exact pins in `requirements-form.txt`), a subprocess (`form-pose.py`) the
+standard-library worker calls, and a model file pinned by SHA-256 and fetched only from Google's model storage. The
+result is numbers and at most one cue, with the limits written on the card; it is "a measurement of tempo and range,
+never a diagnosis". Anything the PC could not measure says so (`unreadable`, `unavailable`), never a guessed score; a
+rep whose start or end was not seen is counted but not measured.
+
+**Why.** Repeatable: the same video gives the same numbers. Free: zero model calls. Private: the video never leaves
+the PC, and is deleted after `keepDays`. Removable: delete the venv, the model, the mapping and one module.
+
+**Cost.** ~410 MB of venv on the PC; one camera in 2D sees only what faces it, so the patterns are the three the plan
+named (curl, row, pulldown) filmed from the side, and their thresholds were calibrated on rendered demo bodies, not on
+the owner's own sets (re-tune `FORM_PATTERNS` from his first real checks).

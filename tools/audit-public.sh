@@ -26,10 +26,14 @@ EXPECTED+='|harness/harness\.js|harness/draft-calibration\.py|harness/baseline/d
 EXPECTED+='|tests/(conftest|test_[a-z0-9_]+)\.py|tools/(precommit-pii|audit-public)\.sh|tools/(device-pin|check-claude-sandbox)\.py|tools/hooks/pre-commit'
 # v200: the 3D form demos' vendored code, licences and pin (the asset pack, vendor/form3d/data/, is gitignored and forbidden)
 EXPECTED+='|vendor/form3d/(player/[a-z]+\.js|three/(three\.core|three\.module|OrbitControls)\.js|LICENSE-[a-z0-9]+\.txt|pin\.json|README\.md)|tools/form3d-(fetch\.py|vendor\.mjs)'
+# v204: the video form check - its scripts, the engine's exact pins and the model's pin (the venv, the model and the
+# uploads are gitignored and forbidden)
+EXPECTED+='|form-(check|pose)\.py|form_common\.py|requirements-form\.txt|tools/form-(model-fetch|selftest)\.py|tools/form-model-pin\.json'
 EXPECTED+='|(serve|server-watchdog|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common|pin_common|worker_common|inbox)\.py|budget-apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt|constraints\.txt)$'
 FORBIDDEN='(^|/)private/|device-logs|shared-log\.json|server-synced\.json|autofill-state|draft-state|summary-state|car-state|car-photos|food-photos/|videos/|exports/'
 FORBIDDEN+='|\.log$|\.lock$|food-defaults|index\.orig\.html|(^|/)\.env|\.db$|\.key$|\.pem$|server\.json$|upload-budget'
 FORBIDDEN+='|^vendor/form3d/data/'
+FORBIDDEN+='|form-state|form-videos/|^models/|^\.venv-form/|\.task$|\.pose\.json$'
 if [ "$MODE" = --staged ]; then
   files=$(git diff --cached --name-only --diff-filter=ACMR)
   unexpected=$(echo "$files" | grep -v '^$' | grep -vE "$EXPECTED" || true)

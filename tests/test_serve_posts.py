@@ -3,13 +3,14 @@ header / Origin rejections, the push-logs seq rule, the upload budget and free-d
 keep-alive (including after an error)."""
 import http.client
 import json
+import os
 import re
 import socket
 import threading
 
 import pytest
 
-from conftest import assert_tmp
+from conftest import REPO, assert_tmp
 
 import serve
 
@@ -783,3 +784,60 @@ def test_a_failed_access_log_write_lands_in_the_error_log(server, tmp_path):
     c.request('GET', '/index.html'); r = c.getresponse(); r.read(); c.close()
     assert r.status == 200, 'logging never breaks a response'
     assert 'access log write failed' in (tmp_path / 'serve-error.log').read_text(encoding='utf-8')
+
+
+# ---------- v204: a form-check upload ----------
+
+FORM_Q = '/upload-video?name=IMG_0001.MOV&ex=Barbell%20Row&date=2026-12-29&slot=main2&pattern=row&held=0&h=168'
+FORM_HDRS = {'Content-Type': 'video/quicktime', **CLIENT}
+
+
+def form_server(tmp_path):
+    (tmp_path / 'app').mkdir(exist_ok=True)
+    (tmp_path / 'app' / 'config.js').write_bytes((REPO / 'app' / 'config.js').read_bytes())
+    return start(tmp_path)
+
+
+@pytest.fixture
+def fserver(tmp_path, monkeypatch):
+    spawned = []
+    monkeypatch.setattr(serve.worker_common, 'spawn_if_work', lambda app, p, trig, **k: spawned.append((p.name, trig)) or 'spawned')
+    srv = form_server(tmp_path)
+    srv.spawned = spawned
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_a_form_check_upload_lands_in_private_with_its_job_and_starts_the_worker(fserver, tmp_path):
+    status, body = post(fserver, FORM_Q, b'0123456789', FORM_HDRS)
+    assert status == 200 and body['ok'] and re.match(r'^fc-\d{8}T\d{6}-[0-9a-f]{6}$', body['job']) and body['bytes'] == 10
+    jd = tmp_path / 'private' / 'form-videos'
+    assert sorted(os.listdir(jd)) == [body['job'] + '.job.json', body['job'] + '.mov']
+    job = json.loads((jd / (body['job'] + '.job.json')).read_text(encoding='utf-8'))
+    assert {k: job[k] for k in ('id', 'ex', 'date', 'slot', 'pattern', 'held', 'heightCm', 'video', 'bytes')} == {
+        'id': body['job'], 'ex': 'Barbell Row', 'date': '2026-12-29', 'slot': 'main2', 'pattern': 'row', 'held': False,
+        'heightCm': 168.0, 'video': body['job'] + '.mov', 'bytes': 10}
+    assert not (tmp_path / 'videos').exists(), 'a form-check video never lands in the served videos/ folder'
+    assert fserver.spawned == [('form', 'upload')]
+    assert serve.public_rel('/private/form-videos/' + body['job'] + '.mov') is None, 'never served'
+
+
+@pytest.mark.parametrize('bad', ['date=2026-02-30', 'pattern=squat', 'held=yes', 'h=20', 'h=tall', 'ex=a%22b', 'slot=Main%202', 'ex='])
+def test_a_bad_form_field_is_a_400_and_nothing_is_written(fserver, tmp_path, bad):
+    k = bad.split('=')[0]
+    q = re.sub(r'([?&])%s=[^&]*' % k, r'\g<1>' + bad, FORM_Q)
+    status, body = post(fserver, q, b'0123456789', FORM_HDRS)
+    assert status == 400 and body['state'] == 'bad-form-fields' and body['problems'], (bad, body)
+    assert not (tmp_path / 'private' / 'form-videos').exists() and fserver.spawned == []
+
+
+def test_form_off_refuses_the_upload(fserver, tmp_path):
+    (tmp_path / 'form.off').write_text('', encoding='utf-8')
+    status, body = post(fserver, FORM_Q, b'0123456789', FORM_HDRS)
+    assert status == 503 and body['state'] == 'form-off' and not (tmp_path / 'private' / 'form-videos').exists()
+
+
+def test_a_plain_video_upload_is_unchanged(fserver, tmp_path):
+    status, body = post(fserver, '/upload-video?name=clip.mp4', b'0123', {'Content-Type': 'video/mp4', **CLIENT})
+    assert status == 200 and body['saved'] == 'clip.mp4' and 'job' not in body and fserver.spawned == []

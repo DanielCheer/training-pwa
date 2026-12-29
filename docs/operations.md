@@ -225,6 +225,7 @@ python inbox.py add '<entry JSON>'
 | `autofill.off` | the meal count exits immediately (per meal, nightly and Count now); new meals go to the local draft |
 | `summary.off` | no post-workout summary is started (queued workouts wait) |
 | `car.off` | no gas fill or odometer entry is read or posted (entries wait on the phone) |
+| `form.off` | v204: no form check runs, and a form upload is refused (`503 form-off`) |
 | `draft.off` | no drafts are spawned, and the watchdog stops (re)starting the model server, freeing its memory |
 
 ## Logs and state
@@ -239,6 +240,7 @@ python inbox.py add '<entry JSON>'
 | `summary.log`, `summary-state.json` | workout-summary.py (+ serve.py's spawn lines) | one line per summary written, rejected answer or error; the Home card's status |
 | `draft.log`, `draft-state.json` | draft-food.py | one line per draft or skip with timing; the drafts themselves |
 | `car.log`, `car-state.json` | car-log.py (+ serve.py's spawn lines) | one line per read, check and posted row, errors; each car entry's state for the phone |
+| `form.log`, `form-state.json` | form-check.py (+ serve.py's spawn lines) | v204: one line per checked video (job id, state, reps, seconds; never a file name) and errors; each job's state for the phone |
 
 ## Deploying a change
 
@@ -273,6 +275,31 @@ tabs, and every gym session where the session picker is on) into one Cache Stora
 commit; the cache holds that week only (each download removes the rest; at most the whole installed pack, ~28 MB for
 the owner's map at 12/29). Tap it again after changing the week's sessions or after the PC fetched new demos.
 
+## The video form check's engine (v204, optional)
+
+"Check my form" on a card needs `SERVER.form` in the profile and the pose engine on the PC, in its own virtual
+environment (`.venv-form/`, gitignored; ~410 MB) so the Python that runs `serve.py` stays standard-library only. Once,
+from the app folder (Python 3.12, already installed; MediaPipe has no wheel for every version):
+
+```
+py -3.12 -m venv .venv-form
+.venv-form\Scripts\python -m pip install --no-deps -r requirements-form.txt
+python tools/form-model-fetch.py              # the pose model (~9 MB) into models/, checked against its SHA-256 pin
+.venv-form\Scripts\python tools/form-selftest.py   # a drawn stick figure through the real engine: "all passed"
+```
+
+`tools/form-model-fetch.py` downloads only from Google's MediaPipe model storage (the URL in
+`tools/form-model-pin.json`) and writes nothing that does not match the pin; `--check` verifies without the network.
+Another Python for the engine: `private/server.json` `"form": {"python": "<path>"}`. `serve.py` needs one restart
+after v204 (the form upload route). Nothing is scheduled: `serve.py` starts `form-check.py` after each form upload.
+
+Uploads go to `private/form-videos/` (never served; the server names the file by its job id), with the job file and the body points;
+every run of the worker first deletes each job's files `FORM_CHECK.keepDays` (14) days after its upload. A check
+took ~6 s for a 10.6 s clip at 720p, 30 fps on this PC's CPU, start-up included (below-normal priority; the GPU is
+never used, so it does not compete with the draft model or the studio renders). A result that cannot be measured
+says why on the card (`unreadable`); a missing engine, model or a crash says "form check unavailable: …", never a
+score.
+
 ## Dependencies (R1)
 
 - The runtime is the standard library. Pillow is optional, imported only when `draft-food.py` drafts a photo
@@ -280,6 +307,9 @@ the owner's map at 12/29). Tap it again after changing the week's sessions or af
 - Tests: `pip install -r requirements-dev.txt -c constraints.txt`. `constraints.txt` pins the exact set CI tests and
   audits; change a pin only with pytest and `pip-audit -r requirements-dev.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9`
   re-run.
+- v204: the form check's engine pins (`requirements-form.txt`, exact, MediaPipe 1.5.0 and its declared
+  dependencies) are installed only into `.venv-form/`; CI audits them as written
+  (`pip-audit -r requirements-form.txt --no-deps --disable-pip`). They carry Pillow 13.0.0 too, under the same ignore.
 - Ignored advisories (each has no fixed release and does not reach this code; `tests/test_dependencies.py` fails if
   the reason stops holding):
   - `GHSA-rr9w-vmjp-9cg9` (CVE-2026-137940), Pillow `ImageMath` integer divide/modulo of `INT32_MIN` by `-1`.
