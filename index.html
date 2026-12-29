@@ -126,6 +126,7 @@
   <div id="addBar"></div>
   <div class="note" id="dnote"></div>
   <button id="endWorkoutBtn" class="btn pri block" onclick="endDay()" style="margin-top:2px">🏁 End Workout — Save</button>
+  <div id="recapSlot"></div>
 </div>
 
 <!-- ══════════ MONEY (v128: read-only view of the budget sheet; v149: the Car card above it; v150: log a fill / odometer by photo; shown only when SERVER.money) ══════════ -->
@@ -190,6 +191,9 @@
   <img id="lbImg" alt="" style="display:none;max-width:100%;max-height:88vh;border-radius:10px;object-fit:contain">
   <button onclick="closeLightbox()" aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:var(--scrim-btn);color:var(--on-scrim);border:1px solid var(--scrim-line);border-radius:999px;width:44px;height:44px;font-size:20px;font-weight:800">✕</button>
 </div>
+
+<!-- v197: the game's moments (a PR, a new weight, a level, a rank) — one live region, empty (and not shown) until a moment -->
+<div id="gameToast" class="toast gtoast" role="status" aria-live="polite"></div>
 
 <nav>
   <button class="on" data-page="home" aria-current="page" onclick="nav('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>

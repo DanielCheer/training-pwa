@@ -35,8 +35,8 @@ function mapAlso(D){const lib=exLibrary(),main=D.map||[],out=new Set();
 /* v196 the rank map: both figures, each region filled by its tier (class rk0…rk6, one bronze hue from paper to deep
    bronze; the top tier also gets a second outline) or the neutral unranked shade (rku, dashed edge). Never colour alone:
    the figure's aria-label names every region's tier, and the legend lists the tier names in order. */
-function rankMapCls(ranks){return k=>ranks[k]?'rk'+ranks[k].tier:'rku'}
-function bodyRankHtml(ranks){const cls=rankMapCls(ranks);
+function rankMapCls(ranks,up){up=up||[];return k=>ranks[k]?'rk'+ranks[k].tier+(up.includes(k)?' rk-new':''):'rku'}
+function bodyRankHtml(ranks,up){const cls=rankMapCls(ranks,up); // v197: `up` = regions whose tier just rose (they fade in)
  const label='Strength ranks: '+Object.keys(RG).map(k=>RG_LABELS[k]+': '+(ranks[k]?ranks[k].name:'Unranked')).join(', ');
  return `<div class="mmfig rkfig" role="img" aria-label="${escAttr(label)}">${bodySVG(0,cls)}${bodySVG(1,cls)}</div>`+
   `<div class="legend rklegend">${RANK_TIERS.map((t,i)=>`<span><i class="rksw rk${i}"></i>${t.name}</span>`).join('')}<span><i class="rksw rku"></i>Unranked</span></div>`}

@@ -38,6 +38,7 @@
   /* v196 strength-rank fills (FILL ONLY, never text — like --map-rest): one bronze hue from paper (Raw) to deep bronze
      (Masterwork). Every tier is also named in words on the card, the legend and the figure's label; the top tier gets a
      second outline (never colour alone) */
+  --xp-from:0%; /* v197: where the XP bar's grow animation starts (set inline per render; not a colour) */
   --rank-0:#E8D8BD; --rank-1:#DDC59F; --rank-2:#CFAE7D; --rank-3:#BC915A; --rank-4:#A3733F; --rank-5:#86592B; --rank-6:#613E1B;
   /* the media lightbox (dark on purpose, in every theme) */
   --scrim:rgba(0,0,0,.93); --scrim-btn:rgba(0,0,0,.55); --scrim-line:#ffffff55; --on-scrim:#fff;
@@ -373,7 +374,6 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .xpl-d{flex:none;width:86px;color:var(--dim);font-size:11.5px}
 .xpl-t{flex:1;color:var(--tx);min-width:0}
 .xpl-x{flex:none;color:var(--cy)}
-@media (prefers-reduced-motion:no-preference){.xpfill{transition:width .6s ease-out}}
 /* v196 the Ranks card: the two figures filled by tier (.rk0….rk6, unranked .rku = the neutral map shade with a dashed
    edge), the legend in words, one row per ranked region with its tier as a WORD in a bordered pill */
 .rk-t{color:var(--cy)}
@@ -403,4 +403,35 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .rkhold{color:var(--or);font-weight:700}
 .rklast{color:var(--dim)}
 .rkun{margin-top:8px;color:var(--mu)}
+/* v197 the moments: the PR word-badge on a set, the moment toast (the update toast's look, above it), the End Workout
+   recap. Every animation is inside prefers-reduced-motion:no-preference — under Reduce Motion the same words show, still */
+.prbadge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.8px;padding:0 6px;border-radius:var(--r-xs);border:1px solid var(--cy);color:var(--cy);background:var(--cy-tint);vertical-align:1px}
+.gtoast{bottom:calc(196px + env(safe-area-inset-bottom))}
+.gtoast:empty{display:none}
+.gt-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.prog-first{margin-top:10px}
+.lvl{position:relative}
+.lvl-ring{position:absolute;inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px);transform:rotate(-90deg)}
+.lvl-ring circle{fill:none;stroke:var(--cy-press);stroke-width:3;stroke-dasharray:170;stroke-dashoffset:0}
+.rkname{display:inline-block}
+.recap{margin-top:12px}
+.recap-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.recap-h .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);min-width:44px;min-height:44px;border-radius:var(--r-sm);font-weight:700}
+.recap-tot{font-size:15px;margin:2px 0 6px;color:var(--tx)}
+.recap-tot b{color:var(--cy)}
+.recap-recs{margin-top:6px;display:flex;flex-direction:column;gap:3px}
+@media (prefers-reduced-motion:no-preference){
+ .xpfill.xp-grow{animation:xpgrow .6s ease-out}
+ .lvl-up .lvl-ring circle{animation:lvlring .9s ease-out}
+ .lvl-up .lvl-n{animation:lvlpop .5s ease-out .5s}
+ .rkfig .rg.rk-new{animation:rkfade .6s ease-out}
+ .rkname.rk-stamp{animation:rkstamp .25s ease-out}
+ .gtoast{animation:gtin .25s ease-out}
+}
+@keyframes xpgrow{from{width:var(--xp-from)}}
+@keyframes lvlring{from{stroke-dashoffset:170}to{stroke-dashoffset:0}}
+@keyframes lvlpop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes rkfade{from{opacity:.25}to{opacity:1}}
+@keyframes rkstamp{from{transform:rotate(-8deg) scale(1.15)}to{transform:none}}
+@keyframes gtin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 

@@ -36,7 +36,7 @@ function renderAfterInbox(t){
  if(t.touchedSwap)keepCardState(renderDay)
  else if(t.touchedWorkout)refreshSetLists()
  if(t.touchedSummary)renderSummaryCard()
- if(t.touchedWorkout||t.touchedCardio||t.touchedBW)renderGameCards()} // v195: the game is derived from those three logs
+ if(t.touchedWorkout||t.touchedCardio||t.touchedBW){gameSeenSync(false);renderGameCards()}} // v195: the game is derived from those three logs; v197: what the PC added is merged silently (no toast for a set logged elsewhere)
 /* Record a failure (shown on the strip), or clear a recorded one after a good sync. Writes nothing when all is well. */
 function inboxSyncRecord(error){
  if(error){lsSet(INBOX_SYNC_KEY,JSON.stringify({at:new Date().toISOString(),error}));renderSyncStatus();return}

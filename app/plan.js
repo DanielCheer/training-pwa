@@ -626,7 +626,7 @@ function addSet(id){
  writeWorkoutCtx({setAt:new Date().toISOString()}); // v144: what the PC's workout summary reads
  rEl.value=""; // reps/seconds clear; weight/plate stack stay — next set is usually the same or nearby
  if(wu)resetWarmup(id); // v152: the toggle goes back to a working set after each warm-up (the next set is usually work)
- renderSetList(id);refreshGameIfHome();schedulePush()}
+ renderSetList(id);refreshGameIfHome();announceMoments();schedulePush()} // v197: a PR / new weight / level / rank it earned is announced once
 function todaySets(id){
  const name=exName(id);if(!name)return[];
  return loadWorkoutLog().map((e,i)=>({e,i})).filter(x=>x.e.exercise===name&&x.e.date===workoutDayKey())}
@@ -648,8 +648,9 @@ function lastLine(id){
  return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">last: ${fmtSetShort({...top,drops:undefined})}</div>`; // the working set only: its drops are in the history
 }
 function setListHtml(id){let k=0; // v152: only working sets are numbered; a warm-up reads "Warm-up"
+ const prIds=gamePrIds(); // v197: the set that set a PR carries the word "PR"
  return alsoInSlotHtml(id)+todaySets(id).map(x=>{const e=x.e,eid=e.id||'',lbl=isWorkSet(e)?'Set '+(++k):'Warm-up';
-  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b class="setlbl">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${isWorkSet(e)?'':' <span class="wunc">· not counted</span>'}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
+  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b class="setlbl">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${prIds.has(eid)?' <span class="prbadge">PR</span>':''}${isWorkSet(e)?'':' <span class="wunc">· not counted</span>'}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
 /* ── Drop sets (v136) ──────────────────────────────────────────────────────
    A drop is a lighter run straight after a working set, stored on that set as drops:[{weight,reps}]. Its
    unit and load type are the parent's. Only the parent is ever read for the top set, the "last" line and
@@ -1135,6 +1136,7 @@ function endDay(){
  clearWorkoutNotes(trainedDays); // v87/v89: archive (CSV + dj-exlog-archive) then wipe the TRAINED day's note slots for a clean next session; runs before the async pushDeviceLogs so the cleared state snapshots
  btn.textContent="✓ Workout saved — "+setCountText(todaysLog,' today')+" · CSV backup saved";
  setTimeout(()=>{btn.textContent=orig},4200);
+ if(todaysLog.length)renderRecap(); // v197: the game's recap of today, under the button
  pushDeviceLogs().then(()=>{if(todaySets)awaitSummary()})}
 /* Review meals — Meals tab. Exports the food CSV, marks the day confirmed, and shows the judged
    macro review. Kept entirely separate from the workout side. */

@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v197
+
+- The game layer, part 3: **moments**. A set logged on the card that sets a PR, a new weight, a level or a rank up shows one dismissable toast saying so in words with its XP ("PR · Barbell Bench Press 200lb×6 · +25 XP", "Rank up · Chest: Tempered (was Wrought)", "Level 13 reached"); the toast is a `role="status"` live region with the update toast's look, and it clears itself after 8 s. Never per set.
+- The set that set a PR carries the word-badge **PR** on its line in the card (from the live PR list: delete the set and the badge goes).
+- **End Workout recap** under the button: today's XP by kind (the same events as the ledger), its PRs and new weights, the level bar, and this week's training days; ✕ closes it.
+- `dj-game-seen` (`{v:1, level, xp, tiers, prs, at}`) is the game's one stored key: what the owner has been shown. Level and tiers are high-water marks and a record's key is what it is (`pr|date|exercise|e1RM`), not the set id, so deleting a PR set and logging it again, or losing and regaining a level, never fires twice. First run (or an unreadable value) seeds it silently and the Progress card says "Your history so far: Level N" — no burst of old celebrations. Records added by the PC (inbox) merge silently. Read as a cache, so it is never quarantined.
+- Animations (CSS only, all inside `prefers-reduced-motion:no-preference`): the XP bar grows from the value last shown, a new level draws the medallion's ring and pops the number, a rank-up fades the region in and stamps the tier word, the toast slides in. `--xp-from` is a non-colour token in `:root`.
+- Tests: harness P82 (fails on v196: no moments); private section 38 drops the two new empty containers from its v119 skeleton (backup in `private/snapshots/backup-v197/`). Snapshots unchanged on both data sets. Evidence: `docs/verification/v195-v199.md`.
+
 ## v196
 
 - The game layer, part 2: **strength ranks** and a **Ranks card** on Home after the Goal card. Each of the 15 body-map regions has a tier — Raw, Ore, Cast, Wrought, Tempered, Forged, Masterwork — from its best all-time estimated 1RM ÷ the bodyweight at the time of that set ÷ its lift's class `top` (tier i at `top × GAME.rank.tierFracs[i]`). The two figures are filled by tier (one bronze hue, paper to deep bronze; the top tier has a second outline), the legend names the tiers, and the figure's label reads every region's tier. One row per region: the tier in words, a bar to the next tier, the set that drives it ("via" a lift that also works it when no primary lift is classed), the next tier's weight × 5 at today's bodyweight, and when it was last trained. Regions with no classed lift logged are Unranked (named, the neutral shade), never the lowest tier.

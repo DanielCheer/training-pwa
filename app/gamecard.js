@@ -1,6 +1,8 @@
 /* app/gamecard.js — the game layer's cards on Home (v195): the Progress card (level, XP bar, weekly streak with its
-   shields, PR count, this week's XP) and the XP ledger it opens (the latest events, each saying why it was earned).
-   Reads gameNow() (app/game.js); writes nothing. Loaded after app/game.js. */
+   shields, PR count, this week's XP) and the XP ledger it opens (the latest events, each saying why it was earned);
+   v196 the Ranks card; v197 the moments — the PR badge on a set, the toast for a PR / new weight / level-up /
+   rank-up, the End Workout recap and the card animations. Reads gameNow() (app/game.js). Its one write is
+   dj-game-seen (gameSeenSync): what the owner has already been shown, so a moment fires once. Loaded after app/game.js. */
 const XP_LEDGER_N=20;
 let _xpLedgerOpen=false;
 const gameNum=n=>Math.round(n).toLocaleString('en-US');
@@ -21,21 +23,25 @@ function xpEventText(ev){
 /* The ember: a small original mark that brightens one step per week of streak, up to 4 (the word says the number). */
 function emberSvg(weeks){const s=Math.min(4,Math.max(0,weeks|0));
  return `<svg class="ember e${s}" viewBox="0 0 20 24" aria-hidden="true"><path class="ember-o" d="M10 1C11 6 16 8 16 14a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 1 3 3 4C10 8 9 5 10 1z"/><path class="ember-i" d="M10 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-1 1-2 1.5-3 .5 1 .7 1.4 1.5 1.8C10 15 9.6 13.6 10 12z"/></svg>`}
-function progressCardHtml(G){
- const L=G.level,pct=L.need?Math.max(0,Math.min(100,Math.round(L.into/L.need*100))):0,S=G.streak,T=S.thisWeek;
+function xpPct(L){return L.need?Math.max(0,Math.min(100,Math.round(L.into/L.need*100))):0}
+function progressCardHtml(G,shown){
+ const L=G.level,pct=xpPct(L),S=G.streak,T=S.thisWeek;
+ // v197 animation (CSS, off under reduced motion): the bar grows from the value shown last time this session; a new
+ // level draws the medallion's ring once and pops the number. Nothing animates on the first render of a session.
+ const up=!!(shown&&L.level>shown.level),grow=!!(shown&&!up&&shown.pct!==pct),from=up?0:shown?shown.pct:pct;
  const wk=weekKeyOf(G.today),wkXp=G.events.filter(e=>e.date>=wk).reduce((s,e)=>s+e.xp,0);
  const streakTxt=S.weeks+'-week streak'+(S.shields?' · '+S.shields+' shield'+(S.shields==1?'':'s'):'');
  const weekTxt='This week: '+T.done+' of '+T.need+' training day'+(T.need==1?'':'s')+(T.kept?' — kept':'')+(T.planned?'':' (no gym days planned)');
  return `<div class="stitle prog-t">The Forge</div>
  <button type="button" class="prog-main" onclick="toggleXpLedger()" aria-expanded="${_xpLedgerOpen}" aria-controls="xpLedger">
-  <span class="lvl" aria-hidden="true"><span class="lvl-n">${L.level}</span><span class="lvl-l">Level</span></span>
+  <span class="lvl${up?' lvl-up':''}" aria-hidden="true">${up?'<svg class="lvl-ring" viewBox="0 0 58 58"><circle cx="29" cy="29" r="27"/></svg>':''}<span class="lvl-n">${L.level}</span><span class="lvl-l">Level</span></span>
   <span class="prog-body">
    <span class="prog-row"><b>Level ${L.level}</b><span><b>${gameNum(L.into)}</b> / ${gameNum(L.need)} XP to Level ${L.level+1}</span></span>
-   <span class="xpbar" role="img" aria-label="${gameNum(L.into)} of ${gameNum(L.need)} XP to Level ${L.level+1}"><span class="xpfill" style="width:${pct}%"></span></span>
+   <span class="xpbar" role="img" aria-label="${gameNum(L.into)} of ${gameNum(L.need)} XP to Level ${L.level+1}"><span class="xpfill${grow||up?' xp-grow':''}" style="width:${pct}%;--xp-from:${from}%"></span></span>
    <span class="prog-row prog-streak">${emberSvg(S.weeks)}<span>${streakTxt}</span></span>
    <span class="prog-sub">${weekTxt} · ${G.prs.length} PR${G.prs.length==1?'':'s'} · this week +${gameNum(wkXp)} XP · ${gameNum(G.xp)} XP in all</span>
   </span>
- </button>
+ </button>${_gameFirstRun?`<div class="small prog-first" role="status">Your history so far: Level ${L.level} — from here on, new PRs, weights, levels and ranks are announced as you earn them.</div>`:''}
  <div id="xpLedger"${_xpLedgerOpen?'':' hidden'}>${_xpLedgerOpen?xpLedgerHtml(G):''}</div>`}
 function xpLedgerHtml(G){const ev=G.events.slice(-XP_LEDGER_N).reverse();
  if(!ev.length)return '<div class="small">Nothing earned yet — log a working set and it shows here.</div>';
@@ -43,7 +49,9 @@ function xpLedgerHtml(G){const ev=G.events.slice(-XP_LEDGER_N).reverse();
   ev.map(e=>`<div class="xpl"><span class="xpl-d">${fmtHistDate(e.date)}</span><span class="xpl-t">${xpEventText(e)}</span><b class="xpl-x">+${e.xp}</b></div>`).join('')}
 /* The card when GAME has a config error: the game is off, and the card says so in words (the banner names the error). */
 const GAME_OFF_HTML='<div class="stitle prog-t">The Forge</div><div class="small" role="status">The game is off: its settings (GAME in app/config.js) have an error — see the CONFIG ERROR banner.</div>';
-function renderProgressCard(){const el=$("progressCard");if(!el)return;el.innerHTML=GAME_OK?progressCardHtml(gameNow()):GAME_OFF_HTML}
+let _gameShown=null; // v197: {level, pct, tiers} as last rendered this session — the animations run on what changed since
+function renderProgressCard(){const el=$("progressCard");if(!el)return;if(!GAME_OK){el.innerHTML=GAME_OFF_HTML;return}
+ const G=gameNow();el.innerHTML=progressCardHtml(G,_gameShown);_gameShown={...(_gameShown||{tiers:gameSeenTiers(G)}),level:G.level.level,pct:xpPct(G.level)}}
 function toggleXpLedger(){_xpLedgerOpen=!_xpLedgerOpen;renderProgressCard()}
 function openXpLedger(){_xpLedgerOpen=true;renderProgressCard()}
 /* After a set is added or deleted: the Home cards only re-render while Home is the visible page (every visit to Home
@@ -54,20 +62,98 @@ function refreshGameIfHome(){const h=$("pg-home");if(h&&h.classList.contains('on
    "via" a lift that also works it), the next tier's weight × reps at today's bodyweight or, for a held lift, the hold
    and no number — and the regions still unranked, named. */
 const RANKS_HOW='How ranks work: your best estimated 1-rep max on a lift ÷ your bodyweight at the time, against a rough calibration made for this game (not population data). Ranks never go down: a rest week, a deload or a rehab hold keeps them.';
-function rankRowHtml(k,R){const F=GAME.rank.tierFracs,i=R.tier,top=i>=F.length-1,d=R.driving;
+function rankRowHtml(k,R,isUp){const F=GAME.rank.tierFracs,i=R.tier,top=i>=F.length-1,d=R.driving;
  const pct=top?100:Math.max(0,Math.min(100,Math.round((R.frac-F[i])/(F[i+1]-F[i])*100)));
  const nextName=top?null:RANK_TIERS[i+1].name;
  const set=escHtml(d.exercise)+' '+gameSetTxt(d)+' on '+fmtHistDate(d.date)+' at '+d.bw+' lb';
  const tail=R.hold?`<div class="small rkhold">On hold: ${escHtml(R.hold)} — rank kept</div>`
   :top?`<div class="small">Top tier.</div>`
   :R.next?`<div class="small">Next: ${nextName} at ${gameSetTxt({weight:R.next.weight,reps:R.next.reps,ld:d.ld})}</div>`:'';
- return `<div class="rkrow"><div class="rkh"><b>${RG_LABELS[k]}</b><span class="rkname rkn${i}">${R.name}</span></div>`+
+ return `<div class="rkrow"><div class="rkh"><b>${RG_LABELS[k]}</b><span class="rkname rkn${i}${isUp?' rk-stamp':''}">${R.name}</span></div>`+
   `<span class="xpbar rkbar" role="img" aria-label="${top?'Top tier':pct+'% of the way from '+R.name+' to '+nextName}"><span class="xpfill" style="width:${pct}%"></span></span>`+
   `<div class="small">${R.via?'via ':''}${set}</div>${tail}${R.last?`<div class="small rklast">last trained ${fmtHistDate(R.last)}</div>`:''}</div>`}
-function ranksCardHtml(G){const R=G.ranks,keys=Object.keys(RG),ranked=keys.filter(k=>R[k]),un=keys.filter(k=>!R[k]);
- return `<div class="stitle rk-t">Strength ranks</div><div class="mm rkmap">${bodyRankHtml(R)}</div><div class="small rkhow">${RANKS_HOW}</div>`+
-  (ranked.length?ranked.map(k=>rankRowHtml(k,R[k])).join(''):'<div class="small">No ranked lift logged yet.</div>')+
+function ranksCardHtml(G,shownTiers){const R=G.ranks,keys=Object.keys(RG),ranked=keys.filter(k=>R[k]),un=keys.filter(k=>!R[k]);
+ // v197: a region whose tier rose since the last render this session fades to its new fill and its tier is stamped
+ const up=shownTiers?ranked.filter(k=>R[k].tier>(shownTiers[k]==null?-1:shownTiers[k])):[];
+ return `<div class="stitle rk-t">Strength ranks</div><div class="mm rkmap">${bodyRankHtml(R,up)}</div><div class="small rkhow">${RANKS_HOW}</div>`+
+  (ranked.length?ranked.map(k=>rankRowHtml(k,R[k],up.includes(k))).join(''):'<div class="small">No ranked lift logged yet.</div>')+
   (un.length?`<div class="small rkun">Unranked (no ranked lift logged): ${un.map(k=>RG_LABELS[k]).join(', ')}</div>`:'')}
-function renderRanksCard(){const el=$("ranksCard");if(!el)return;el.innerHTML=GAME_OK?ranksCardHtml(gameNow()):''}
+function renderRanksCard(){const el=$("ranksCard");if(!el)return;if(!GAME_OK){el.innerHTML='';return}
+ const G=gameNow();el.innerHTML=ranksCardHtml(G,_gameShown&&_gameShown.rkShown?_gameShown.tiers:null);
+ _gameShown={...(_gameShown||{level:G.level.level,pct:xpPct(G.level)}),tiers:gameSeenTiers(G),rkShown:true}}
 /* Every game card on Home. */
 function renderGameCards(){renderProgressCard();renderRanksCard()}
+
+/* ── v197 Moments ─────────────────────────────────────────────────────────────────────────────────────────────────
+   dj-game-seen = {v:1, level, xp, tiers:{region: tier index}, prs:[record keys, the newest GAME_SEEN_KEEP], at}: what
+   the owner has been shown. level and tiers are high-water marks and the record keys only accumulate, so deleting a
+   PR set and logging the same set again (or a level lost to a deletion and regained) never fires twice. A record's
+   key is what it IS, not the set's id: "pr|<date>|<exercise>|<e1RM to 0.1>" and "nw|<date>|<exercise>|<weight>".
+   The key is a derived high-water mark, read as a cache (readCache, app/store.js): unreadable or the wrong shape means
+   "start fresh" — seeded silently from the current state, never a burst of old celebrations. */
+const GAME_SEEN_KEY='dj-game-seen',GAME_SEEN_KEEP=200,GAME_TOAST_MS=8000;
+let _gameFirstRun=false,_gameToastTO=null;
+function gamePrKey(p){return 'pr|'+p.date+'|'+p.exercise+'|'+(Math.round(p.e1rm*10)/10)}
+function gameNwKey(ev){return 'nw|'+ev.date+'|'+ev.exercise+'|'+ev.weight}
+function gameSeenTiers(G){const t={};Object.entries(G.ranks||{}).forEach(([k,r])=>{if(r)t[k]=r.tier});return t}
+/* The seen-shape state of a game result. */
+function gameSeenState(G){
+ const keys=[...G.prs.map(gamePrKey),...G.events.filter(e=>e.kind==='newWeight').map(gameNwKey)];
+ return {v:1,level:G.level.level,xp:G.xp,tiers:gameSeenTiers(G),prs:keys.slice(-GAME_SEEN_KEEP)}}
+function validGameSeen(s){return isPlainObj(s)&&s.v===1&&Number.isInteger(s.level)&&s.level>=1&&isPlainObj(s.tiers)&&
+ Object.values(s.tiers).every(i=>Number.isInteger(i)&&i>=0)&&Array.isArray(s.prs)&&s.prs.every(k=>typeof k=='string')}
+function loadGameSeen(){const s=readCache(GAME_SEEN_KEY);return validGameSeen(s)?s:null}
+/* Pure: what changed between what was shown (prev) and now, as moments. prev null (first run, or unreadable) → none.
+   A record moment is today's news only (its date is `today`): an older record new to the list (a set the PC added,
+   a record that fell out of the kept window) is merged silently. */
+function gameMoments(prev,now,today){if(!prev)return [];
+ const out=[],had=new Set(prev.prs);
+ now.prs.forEach(k=>{if(had.has(k))return;const p=k.split('|');if(p[1]===today)out.push({kind:p[0]==='pr'?'pr':'newWeight',key:k,date:p[1],exercise:p[2]})});
+ if(now.level>prev.level)out.push({kind:'level',from:prev.level,to:now.level});
+ Object.keys(now.tiers).forEach(r=>{const a=prev.tiers[r];if(now.tiers[r]>(a==null?-1:a))out.push({kind:'rank',region:r,from:a==null?null:a,to:now.tiers[r]})});
+ return out}
+/* Pure: the state to store after showing `now` — level and tiers at their high-water marks, the record keys merged. */
+function gameSeenMerge(prev,now,at){if(!prev)return {...now,at};
+ const tiers={...prev.tiers};Object.entries(now.tiers).forEach(([r,i])=>{if(!(tiers[r]>=i))tiers[r]=i});
+ const prs=[...prev.prs];const have=new Set(prs);now.prs.forEach(k=>{if(!have.has(k)){prs.push(k);have.add(k)}});
+ return {v:1,level:Math.max(prev.level,now.level),xp:now.xp,tiers,prs:prs.slice(-GAME_SEEN_KEEP),at}}
+/* Compare, store (only when something changed), return the moments. announce=false merges silently (boot, inbox). */
+function gameSeenSync(announce){if(!GAME_OK)return [];
+ const G=gameNow(),prev=loadGameSeen(),now=gameSeenState(G),moments=announce?gameMoments(prev,now,G.today):[];
+ if(!prev)_gameFirstRun=true;
+ const next=gameSeenMerge(prev,now,new Date().toISOString()),strip=o=>JSON.stringify({...o,at:0});
+ if(!prev||strip(prev)!==strip(next))lsSet(GAME_SEEN_KEY,JSON.stringify(next));
+ return moments}
+/* One moment in words, with the XP it earned (never colour alone). */
+function momentText(m,G){
+ if(m.kind==='pr'){const p=G.prs.find(x=>gamePrKey(x)===m.key);return p?'PR · '+escHtml(p.exercise)+' '+gameSetTxt(p)+' · +'+GAME.xp.pr+' XP':null}
+ if(m.kind==='newWeight'){const e=G.events.find(x=>x.kind==='newWeight'&&gameNwKey(x)===m.key);return e?'New weight · '+escHtml(e.exercise)+' '+gameSetTxt(e)+' · +'+GAME.xp.newWeight+' XP':null}
+ if(m.kind==='level')return 'Level '+m.to+' reached';
+ if(m.kind==='rank')return 'Rank up · '+RG_LABELS[m.region]+': '+RANK_TIERS[m.to].name+(m.from==null?' (first rank)':' (was '+RANK_TIERS[m.from].name+')');
+ return null}
+/* After a set is logged: the moments it earned, in one dismissable toast (role=status, the update toast's look). */
+function announceMoments(){const ms=gameSeenSync(true);if(!ms.length)return ms;
+ const G=gameNow(),lines=ms.map(m=>momentText(m,G)).filter(Boolean);if(!lines.length)return ms;
+ const t=$("gameToast");if(!t)return ms;
+ t.innerHTML=`<span class="gt-t">${lines.map(l=>`<span>${l}</span>`).join('')}</span><span class="toastbtns"><button type="button" class="toastx" aria-label="Dismiss" onclick="dismissGameToast()">✕</button></span>`;
+ clearTimeout(_gameToastTO);_gameToastTO=setTimeout(dismissGameToast,GAME_TOAST_MS);return ms}
+function dismissGameToast(){clearTimeout(_gameToastTO);_gameToastTO=null;const t=$("gameToast");if(t)t.innerHTML=''}
+/* The PR badge: the ids of the sets that set a PR (a word, on the set's line in the card). */
+function gamePrIds(){return GAME_OK?new Set(gameNow().prs.map(p=>p.id).filter(Boolean)):new Set()}
+
+/* ── v197 the End Workout recap ── today's XP by kind (the same events as the ledger), its PRs and new weights, the
+   level bar and this week's training days. Shown under the End Workout button until closed. */
+const GAME_KIND_LABEL={set:'Working sets',session:'Session',pr:'PRs',newWeight:'New weights',activity:'Activity',weighIn:'Weigh-in',week:'Week kept'};
+function recapHtml(G){const d=G.today,ev=G.events.filter(e=>e.date===d),L=G.level,T=G.streak.thisWeek;
+ const by=GAME_KIND_ORDER.map(k=>[k,ev.filter(e=>e.kind===k).reduce((s,e)=>s+e.xp,0)]).filter(x=>x[1]>0),total=ev.reduce((s,e)=>s+e.xp,0);
+ const recs=ev.filter(e=>e.kind==='pr'||e.kind==='newWeight');
+ return `<div class="card recap"><div class="recap-h"><div class="stitle prog-t">Workout recap</div><button type="button" class="toastx" aria-label="Close the recap" onclick="closeRecap()">✕</button></div>
+ <div class="recap-tot"><b>+${gameNum(total)} XP</b> today</div>
+ ${by.map(([k,x])=>`<div class="xpl"><span class="xpl-t">${GAME_KIND_LABEL[k]||escHtml(k)}</span><b class="xpl-x">+${gameNum(x)}</b></div>`).join('')}
+ ${recs.length?`<div class="recap-recs">${recs.map(e=>`<div class="small">${xpEventText(e)}</div>`).join('')}</div>`:''}
+ <div class="prog-row" style="margin-top:8px"><b>Level ${L.level}</b><span>${gameNum(L.into)} / ${gameNum(L.need)} XP to Level ${L.level+1}</span></div>
+ <span class="xpbar" role="img" aria-label="${gameNum(L.into)} of ${gameNum(L.need)} XP to Level ${L.level+1}"><span class="xpfill" style="width:${xpPct(L)}%"></span></span>
+ <div class="small" style="margin-top:6px">This week: ${T.done} of ${T.need} training day${T.need==1?'':'s'}${T.kept?' — kept':''} · ${G.streak.weeks}-week streak</div></div>`}
+function renderRecap(){const el=$("recapSlot");if(!el)return;el.innerHTML=GAME_OK?recapHtml(gameNow()):''}
+function closeRecap(){const el=$("recapSlot");if(el)el.innerHTML=''}
+

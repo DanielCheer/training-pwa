@@ -75,6 +75,7 @@ applyHomeOpen();
 migrateSetLoadFields();retireSheetKeys(); // v176: once, before the first render reads the log
 renderBW();
 renderWorkoutStats();
+gameSeenSync(false); // v197: what was earned while the app was closed (the PC's inbox, another device) is merged silently
 renderGameCards(); // v195: the Progress card (app/gamecard.js)
 renderSummaryCard();
 renderMealDayPicker(); // v151: before the first renderFoodLog (its Log button names the picked day)
