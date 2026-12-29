@@ -2,6 +2,14 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v199
+
+- The game layer, part 5: a fourth collapsed section on Home, **Records** (first of the four; `HOME_SECS` and its remembered open state include it). The summary line reads "50 lifts · 20 PRs".
+- **Weeks board**: XP per Mon–Sun week for this week and the 11 before it (`GAME.board.weeks` = 12, never before the first week with XP), each week a row with its XP and a bar, this week marked in words, and this week's place: "3rd best of the last 12 weeks" (ties say "Tied"). With fewer than two weeks: "Not enough history yet to rank this week". The rivals are the owner's own weeks — no fake league.
+- **Records ladder**: per lift with an estimated 1RM, its best e1RM, the set it came from and the date, and its PR count; the lift trained last first. Each lift opens to its PRs (newest first) and when it was last trained, and stays open across re-renders (`HIST_OPEN.records`).
+- **Share my Forge card**: a 1080×1350 PNG of the level, XP, streak, PRs and every ranked region with its tier, drawn on a canvas in the theme's own colours (read from the CSS tokens with `getComputedStyle`; no colour literal in `app/*.js`), sent to the share sheet with Web Share (a file); where that is not offered, the image opens in the viewer to be saved. Without a canvas the button says so.
+- Tests: harness P84 (fails on v198: no board, no ladder); P41 pins four Home sections in `HOME_SECS` order; private section 38 maps the new section out of its v119 skeleton (backup in `private/snapshots/backup-v199/`). Snapshots unchanged on both data sets. Evidence: `docs/verification/v195-v199.md`.
+
 ## v198
 
 - The game layer, part 4: **weekly quests**. Three a week on the Progress card, each with its state in words ("Done", "1 of 2") — **Progress**: hit 7 reps (`REP_CAP`) on one of three of the week's main lifts whose target on Monday was "beat the reps" (picked from the week key, never at random; never a held lift); with none, set a PR on a lift not on hold. **Show up**: the streak's own need of planned gym days ("train 2 of 5"). **Look after it**: the Prep / rehab block (the Prep section and the held exercises) on min(its planned days, need) days; in a week with neither, the Sunday weigh-in (`PROFILE.weighInDay`). A done quest pays 30 XP once, on the day it was done; quests are derived for every week since the first logged one.

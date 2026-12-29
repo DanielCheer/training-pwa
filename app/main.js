@@ -65,7 +65,7 @@ renderWk();
 /* v141: Home's collapsed sections (details.hsec: fuel, scan, why, sheet) — closed by default; what DJ opened
    or closed is remembered in dj-home-open ({fuel,scan,why,sheet}: booleans). One ontoggle handler writes it,
    startup applies it; a malformed value is ignored (console error), never a crash. */
-const HOME_SECS=['fuel','scan','why']; // v185: the Sheet sync section is gone
+const HOME_SECS=['records','fuel','scan','why']; // v185: the Sheet sync section is gone; v199: + the game's Records section
 function loadHomeOpen(){return readObj('dj-home-open')} // v174: a malformed value is quarantined (app/store.js)
 function applyHomeOpen(){const o=loadHomeOpen();HOME_SECS.forEach(k=>{const el=$("hsec-"+k);if(el)el.open=o[k]===true})}
 function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS.includes(k))return;

@@ -17,8 +17,9 @@ ok(!/id="pg-why"|id="pg-fuel"|nav\('why'|nav\('fuel'/.test(html),'no Why or Fuel
 const home=html.slice(html.indexOf('id="pg-home"'),html.indexOf('id="pg-plan"'));
 const MOVED=['whycontent','dailyTargets','dtSurplus','dtTee','dtKcalMid','dtPMid','mealSplits','mealTiming','sampleDayCard','shakesCard','stack','aptTitle','apt','scanCard'];
 ok(MOVED.every(id=>(html.match(new RegExp('id="'+id+'"','g'))||[]).length===1&&home.includes('id="'+id+'"')),'every former Why/Fuel container id exists once, inside Home');
+const n0HomeSecs=(()=>{const r=run(MOD,2026,9,18,{probe:'HOME_SECS.join()'});return r.probe})(); // v199: the markup's order is HOME_SECS'
 const secs=[...home.matchAll(/<details class="hsec" id="hsec-(\w+)" data-sec="\1" ontoggle="homeSecToggled\(this\)">\s*<summary>/g)].map(m=>m[1]);
-ok(secs.join()==='fuel,scan,why'&&!/<details class="hsec"[^>]*\bopen\b/.test(home),'Home has the collapsed sections fuel, scan, why, each with a <summary>, closed in the markup');
+ok(secs.join()==='records,fuel,scan,why'&&secs.join()===n0HomeSecs&&!/<details class="hsec"[^>]*\bopen\b/.test(home),'Home has the collapsed sections records (v199), fuel, scan, why — in HOME_SECS order, each with a <summary>, closed in the markup');
 ok(!/sheetUrlIn|hsec-sheet|syncToSheet/.test(html),'v185: the Google Sheet sync section, its URL field and its handler are gone');
 ok(home.indexOf('id="summarySlot"')>home.indexOf('id="tlx"')&&home.indexOf('id="summarySlot"')<home.indexOf('id="goalCard"'),'the summary slot sits between the hero and the Goal card');
 const probe=`(function(){var R={},T=DAY_TARGETS;window.scrollTo=function(){}; // the vm has no scrolling
@@ -36,10 +37,10 @@ const n=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','{"fuel":true
 if(n.fatal){ok(false,'threw '+n.fatal.split('\n')[0]);return}
 const R=n.probe;
 ok(R.fuel===R.want,'the Fuel summary line shows the DAY_TARGETS bands: "'+R.fuel+'"');
-ok(R.open.join()==='true,false,false','dj-home-open is applied at startup (fuel open, the rest closed)');
+ok(R.open.join()==='false,true,false,false','dj-home-open is applied at startup (fuel open, the rest closed)');
 ok(R.plan&&R.why&&R.fuelNav,"nav('why') and nav('fuel') land on Home without throwing");
 ok(R.stored==='{"fuel":true,"scan":false,"why":true}','a toggle writes dj-home-open (known sections only): '+R.stored);
 ok(!n.errors.length,'no console errors ('+n.errors.join(' | ')+')');
 const m=run(MOD,2026,9,18,{seed:[['dj-seeded','x'],['dj-home-open','[not json']],probe:`HOME_SECS.map(function(k){return document.getElementById('hsec-'+k).open===true}).join()`});
-ok(!m.fatal&&m.probe==='false,false,false'&&m.errors.some(e=>/dj-home-open could not be read/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed; v174: quarantined, app/store.js)');
+ok(!m.fatal&&m.probe==='false,false,false,false'&&m.errors.some(e=>/dj-home-open could not be read/.test(e)),'a malformed dj-home-open is ignored with a console error (all sections closed; v174: quarantined, app/store.js)');
 };

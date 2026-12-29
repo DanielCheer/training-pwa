@@ -89,7 +89,7 @@ function renderRanksCard(){const el=$("ranksCard");if(!el)return;if(!GAME_OK){el
  const G=gameNow();el.innerHTML=ranksCardHtml(G,_gameShown&&_gameShown.rkShown?_gameShown.tiers:null);
  _gameShown={...(_gameShown||{level:G.level.level,pct:xpPct(G.level)}),tiers:gameSeenTiers(G),rkShown:true}}
 /* Every game card on Home. */
-function renderGameCards(){renderProgressCard();renderRanksCard()}
+function renderGameCards(){renderProgressCard();renderRanksCard();renderRecords();renderWeeksBoard()}
 
 /* ── v197 Moments ─────────────────────────────────────────────────────────────────────────────────────────────────
    dj-game-seen = {v:1, level, xp, tiers:{region: tier index}, prs:[record keys, the newest GAME_SEEN_KEEP], at}: what
@@ -163,4 +163,48 @@ function recapHtml(G){const d=G.today,ev=G.events.filter(e=>e.date===d),L=G.leve
  <div class="small" style="margin-top:6px">This week: ${T.done} of ${T.need} training day${T.need==1?'':'s'}${T.kept?' — kept':''} · ${G.streak.weeks}-week streak</div></div>`}
 function renderRecap(){const el=$("recapSlot");if(!el)return;el.innerHTML=GAME_OK?recapHtml(gameNow()):''}
 function closeRecap(){const el=$("recapSlot");if(el)el.innerHTML=''}
+
+/* ── v199 the Records section on Home: the Weeks board, the Records ladder, the Share card ── */
+const ordinal=n=>n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');
+function weeksBoardHtml(G){const B=weeksBoard(G.events,G.today),me=B.weeks[0],max=Math.max(1,...B.weeks.map(w=>w.xp));
+ const head=!B.enough?'Not enough history yet to rank this week — it needs two weeks.'
+  :(B.tied?'Tied ':'')+(B.place===1?(B.tied?'best':'Best'):ordinal(B.place)+' best')+' of the last '+B.of+' weeks';
+ return `<div class="stitle prog-t">Weeks board</div><div class="small wb-h">This week: <b>+${gameNum(me.xp)} XP</b> — ${head}. Your rivals are your own weeks.</div>`+
+  B.weeks.map(w=>`<div class="wb${w.cur?' wb-cur':''}"><span class="wb-d">${fmtHistDate(w.wk)}${w.cur?' · this week':''}</span><span class="xpbar wb-bar" aria-hidden="true"><span class="xpfill" style="width:${Math.round(w.xp/max*100)}%"></span></span><b class="wb-x">${gameNum(w.xp)}</b></div>`).join('')}
+function recordsHtml(G){const R=G.records;
+ if(!R.length)return '<div class="stitle prog-t">Records ladder</div><div class="small">No lift with an estimated 1RM logged yet.</div>';
+ return `<div class="stitle prog-t">Records ladder</div><div class="small rl-h">Each lift's best estimated 1RM, the set it came from and its PRs — the lift trained last comes first. Tap a lift for its PRs.</div>`+
+  R.map(r=>{const prs=G.prs.filter(p=>p.exercise===r.exercise).slice().reverse();
+   return `<details class="rl"${histOpenAttrs('records',r.exercise)}><summary><span class="rl-n">${escHtml(r.exercise)}</span><span class="rl-s">est. 1RM ${gameLb(r.e1rm)} lb · ${gameSetTxt(r)} on ${fmtHistDate(r.date)} · ${r.prs} PR${r.prs==1?'':'s'}</span></summary>`+
+    (prs.length?prs.map(p=>`<div class="small rl-p">${fmtHistDate(p.date)} · ${gameSetTxt(p)} · est. 1RM ${gameLb(p.e1rm)} lb (was ${gameLb(p.prev)})</div>`).join(''):'<div class="small rl-p">No PR yet: the first sessions set the baseline.</div>')+
+    `<div class="small rl-p">Last trained ${fmtHistDate(r.last)}</div></details>`}).join('')}
+function renderWeeksBoard(){const el=$("weeksBoard");if(!el)return;el.innerHTML=GAME_OK?weeksBoardHtml(gameNow()):''}
+function renderRecords(){const el=$("recordsCard"),s=$("recordsSummary");if(!el)return;if(!GAME_OK){el.innerHTML='';if(s)s.textContent='';return}
+ const G=gameNow();el.innerHTML=recordsHtml(G);if(s)s.textContent=G.records.length+' lift'+(G.records.length==1?'':'s')+' · '+G.prs.length+' PR'+(G.prs.length==1?'':'s')}
+/* The Share card: a PNG of the level, the streak, the PRs and the ranks, drawn on a canvas in the theme's own colours
+   (read from the CSS tokens, so no colour literal is in this file) and handed to the share sheet (Web Share with a
+   file); where that is not offered, the image opens in the viewer to be saved. The words are shareCardLines (pure). */
+function shareCardLines(G){const S=G.streak,L=G.level;
+ return {title:'The Forge',level:'Level '+L.level,xp:gameNum(G.xp)+' XP · '+gameNum(L.into)+' / '+gameNum(L.need)+' to Level '+(L.level+1),
+  streak:S.weeks+'-week streak'+(S.shields?' · '+S.shields+' shield'+(S.shields==1?'':'s'):''),prs:G.prs.length+' PR'+(G.prs.length==1?'':'s'),
+  ranks:Object.keys(RG).filter(k=>G.ranks[k]).map(k=>({label:RG_LABELS[k],tier:G.ranks[k].tier,name:G.ranks[k].name})),date:fmtHistDate(G.today)}}
+function shareMsg(t){const el=$("shareMsg");if(el)el.textContent=t}
+function shareCard(){if(!GAME_OK)return shareMsg('The game is off (a settings error), so there is no card to share.');
+ const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext&&c.getContext('2d');
+ if(!x)return shareMsg('This browser cannot draw the card.');
+ const L=shareCardLines(gameNow()),css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim(),serif=v('--serif'),sans=v('--sans');
+ x.fillStyle=v('--bg');x.fillRect(0,0,W,H);x.fillStyle=v('--card');x.fillRect(48,48,W-96,H-96);x.strokeStyle=v('--cy');x.lineWidth=6;x.strokeRect(48,48,W-96,H-96);
+ x.textAlign='left';x.fillStyle=v('--cy');x.font='700 44px '+sans;x.fillText(L.title.toUpperCase(),100,150);
+ x.fillStyle=v('--tx');x.font='700 120px '+serif;x.fillText(L.level,100,290);
+ x.font='500 40px '+sans;x.fillStyle=v('--mu');x.fillText(L.xp,100,350);
+ x.fillStyle=v('--tx');x.font='700 46px '+sans;x.fillText(L.streak+' · '+L.prs,100,440);
+ x.fillStyle=v('--cy');x.font='700 38px '+sans;x.fillText('Strength ranks',100,540);
+ L.ranks.forEach((r,i)=>{const col=i%2,row=Math.floor(i/2),px=100+col*450,py=600+row*72;
+  x.fillStyle=v('--rank-'+r.tier);x.fillRect(px,py-34,40,40);x.strokeStyle=v('--bd');x.lineWidth=2;x.strokeRect(px,py-34,40,40);
+  x.fillStyle=v('--tx');x.font='600 34px '+sans;x.fillText(r.label+': '+r.name,px+56,py)});
+ x.fillStyle=v('--mu');x.font='500 30px '+sans;x.fillText(L.date,100,H-100);
+ c.toBlob(blob=>{if(!blob)return shareMsg('The card could not be drawn.');
+  const file=typeof File=='function'?new File([blob],'forge.png',{type:'image/png'}):null;
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:L.title}).then(()=>shareMsg('Shared.'),e=>shareMsg(e&&e.name==='AbortError'?'':'Could not share: '+(e&&e.message||e)))}
+  else{playImg(URL.createObjectURL(blob));shareMsg('Sharing is not offered here: the card is open — press and hold it to save.')}},'image/png')}
 

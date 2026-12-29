@@ -235,7 +235,8 @@ const LS_NS='dj-';
    rank (v196): the share of a strength class's `top` each rank tier starts at, lowest first (RANK_TIERS names them).
    v198: xp.proteinDay = a food day whose meals are all counted with protein >= DAY_TARGETS.p[0] − PROFILE.verdict
        .proteinShortG; xp.quest = a completed weekly quest. quest.progressLifts = how many of the week's beat-reps
-       lifts the Progress quest names (chosen by the week key, never at random). */
+       lifts the Progress quest names (chosen by the week key, never at random).
+   board (v199): how many weeks the Weeks board ranks this week against (this week included). */
 const GAME={
  xp:{set:10,setFull:3,setHalf:1,dayCap:240,session:40,sessionMinSets:6,pr:25,newWeight:15,weighIn:20,activity:10,
      weekKept:50,weekStreakStep:5,weekStreakStepMax:10,proteinDay:10,quest:30},
@@ -244,7 +245,8 @@ const GAME={
  streak:{keepFrac:0.5,shieldEvery:4,shieldMax:2},
  load:{hands:2,bwFrac:1},
  rank:{tierFracs:[0,0.30,0.45,0.60,0.75,0.88,1.0]},
- quest:{progressLifts:3}
+ quest:{progressLifts:3},
+ board:{weeks:12}
 };
 /* v196 strength ranks: one tier per body-map region (RG). A region's score = its best all-time e1RM ÷ bodyweight at the
    time of the set ÷ the lift's class `top`; tier i is reached at score >= GAME.rank.tierFracs[i] (so a class's tier
@@ -269,14 +271,14 @@ const STRENGTH_CLASSES={
 function gameConfigProblems(G){const out=[],num=(v,p)=>{if(!(typeof v=='number'&&isFinite(v)&&v>=0))out.push('GAME.'+p+' must be a number >= 0 (got '+JSON.stringify(v)+')')};
  const whole=(v,p,min)=>{if(!(Number.isInteger(v)&&v>=min))out.push('GAME.'+p+' must be a whole number >= '+min+' (got '+JSON.stringify(v)+')')};
  const need={xp:['set','setFull','setHalf','dayCap','session','sessionMinSets','pr','newWeight','weighIn','activity','weekKept','weekStreakStep','weekStreakStepMax','proteinDay','quest'],
-  pr:['minGain','baselineSessions','maxReps'],level:['base','exp'],streak:['keepFrac','shieldEvery','shieldMax'],load:['hands','bwFrac'],rank:[],quest:['progressLifts']};
+  pr:['minGain','baselineSessions','maxReps'],level:['base','exp'],streak:['keepFrac','shieldEvery','shieldMax'],load:['hands','bwFrac'],rank:[],quest:['progressLifts'],board:['weeks']};
  if(!G||typeof G!='object')return ['GAME must be an object'];
  for(const g of Object.keys(need))if(!G[g]||typeof G[g]!='object')out.push('GAME.'+g+' is missing');
  if(out.length)return out;
  for(const [g,ks] of Object.entries(need))ks.forEach(k=>num(G[g][k],g+'.'+k));
  ['setFull','setHalf','sessionMinSets','weekStreakStepMax'].forEach(k=>whole(G.xp[k],'xp.'+k,0));whole(G.xp.sessionMinSets,'xp.sessionMinSets',1);
  whole(G.pr.baselineSessions,'pr.baselineSessions',0);whole(G.pr.maxReps,'pr.maxReps',1);
- whole(G.streak.shieldEvery,'streak.shieldEvery',1);whole(G.quest.progressLifts,'quest.progressLifts',1);whole(G.streak.shieldMax,'streak.shieldMax',0);
+ whole(G.streak.shieldEvery,'streak.shieldEvery',1);whole(G.quest.progressLifts,'quest.progressLifts',1);whole(G.board.weeks,'board.weeks',2);whole(G.streak.shieldMax,'streak.shieldMax',0);
  if(!(G.streak.keepFrac>0&&G.streak.keepFrac<=1))out.push('GAME.streak.keepFrac must be in (0, 1] (got '+G.streak.keepFrac+')');
  if(!(G.level.exp>1))out.push('GAME.level.exp must be above 1, or the levels stop getting further apart (got '+G.level.exp+')');
  if(!(G.level.base>0))out.push('GAME.level.base must be above 0 (got '+G.level.base+')');

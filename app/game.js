@@ -63,7 +63,7 @@ function gameCompute(src,today){
  const dates=[...byDate.keys()].sort();
  const events=[],push=ev=>events.push(ev);
  const trainDays=new Set(),prs=[];
- const best={},e1Dates={},wMax={},wDates={},prCount={},rankBest={},lastDate={};
+ const best={},e1Dates={},wMax={},wDates={},prCount={},rankBest={},lastDate={},bestSet={};
  for(const d of dates){
   const sets=byDate.get(d).filter(isWorkSet),bwD=bwAt(bw,d);
   // set XP: per exercise, the first setFull sets earn xp.set, the next setHalf half of it, the rest 0; the day capped
@@ -82,6 +82,7 @@ function gameCompute(src,today){
      prCount[ex]=(prCount[ex]||0)+1;
      const pr={date:d,exercise:ex,id:top.e.id||null,e1rm:top.v,prev,weight:top.e.weight,reps:top.e.reps,bw:bwD,ld:setLd(top.e),n:prCount[ex]};
      prs.push(pr);push({date:d,kind:'pr',xp:X.pr,ref:top.e.id||null,exercise:ex,e1rm:top.v,prev,weight:top.e.weight,reps:top.e.reps,ld:pr.ld})}
+    if(prev==null||top.v>prev)bestSet[ex]={e1rm:top.v,weight:top.e.weight,reps:top.e.reps,ld:setLd(top.e),date:d,id:top.e.id||null}; // v199: the Records ladder
     best[ex]=prev==null?top.v:Math.max(prev,top.v);e1Dates[ex]=(e1Dates[ex]||0)+1;
     // v196 rank: the best e1RM ÷ bodyweight at the time ÷ the class's top, all time (a later lighter set never lowers it)
     if(cls&&bwD!=null){const ratio=top.v/bwD,frac=ratio/cls.top;
@@ -118,7 +119,18 @@ function gameCompute(src,today){
  events.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:GAME_KIND_ORDER.indexOf(a.kind)-GAME_KIND_ORDER.indexOf(b.kind));
  const xp=events.reduce((s,e)=>s+e.xp,0);
  const ranks=gameRanks(rankBest,lastDate,bwAt(bw,today));
- return {events,xp,level:levelOf(xp),streak,prs,ranks,quests,today}}
+ // v199 the Records ladder: per lift with an e1RM, its best (the set it came from), its PR count and when it was last trained
+ const records=Object.keys(bestSet).map(ex=>({exercise:ex,...bestSet[ex],prs:prCount[ex]||0,last:lastDate[ex]}))
+  .sort((a,b)=>a.last<b.last?1:a.last>b.last?-1:a.exercise.localeCompare(b.exercise));
+ return {events,xp,level:levelOf(xp),streak,prs,ranks,quests,records,today}}
+/* v199 the Weeks board: XP per week (Mon–Sun) for this week and the GAME.board.weeks − 1 before it (never before the
+   first week with an event), and this week's place among them — a leaderboard whose rivals are the owner's own weeks.
+   Ties share a place. Fewer than 2 weeks of history → no place (enough: false). */
+function weeksBoard(events,today){const n=GAME.board.weeks,cur=weekKeyOf(today),first=events.length?weekKeyOf(events[0].date):cur;
+ const by=new Map();events.forEach(e=>{const k=weekKeyOf(e.date);by.set(k,(by.get(k)||0)+e.xp)});
+ const weeks=[];for(let i=0,wk=cur;i<n&&wk>=first;i++,wk=addDaysKey(wk,-7))weeks.push({wk,xp:by.get(wk)||0,cur:wk===cur});
+ const me=weeks[0],enough=weeks.length>=2;
+ return {weeks,enough,of:weeks.length,place:enough?1+weeks.filter(w=>w.xp>me.xp).length:null,tied:enough&&weeks.filter(w=>!w.cur&&w.xp===me.xp).length>0}}
 /* ── v198 Weekly quests ── exactly three a week, from that week's base program (the epoch in force on its Monday) and
    the log, never random and never stored:
    1 Progress — hit REP_CAP reps on one of up to GAME.quest.progressLifts of the week's main lifts whose target on its

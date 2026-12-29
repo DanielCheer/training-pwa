@@ -750,7 +750,7 @@ function setKind(s){return isWorkSet(s)?'work':'warm-up'}
 /* v184: history days stay as the person left them. Each day's <details> reports its toggle (histToggled) and every
    re-render (a sync, a set, an edit, the day roll) opens the days in HIST_OPEN[kind]. Before, Workout History closed
    every day on each re-render and Meal History kept only the one day a re-date had opened. */
-const HIST_OPEN={workout:new Set(),meal:new Set()};
+const HIST_OPEN={workout:new Set(),meal:new Set(),records:new Set()}; // v199: + the Records ladder's lifts (by name)
 function histOpenAttrs(kind,d){return (HIST_OPEN[kind].has(d)?' open':'')+` data-d="${escAttr(d)}" ontoggle="histToggled('${kind}',this)"`}
 function histToggled(kind,el){const d=el.dataset.d;if(el.open)HIST_OPEN[kind].add(d);else HIST_OPEN[kind].delete(d)}
 function renderWorkoutHistory(){

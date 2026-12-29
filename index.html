@@ -60,6 +60,12 @@
     <button class="btn pri block" onclick="exportWorkoutCSV()">Export CSV</button>
   </div>
 
+  <details class="hsec" id="hsec-records" data-sec="records" ontoggle="homeSecToggled(this)">
+    <summary><span class="hsec-t">Records</span><span class="hsec-s" id="recordsSummary"></span></summary>
+    <div class="card" id="weeksBoard"></div>
+    <div class="card" id="recordsCard"></div>
+    <div class="card"><button type="button" class="btn pri block" onclick="shareCard()">Share my Forge card</button><div class="small" id="shareMsg" role="status" style="margin-top:6px"></div></div>
+  </details>
   <details class="hsec" id="hsec-fuel" data-sec="fuel" ontoggle="homeSecToggled(this)">
     <summary><span class="hsec-t">Fuel</span><span class="hsec-s" id="fuelSummary"></span></summary>
     <div class="card">
