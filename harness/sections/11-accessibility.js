@@ -48,7 +48,7 @@ const narrow=WIDE.filter(c=>px(c,['min-width','width'])<44).map(c=>c+' '+px(c,['
 ok(!short.length&&!narrow.length,'v170: '+TALL.length+' interactive classes are >= 44 px tall, '+WIDE.length+' icon controls >= 44 px wide'+(short.length||narrow.length?' — '+[...short,...narrow].join(', '):''));
 const chkW=px('.chk',['width']),hit=(css.match(/\.chk::after\{[^}]*inset:\s*-([0-9.]+)px/)||[])[1];
 ok(chkW>=24&&chkW<=28&&hit&&chkW+2*hit>=44,'v170: the done circle is '+chkW+' px with a '+(hit?chkW+2*hit:'no')+' px hit area (::after)');
-ok(/\.chk\.on\{[^}]*background:var\(--cy\)/.test(css)&&/\.chk\{[^}]*border:2px solid var\(--bd-strong\)/.test(css)&&/\.chk\{[^}]*color:var\(--on-accent\)/.test(css),'v170: unchecked ring --bd-strong, checked fill --cy with an --on-accent tick');
+ok(/\.chk\.on\{[^}]*background:var\(--accent\)/.test(css)&&/\.chk\{[^}]*border:2px solid var\(--bd-strong\)/.test(css)&&/\.chk\{[^}]*color:var\(--on-accent\)/.test(css),'v170: unchecked ring --bd-strong, checked fill --accent with an --on-accent tick');
 const ul=sel=>rules.some(r=>r.sel.includes(sel)&&/text-decoration:underline/.test(r.d))&&rules.some(r=>r.sel.includes(sel)&&/font-weight:700/.test(r.d));
 ok(ul('a')&&ul('.btn.ghost')&&ul('.linkbtn'),'v170: links, .btn.ghost and .linkbtn are underlined at weight 700');
 // every button the engine renders carries a sized class (segmented rows and the nav are v171's)

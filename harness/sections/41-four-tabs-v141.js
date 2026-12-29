@@ -11,7 +11,7 @@ ok(btns.map(b=>b.label).join()==='Home,Workout,Meals,Money','nav has exactly fou
 ok(btns.map(b=>b.pg).join()==='home,plan,log,money'&&btns.every(b=>b.oc===b.pg),'they open home, plan, log, money (page ids unchanged); v171: each names its page in data-page, the same page its click opens');
 ok(/^ id="navMoney" style="display:none"/.test((btns[3]||{}).attrs||'')&&/<svg viewBox="0 0 24 24" aria-hidden="true">[\s\S]*?<\/svg>Money<\/button>/.test(navHtml)&&!/\p{Extended_Pictographic}/u.test(navHtml),'Money is last, ships hidden; v171: its icon is a stroke SVG like the others (aria-hidden, label "Money"), no emoji in the tab bar');
 {const css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8'),sch=fs.readFileSync(path.join(DIR,'app','schedule.js'),'utf8');
- ok(/nav button\.on\{[^}]*font-weight:(7|8)00/.test(css)&&/nav button\.on::before\{[^}]*height:2px[^}]*background:var\(--cy\)/.test(css),'v171: the active tab has a 2 px top indicator and weight, not colour alone');
+ ok(/nav button\.on\{[^}]*font-weight:(7|8)00/.test(css)&&/nav button\.on::before\{[^}]*height:2px[^}]*background:var\(--accent\)/.test(css),'v171: the active tab has a 2 px top indicator and weight, not colour alone');
  ok(/<button class="on" data-page="home" aria-current="page"/.test(navHtml)&&/function navButton\(p\)\{return [^\n]*b\.dataset\.page===p/.test(sch)&&!/getAttribute\('onclick'\)/.test(sch)&&/setAttribute\('aria-current','page'\)/.test(sch),'v171: navButton matches data-page (not the onclick text); the active tab is aria-current="page"');}
 ok(!/id="pg-why"|id="pg-fuel"|nav\('why'|nav\('fuel'/.test(html),'no Why or Fuel page or button');
 const home=html.slice(html.indexOf('id="pg-home"'),html.indexOf('id="pg-plan"'));

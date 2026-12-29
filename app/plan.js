@@ -92,7 +92,7 @@ function exRow(e,idx){
  return `<div class="ex" id="ex-${id}" data-n="${escAttr(e.n)}">
  <div class="exh" onclick="tog('${id}')">
   ${chkBtn(id,isOn,e.n)}
-  <div class="exn"><div class="n">${escHtml(e.n)}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}${machineBaseLine(e.n)}</div>
+  <div class="exn"><div class="n">${escHtml(e.n)}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--accent)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}${machineBaseLine(e.n)}</div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}${swap?`<button type="button" class="swapbtn" aria-label="Swap ${escAttr(e.n)} for another exercise" onclick="event.stopPropagation();toggleSwap('${id}')">⇄</button>`:''}${rm?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from the custom workout" onclick="event.stopPropagation();removeCustomExercise('${id}')">✕</button>`:''}${drop?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from today" onclick="event.stopPropagation();removeExercise('${id}')">✕</button>`:''}<div class="car">▼</div></div>${swap?`<div class="swp" id="swap-${id}">${_swapOpen[id]?swapPickerHtml(id):''}</div>`:''}
  <div class="exb">
   ${diaKey(e)?dia(diaKey(e)):""}${form3dBtnHtml(e.n,id)}
@@ -248,7 +248,7 @@ function exName(id){const e=exAt(id);return e?e.n:null}
 const _swapOpen={},_swapOpts={};
 function canSwap(e){return isTodayTab()&&!!e&&!e._cust&&!e._add&&!e._rm&&exLibrary().has(e.n)} // v146: a custom card is added or removed, never swapped; v147: nor is a card added for the day (remove it, add another), nor a removed one
 function swapSlot(id){return id.slice(day.length)}
-function swappedLine(id,e){return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">swapped from ${escHtml(e._swapFor)} · <span role="button" onclick="event.stopPropagation();undoSwap('${id}')" style="color:var(--cy);cursor:pointer">↩ undo</span></div>`}
+function swappedLine(id,e){return `<div class="r" style="color:var(--mu);font-weight:600;margin-top:1px">swapped from ${escHtml(e._swapFor)} · <span role="button" onclick="event.stopPropagation();undoSwap('${id}')" style="color:var(--accent);cursor:pointer">↩ undo</span></div>`}
 function todaysNames(){return dayNames(dayObj(day))} // v147: a card removed for today still counts (it comes back with ↩ undo)
 /* What this slot was swapped to the last time this session was trained (an earlier date, same session +
    slot, starting from the same exercise). null if never, or if it would pick what is already there. */
@@ -775,7 +775,7 @@ function renderWorkoutHistory(){
   const dayLabel=sets[0].day?sets[0].day.toUpperCase():'';
   const cu=loadCustom(d),cuLabel=cu?' · '+escHtml(cu.name||'Custom workout'):''; // v146: that date's custom workout, by name
   const body=order.map(ex=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--bd)"><b style="color:var(--tx)">${escHtml(ex)}</b> <span style="color:var(--mu)">${byEx[ex].map(fmtSetShort).join(', ')}</span></div>`).join('');
-  return `<details${histOpenAttrs('workout',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--cy);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
+  return `<details${histOpenAttrs('workout',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--accent);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
  }).join('');
 }
 /* ── Load-type aware set-logging form ──────────────────────────────────────
@@ -858,7 +858,7 @@ function platePanelInner(id,name){
   <div style="display:flex;gap:5px;margin-bottom:7px">${btns}</div>
   <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--mu)">
    <span>one side: ${side.length?side.join(' + ')+' = '+rnd1(sum):'—'}</span>
-   <span><span onclick="undoPlate('${id}')" style="color:var(--cy);cursor:pointer;margin-right:11px">↶ undo</span><span onclick="clearPlates('${id}')" style="color:var(--cy);cursor:pointer;margin-right:11px">clear</span><span onclick="typeMode('${id}')" style="color:var(--cy);cursor:pointer">⌨ type total</span></span>
+   <span><span onclick="undoPlate('${id}')" style="color:var(--accent);cursor:pointer;margin-right:11px">↶ undo</span><span onclick="clearPlates('${id}')" style="color:var(--accent);cursor:pointer;margin-right:11px">clear</span><span onclick="typeMode('${id}')" style="color:var(--accent);cursor:pointer">⌨ type total</span></span>
   </div>
   <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--bd);font-size:11px;color:var(--mu);text-align:center">${eq}</div></div>`;
 }
@@ -886,7 +886,7 @@ function resetBase(id){const name=exName(id);if(name)saveBaseOverride(name,null)
    the line under it splits the total back into the bar and the plates (totalHintText). */
 function totalBlock(id,name){
  const last=todaySets(id).filter(x=>isWorkSet(x.e)).map(x=>x.e.weight).filter(w=>w!=null).pop(),v=last==null?'':String(last); // the last working set's weight (v152: never a warm-up's)
- return `<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" value="${v}" oninput="totalHint('${id}')" class="inp grow">${repsAndSet(id)}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:11.5px"><span id="tothint-${id}" style="color:var(--mu)">${totalHintText(name,last)}</span><span onclick="plateMode('${id}')" style="color:var(--cy);cursor:pointer;white-space:nowrap">⊞ use plates</span></div>`}
+ return `<div style="display:flex;gap:6px;margin-bottom:4px"><label class="vh" for="setw-${id}">Total weight (lb)</label><input id="setw-${id}" type="number" inputmode="decimal" step="0.5" placeholder="total weight (lb)" value="${v}" oninput="totalHint('${id}')" class="inp grow">${repsAndSet(id)}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:11.5px"><span id="tothint-${id}" style="color:var(--mu)">${totalHintText(name,last)}</span><span onclick="plateMode('${id}')" style="color:var(--accent);cursor:pointer;white-space:nowrap">⊞ use plates</span></div>`}
 function totalHintText(name,total){
  const c=ldCfg(name),base=baseFor(name);
  if(total==null||!isFinite(total))return `${c.lbl} ${base} lb · type the total`;
@@ -1101,7 +1101,7 @@ function renderFuelTargets(){
  const pct=(m,cal)=>Math.round(mid(T[m])*cal/kM*100);
  if($("dailyTargets"))$("dailyTargets").innerHTML=
   `<div class="mini"><div class="l">Calories</div><div class="v" style="color:var(--or)">${T.kcal[0]}–${T.kcal[1]}</div></div>`+
-  `<div class="mini"><div class="l">Protein · ${pct('p',4)}%</div><div class="v" style="color:var(--cy)">${T.p[0]}–${T.p[1]} g</div></div>`+
+  `<div class="mini"><div class="l">Protein · ${pct('p',4)}%</div><div class="v" style="color:var(--accent)">${T.p[0]}–${T.p[1]} g</div></div>`+
   `<div class="mini"><div class="l">Carbs · ${pct('c',4)}%</div><div class="v" style="color:var(--gr)">${T.c[0]}–${T.c[1]} g</div></div>`+
   `<div class="mini"><div class="l">Fat · ${pct('f',9)}%</div><div class="v" style="color:var(--pu)">${T.f[0]}–${T.f[1]} g</div></div>`;
  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v};
@@ -1126,7 +1126,7 @@ function renderDayReview(){
   <div class="callout-h">✓ Day saved &amp; reviewed</div>
   <div class="small" style="margin-bottom:8px">${setCountText(sets)} · ${t.n} meal${t.n==1?'':'s'} · CSV backups downloaded</div>
   ${line('Calories',t.prov.kcal,DAY_TARGETS.kcal,'','var(--or)',ap)}
-  ${line('Protein',t.prov.p,DAY_TARGETS.p,'g','var(--cy)',ap)}
+  ${line('Protein',t.prov.p,DAY_TARGETS.p,'g','var(--accent)',ap)}
   ${line('Carbs',t.prov.c,DAY_TARGETS.c,'g','var(--gr)',ap)}
   ${line('Fat',t.prov.f,DAY_TARGETS.f,'g','var(--pu)',ap)}
   ${NUTRIENTS.filter(nu=>t.final[nu.k+'N']>0).map(nu=>line(nu.label,t.final[nu.k],nu.tgt,'g',nu.col)).join('')}

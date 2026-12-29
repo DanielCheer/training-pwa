@@ -24,11 +24,11 @@ const SHARED=/*SHARED-BEGIN*/{
  "SECTIONS":[
   {"k":"warm","lbl":"Warmup","col":"var(--ye)"},
   {"k":"power","lbl":"⚡ Power","col":"var(--or)"},
-  {"k":"main","lbl":"Main","col":"var(--cy)"},
+  {"k":"main","lbl":"Main","col":"var(--accent)"},
   {"k":"core","lbl":"Core/Hip","col":"var(--gr)"},
   {"k":"prep","lbl":"🦶 Prep","col":"var(--pu)","care":true},
   {"k":"str","lbl":"Stretch","col":"var(--pu)","chkOnly":true,"vsuffix":" stretch","notes":true},
-  {"k":"cust","lbl":"Custom","col":"var(--cy)","custom":true},
+  {"k":"cust","lbl":"Custom","col":"var(--accent)","custom":true},
   {"k":"cardio","lbl":"🧖 Cardio","col":"var(--or)","special":"cardio","always":true}
  ],
  "FOOD_DAY_ROLL_HOUR":4,

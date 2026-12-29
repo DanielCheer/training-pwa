@@ -9,7 +9,7 @@
 module.exports=({run,ok,fs,path,DIR,PRIV,OVERLAY,REBASELINE,MOD,normRender})=>{
 console.log('\n=== P3. Render snapshot vs baseline ===');
 // the normaliser itself: style values go, display:none stays, nothing else moves
-ok(normRender('<b class="on" style="color:var(--cy);font-weight:800">x</b>')==='<b class="on">x</b>','normRender drops a style value and keeps the class');
+ok(normRender('<b class="on" style="color:var(--accent);font-weight:800">x</b>')==='<b class="on">x</b>','normRender drops a style value and keeps the class');
 ok(normRender('<div id="a" style="position:fixed; display: none ;top:0">')==='<div id="a" style="display:none">'&&normRender("<i style='display:none'>")==='<i style="display:none">','normRender keeps display:none (behaviour), in either quote style');
 ok(normRender('<div style="display:flex">')==='<div>'&&normRender('<p data-style="x" title="a">s</p>')==='<p data-style="x" title="a">s</p>','normRender drops display:flex too and leaves other attributes alone');
 const norm=x=>typeof x==='string'?normRender(x):Array.isArray(x)?x.map(norm):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,norm(v)])):x;

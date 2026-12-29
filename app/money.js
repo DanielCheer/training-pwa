@@ -74,7 +74,7 @@ function moneyHTML(st,err,busy,today){
   ${moneyCalendarHTML(s.month,eo,today)}
   <div class="small" style="margin-top:6px"><span class="mlg plan"></span>eat-out day · <span class="mlg occ"></span>sometimes · <span class="mlg spent"></span>spent · <span class="mlg off"></span>! spent on an off day</div></div>
  <div class="card"><div class="stitle" style="color:var(--pu)">Debts</div>${debts||'<div class="empty">None listed.</div>'}</div>
- <div class="card"><div class="stitle" style="color:var(--cy)">This month by category</div>${cats}</div>`}
+ <div class="card"><div class="stitle" style="color:var(--accent)">This month by category</div>${cats}</div>`}
 
 function renderMoney(){const el=$("moneyBody");if(!el)return;el.innerHTML=moneyHTML(loadMoneyState(),_moneyErr,_moneyBusy,localDayKey());renderCar()} // v149: the Car card rides the same summary (app/car.js)
 function openMoney(){renderMoney();fetchMoney()}

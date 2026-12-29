@@ -10,7 +10,7 @@ const fmtMD=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const SEASON_STR=fmtMD(SEASON);
 
 const PHASES=[
-{n:"P1 · Foundation",d:"",c:"var(--cy)",bg:"var(--cy-tint)",bd:"var(--cy-line)",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
+{n:"P1 · Foundation",d:"",c:"var(--accent)",bg:"var(--accent-tint)",bd:"var(--accent-line)",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
 {n:"P2 · Build",role:"build",d:"",c:"var(--info)",bg:"var(--info-tint)",bd:"var(--info-line)",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
 {n:"P3 · Peak",d:"",heavy:true,c:"var(--or)",bg:"var(--or-tint)",bd:"var(--or-line)",t:"Heavier sets of fewer reps on the main lifts; accessories hold steady. Recovery is the limiter now — protect sleep and don't add volume."},
 {n:"P4 · Deload",d:"",heavy:true,c:"var(--ye)",bg:"var(--ye-tint)",bd:"var(--ye-line)",t:"Cut volume roughly in half and keep the weights moderate. You finish on "+SEASON_STR+" fresh, ready to test new 5-rep maxes."}];
@@ -179,7 +179,7 @@ const GYM_SESSIONS=[
 
 /* Why section (Home) */
 const WHY=[
-{t:"How the program thinks",c:"var(--cy)",b:()=>"Two upper and two lower days a week, each lift trained twice. Over "+TOTAL_WEEKS+" weeks the block moves from technique (P1) → volume (P2) → intensity (P3) → a deload, finishing on "+SEASON_STR+" ready to test new 5-rep maxes."},
+{t:"How the program thinks",c:"var(--accent)",b:()=>"Two upper and two lower days a week, each lift trained twice. Over "+TOTAL_WEEKS+" weeks the block moves from technique (P1) → volume (P2) → intensity (P3) → a deload, finishing on "+SEASON_STR+" ready to test new 5-rep maxes."},
 {t:"Upper A / Upper B",c:"var(--or)",b:"Pressing is the weak point, so both upper days lead with a press — flat bench on Monday, incline on Thursday — and pull-ups get two exposures a week."},
 {t:"Lower A / Lower B",c:"var(--gr)",b:"Tuesday is squat-led, Saturday is hinge-led with jumps first. Between them every big lower-body pattern is trained twice."},
 {t:"The rules that protect the whole thing",c:"var(--ye)",b:"1) Add weight only when every set hits the top of the rep range with clean form. 2) Weaker side first on single-leg work. 3) Sharp pain means stop that exercise, not push through. 4) Sleep 7–8 h — you grow between sessions, not during them."}];

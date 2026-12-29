@@ -9,7 +9,7 @@ function renderProfileCards(){
  const meta=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(meta)meta.setAttribute('content',P.shortName);
  set("heroEyebrow",P.eyebrow);set("heroTitle",P.title);
  renderGoalCard();
- set("scanCard",`<div class="stitle" style="color:var(--cy)">Starting Stats — Scan ${P.scan.date}</div><div class="grid2">`+
+ set("scanCard",`<div class="stitle" style="color:var(--accent)">Starting Stats — Scan ${P.scan.date}</div><div class="grid2">`+
   P.scan.rows.map(([l,v,f])=>`<div class="mini"><div class="l">${l}</div><div class="v">${v}${f?` <span class="flag" style="${FLAG_STY[f[1]]}">${f[0]}</span>`:''}</div></div>`).join('')+
   `</div><div class="small" style="margin-top:9px">${P.scan.note}</div>`);
  set("mealTiming",P.mealTiming);set("aptTitle",P.aptTitle);
@@ -40,7 +40,7 @@ function goalBars(){
  const S=PROFILE.scan,bw=latestWeighIn(),w=bw?bw.w:S.bw,leanGoal=rnd1(GOAL.bw*(1-GOAL.bfPct/100));
  const pct=(a,b)=>Math.round(Math.min(a,b)/Math.max(a,b)*100),scan='scan '+S.date;
  return [{label:'Weight',src:bw?fmtHistDate(bw.d)+' weigh-in':scan,val:w.toFixed(1),rest:' / '+GOAL.bw+' lbs',pct:pct(w,GOAL.bw),col:'var(--or)'},
-  {label:'Lean mass',src:scan,val:S.lean.toFixed(1),rest:' / '+leanGoal+' lbs',pct:pct(S.lean,leanGoal),col:'var(--cy)'},
+  {label:'Lean mass',src:scan,val:S.lean.toFixed(1),rest:' / '+leanGoal+' lbs',pct:pct(S.lean,leanGoal),col:'var(--accent)'},
   {label:'Body fat',src:scan,val:S.bfPct.toFixed(1)+'%',rest:' → '+GOAL.bfPct+'%'+(PROFILE.goal.bfNote||''),pct:pct(S.bfPct,GOAL.bfPct),col:'var(--gr)'}]}
 function renderGoalCard(){
  const el=$("goalCard");if(!el)return;

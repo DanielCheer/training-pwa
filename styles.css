@@ -17,19 +17,18 @@
   /* lines */
   --bd:#DDD3C2; --bd-strong:#8C7F6B; /* control outlines, >= 3:1 on all four surfaces */
   --track:#E0D7C7; /* empty bar/timeline track (not text) */
-  /* inks: text on paper AND fills under --on-accent. --cy is the accent (Bronze), the only primary fill. */
-  --cy:#7A5426; --cy-press:#5A3D1A; --gr:#3F6B2A; --or:#B23A12; --ye:#6A6200; --pu:#7B3F8C; --rd:#9A1F3D; --info:#2F5F8A;
+  /* inks: text on paper AND fills under --on-accent. --accent (v206: was --cy) is the only primary fill. */
+  --accent:#7A5426; --accent-press:#5A3D1A; --gr:#3F6B2A; --or:#B23A12; --ye:#6A6200; --pu:#7B3F8C; --rd:#9A1F3D; --info:#2F5F8A;
   --focus:#7A5426;
   /* the three optional-nutrient series (bar fills with a label) */
   --pk:#A3326B; --lm:#55650F; --am:#8E520A;
   /* text on a filled control */
   --on-accent:#FFFDF8; --on-accent-line:rgba(255,253,248,.6);
   /* tints (a tinted background for an ink) and lines (its border, decorative) */
-  --cy-tint:#EFE3D1; --cy-line:#D3BC98;
+  --accent-tint:#EFE3D1; --accent-line:#D3BC98;
   --gr-tint:#E2ECD8; --gr-line:#A9BE98;
   --or-tint:#F6E2D6; --or-line:#E2AE95;
   --ye-tint:#EEEBCB; --ye-line:#BDB66A;
-  --pu-tint:#ECE1EE; --rd-tint:#F6DEE0;
   --info-tint:#DDE8F1; --info-line:#A9BFD6;
   /* movement diagrams: ink lines on raised paper, the moving part in the accent */
   --dia-bg:var(--raised); --dia-ink:var(--tx); --dia-eq:var(--bd-strong); --dia-eqf:var(--card2); --dia-gnd:#B9AD98; --dia-ghost:#C9BDA8; --dia-trc:#D3C8B5;
@@ -63,27 +62,26 @@ input,select,textarea{font-size:16px}
 .pg{display:none;padding:calc(14px + env(safe-area-inset-top)) 14px 20px}
 .pg.on{display:block}
 h1{font-family:var(--serif);font-size:28px;font-weight:600;letter-spacing:-.4px;line-height:1.15}
-.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--cy)}
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent)}
 .sub{font-size:13.5px;color:var(--mu);line-height:1.45}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:17px;margin-bottom:12px}
 .stitle{font-size:11.5px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;margin-bottom:12px}
 button{font-family:inherit;cursor:pointer;border:none;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* v170: links and ghost buttons — Bronze sits close to the muted text, so they never rely on colour alone */
-a{color:var(--cy);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+a{color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 
 /* v170 buttons: ONE definition per role. Classes that predate the system (efok, stage-add, savebtn, ...) are
    listed in the role's rule instead of carrying their own copy of it. Every interactive control is >= 44 px. */
 .btn{min-height:46px;padding:0 18px;border-radius:var(--r-sm);font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;text-decoration:none}
 .btn.block{display:flex;width:100%}
 .btn.grow{flex:1}
-.btn.pri,.efok,.stage-add,.exlog .savebtn,.toast .toastgo{background:var(--cy);color:var(--on-accent);border:1px solid var(--cy)}
-.btn.pri:active,.efok:active,.stage-add:active,.exlog .savebtn:active,.toast .toastgo:active{background:var(--cy-press);border-color:var(--cy-press)}
+.btn.pri,.efok,.stage-add,.exlog .savebtn,.toast .toastgo{background:var(--accent);color:var(--on-accent);border:1px solid var(--accent)}
+.btn.pri:active,.efok:active,.stage-add:active,.exlog .savebtn:active,.toast .toastgo:active{background:var(--accent-press);border-color:var(--accent-press)}
 .btn.sec,.efno,.stage-x,.stage-add.sec{background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx)}
 .btn.sec:active,.efno:active,.stage-x:active{background:var(--card2)}
-.btn.hl{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* an emphasised choice (the 45 lb plate): tint AND border */
-.btn.ghost,.linkbtn{background:transparent;border:0;color:var(--cy);font-weight:700;text-decoration:underline;text-underline-offset:3px}
-.btn.danger{background:var(--rd);border-color:var(--rd);color:var(--on-accent)}
+.btn.hl{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* an emphasised choice (the 45 lb plate): tint AND border */
+.btn.ghost,.linkbtn{background:transparent;border:0;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .btn[disabled],.efok[disabled],.efno[disabled]{opacity:.5}
 .iconbtn{flex:none;width:44px;height:44px;padding:0;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--mu);font-size:17px;display:inline-flex;align-items:center;justify-content:center}
 /* v170 inputs: raised paper, a strong outline, 16 px (iOS no-zoom) */
@@ -106,8 +104,8 @@ textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize
 /* nav */
 nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;display:flex;background:var(--navbg);border-top:1px solid var(--bd);padding:7px 8px calc(8px + env(safe-area-inset-bottom));z-index:50;transform:translateZ(0);will-change:transform}/* translateZ+will-change: promote the fixed bar to its own GPU layer so iOS standalone-PWA momentum scroll can't leave it floating mid-screen (v75) */
 nav button{flex:1;min-height:50px;background:none;color:var(--mu);font-size:11.5px;font-weight:600;letter-spacing:.2px;padding:6px 2px;border-radius:10px;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;position:relative}
-nav button.on{color:var(--cy);font-weight:800}
-nav button.on::before{content:"";position:absolute;top:-7px;left:50%;width:24px;height:2px;margin-left:-12px;border-radius:2px;background:var(--cy)}/* v171: the active tab is an indicator + weight, not colour alone */
+nav button.on{color:var(--accent);font-weight:800}
+nav button.on::before{content:"";position:absolute;top:-7px;left:50%;width:24px;height:2px;margin-left:-12px;border-radius:2px;background:var(--accent)}/* v171: the active tab is an indicator + weight, not colour alone */
 nav svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
 
@@ -148,7 +146,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .f3dctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .f3dchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .f3dchip{min-height:40px;padding:0 12px;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx);font-size:13px;font-weight:700}
-.f3dchip[aria-pressed="true"]{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* the chosen chip: tint AND border AND its text says what shows */
+.f3dchip[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* the chosen chip: tint AND border AND its text says what shows */
 .f3dnow{color:var(--mu);margin-top:6px}
 .f3dnow:empty{display:none}
 .ux3opt{display:block;width:100%;text-align:left;margin-top:4px}
@@ -182,25 +180,25 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 /* timeline */
 .tl{display:flex;gap:4px;margin:10px 0 6px}
 .tlw{flex:1;height:9px;border-radius:4px;background:var(--track);position:relative}
-.tlw.now{outline:2px solid var(--cy);outline-offset:2px}
+.tlw.now{outline:2px solid var(--accent);outline-offset:2px}
 .tlx{display:flex;justify-content:space-between;font-size:11px;color:var(--mu)}
 
 /* pills / selectors */
 .row{display:flex;gap:4px;margin-bottom:10px;background:var(--card2);border-radius:var(--r-sm);padding:4px}
 .row button{flex:1;min-height:44px;padding:6px 2px;border-radius:7px;font-weight:700;font-size:13px;background:transparent;color:var(--mu);transition:background .15s}
 .row button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:var(--sh-1),inset 0 -2px 0 var(--or)}/* v171: the picked day / session: raised + an edge + weight, not a fill */
-.row.ph button.on{box-shadow:var(--sh-1),inset 0 -2px 0 var(--cy)}
+.row.ph button.on{box-shadow:var(--sh-1),inset 0 -2px 0 var(--accent)}
 /* v130: the session picker wraps three chips to a row once there are 7 or more (Base V4: 9 sessions + No gym); 6 or fewer stay one row */
 #sessRow:has(> button:nth-child(7)){flex-wrap:wrap}
 #sessRow:has(> button:nth-child(7)) > button{flex:1 0 calc((100% - 10px)/3)}
 .seg{display:flex;gap:4px;margin-bottom:10px;background:var(--card2);border-radius:var(--r-sm);padding:4px}
 .seg button{flex:1;min-height:44px;padding:6px 2px;border-radius:7px;font-size:11.5px;font-weight:700;background:transparent;color:var(--mu);line-height:1.3}
-.seg button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:var(--sh-1),inset 0 -2px 0 var(--dot,var(--cy))}/* the section's colour is the edge only; the word is the label */
+.seg button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:var(--sh-1),inset 0 -2px 0 var(--dot,var(--accent))}/* the section's colour is the edge only; the word is the label */
 
 /* exercise rows */
 .ex{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;overflow:hidden}
 .exh{display:flex;align-items:center;gap:10px;padding:12px 13px;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}/* v143: a long-press lifts the card, not the iOS text menu */
-.ex.lifted{position:relative;z-index:20;box-shadow:var(--sh-3);border-color:var(--cy);opacity:.96}
+.ex.lifted{position:relative;z-index:20;box-shadow:var(--sh-3);border-color:var(--accent);opacity:.96}
 .reobar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
 .custbar{margin:0 0 8px}/* v146: the custom workout's name + mode row above its cards */
 .ex.rmd{background:var(--card2);opacity:.75}/* v147: a card removed for today — the slim row with ↩ undo */
@@ -208,10 +206,10 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .ex.rmd .n{font-size:14px;font-weight:600;color:var(--mu)}
 .ex.rmd .r{font-size:12px;color:var(--mu)}
 .mvbtns{display:flex;gap:4px;flex:none}
-.mvbtn{width:44px;height:44px;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--cy);font-size:15px;font-weight:800}
+.mvbtn{width:44px;height:44px;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--accent);font-size:15px;font-weight:800}
 .chk{position:relative;flex:none;width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;border:2px solid var(--bd-strong);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:var(--on-accent);background:transparent}
 .chk::after{content:"";position:absolute;inset:-10px}/* v170: a 46 px hit area around the 26 px circle */
-.chk.on{background:var(--cy);border-color:var(--cy)}/* v169: the done circle uses the accent; no button is green */
+.chk.on{background:var(--accent);border-color:var(--accent)}/* v169: the done circle uses the accent; no button is green */
 .exn{flex:1}
 .exn .n{font-size:16px;font-weight:700;line-height:1.3}
 .exn .r{font-size:13.5px;font-weight:600;margin-top:2px}
@@ -223,17 +221,17 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .dia line,.dia circle,.dia path{stroke:var(--dia-ink);stroke-width:2.6;stroke-linecap:round;fill:none}
 .dia .eq{stroke:var(--dia-eq);stroke-width:2.2}
 .dia .eqf{fill:var(--dia-eqf);stroke:var(--dia-eq);stroke-width:1.6}
-.dia .ac{stroke:var(--cy)}
+.dia .ac{stroke:var(--accent)}
 .dia .gnd{stroke:var(--dia-gnd);stroke-width:1.4}
 .dia .dsh{stroke:var(--dia-eq);stroke-dasharray:3 4;stroke-width:1.6}
 .dia .ghost line,.dia .ghost circle{stroke:var(--dia-ghost);stroke-width:2;stroke-dasharray:3 3}
 .dia .trc{stroke:var(--dia-trc);stroke-dasharray:2 4;stroke-width:1.3}
 .smb{position:absolute;top:6px;right:8px;font-size:9.5px;font-weight:800;letter-spacing:1px;color:var(--dim);border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
-.dia.slow .smb{color:var(--cy);border-color:var(--cy)}
+.dia.slow .smb{color:var(--accent);border-color:var(--accent)}
 .vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;min-height:46px;padding:0 12px;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--tx);font-size:14px;font-weight:700;text-decoration:none}/* a link styled as a button: its border is the cue */
 .vbtn b{color:var(--rd)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
-.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:var(--r-xs);background:var(--cy-tint);border:1px solid var(--cy-line);color:var(--cy)}/* a static muscle tag (not interactive) */
+.chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:var(--r-xs);background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent)}/* a static muscle tag (not interactive) */
 .why{font-size:13.5px;color:var(--tx);line-height:1.6;background:var(--gr-tint);border:1px solid var(--gr-line);border-left:3px solid var(--gr);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:8px}/* v172 call-out family: tint + edge + a lead word ("Why:") */
 .cue{font-size:13.5px;color:var(--tx);line-height:1.6;background:var(--ye-tint);border:1px solid var(--ye-line);border-left:3px solid var(--ye);border-radius:var(--r-sm);padding:10px 12px}
 .li{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:12px 14px;margin-bottom:7px;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.5}
@@ -241,7 +239,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .pban{border-radius:var(--r-sm);padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid;border-left-width:3px}/* the phase's tint and edge come from PHASES; v172: a 3 px left rule like the other call-outs */
 /* v163: the banner's line while a phase chip other than the programme's is shown */
 .pprev{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);color:var(--mu);font-size:12px}
-.pprevb{background:none;border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--cy);font-family:inherit;font-size:12.5px;font-weight:700;padding:0 12px;margin-left:4px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.pprevb{background:none;border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--accent);font-family:inherit;font-size:12.5px;font-weight:700;padding:0 12px;margin-left:4px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 
 /* muscle map */
 .mm{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0}
@@ -259,9 +257,9 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 
 /* timer */
 #tmr{position:fixed;right:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:60;background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx);border-radius:var(--r-pill);min-height:46px;padding:0 18px;font-weight:800;font-size:15px;box-shadow:var(--sh-2);transform:translateZ(0);will-change:transform}/* same GPU-layer promotion as nav so the timer doesn't detach on momentum scroll (v75); v172: paper at rest, the accent while running */
-#tmr.run{background:var(--cy);border-color:var(--cy);color:var(--on-accent)}
+#tmr.run{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 /* "New version ready" — shown when a service-worker update lands mid-session */
-.toast{position:fixed;left:14px;right:14px;bottom:calc(136px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--raised);border:1px solid var(--bd);border-left:3px solid var(--cy);border-radius:var(--r-sm);padding:6px 6px 6px 14px;font-size:14px;font-weight:700;box-shadow:var(--sh-2)}/* v172: the accent is the left rule */
+.toast{position:fixed;left:14px;right:14px;bottom:calc(136px + env(safe-area-inset-bottom));max-width:492px;margin:0 auto;z-index:150;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--raised);border:1px solid var(--bd);border-left:3px solid var(--accent);border-radius:var(--r-sm);padding:6px 6px 6px 14px;font-size:14px;font-weight:700;box-shadow:var(--sh-2)}/* v172: the accent is the left rule */
 .toast button{font-weight:700;border-radius:var(--r-sm);min-height:44px;padding:0 14px;font-size:14px}
 .toastbtns{display:flex;gap:6px;align-items:center}
 .toast .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);min-width:44px;padding:0 11px}
@@ -288,13 +286,13 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .stage-add{flex:1;min-height:46px;border-radius:var(--r-sm);font-weight:700;font-size:14px}
 .stage-x{min-width:46px;min-height:46px;border-radius:var(--r-sm);font-weight:800;font-size:15px}
 /* v137 exercise swap: ⇄ in the card header, the picker under it */
-.swapbtn{flex:none;align-self:center;background:var(--raised);border:1px solid var(--bd);color:var(--cy);border-radius:var(--r-sm);min-width:44px;min-height:44px;font-size:15px;font-weight:800;margin-right:4px}
+.swapbtn{flex:none;align-self:center;background:var(--raised);border:1px solid var(--bd);color:var(--accent);border-radius:var(--r-sm);min-width:44px;min-height:44px;font-size:15px;font-weight:800;margin-right:4px}
 .swbox{background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin:0 10px 8px}
 .swopt{display:flex;align-items:center;min-height:44px;justify-content:space-between;gap:8px;width:100%;text-align:left;background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:9px 10px;margin-top:5px;font-size:13px;font-weight:700}
 .swopt[disabled]{opacity:.45}
 .swlast{color:var(--mu);font-weight:600;font-size:11.5px;white-space:nowrap}
 /* v153: one of DJ's own exercises in a picker list, with its Edit beside it */
-.swrow{display:flex;gap:6px;align-items:stretch}.swrow .swopt{flex:1;min-width:0}.swedit{margin-top:5px;color:var(--cy)}
+.swrow{display:flex;gap:6px;align-items:stretch}.swrow .swopt{flex:1;min-width:0}.swedit{margin-top:5px;color:var(--accent)}
 .logentry .del{background:none;color:var(--mu);font-size:17px;line-height:1;min-width:44px;min-height:44px;margin:-10px -8px -10px 0;display:inline-flex;align-items:center;justify-content:center}/* 44 px hit area, row height unchanged */
 .logdate{font-size:10.5px;font-weight:700;color:var(--mu);letter-spacing:.3px;text-transform:uppercase}
 .logtxt{font-size:13.5px;line-height:1.45;white-space:pre-wrap;margin-top:2px}
@@ -325,7 +323,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .mrow:first-of-type{border-top:none}
 nav button.navdot{position:relative}
 nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--ye)}/* v150: a car entry on the Money tab is waiting for DJ */
-.shakechip.on{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* v150: a picked chip (who paid, tank): tint AND border */
+.shakechip.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* v150: a picked chip (who paid, tank): tint AND border */
 .stage-add[disabled]{opacity:.45}
 .cartag{font-size:10.5px;font-weight:800;color:var(--gr);border:1px solid var(--gr);border-radius:5px;padding:0 4px;margin-left:4px}/* v149: a full-tank fill on the Car card */
 .mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -333,15 +331,15 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .mcal-d{border-radius:7px;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.15;border:1px solid var(--bd);color:var(--mu)}
 /* v172: the calendar's marks are classes, not inline styles. An eat-out day is outlined, a sometimes day dashed,
    spending fills the day; spending on an off day is olive AND solid-edged AND carries a "!" before its amount */
-.mcal-d.plan{border:2px solid var(--cy)}
-.mcal-d.occ{border:2px dashed var(--cy)}
+.mcal-d.plan{border:2px solid var(--accent)}
+.mcal-d.occ{border:2px dashed var(--accent)}
 .mcal-d.today{color:var(--tx)}
-.mcal-d.spent{background:var(--cy);border-color:var(--cy);color:var(--on-accent)}
+.mcal-d.spent{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .mcal-d.spent.off{background:var(--ye-tint);border:2px solid var(--ye);color:var(--ye)}
 .mlg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:3px}
-.mlg.plan{border:2px solid var(--cy)}
-.mlg.occ{border:2px dashed var(--cy)}
-.mlg.spent{background:var(--cy)}
+.mlg.plan{border:2px solid var(--accent)}
+.mlg.occ{border:2px dashed var(--accent)}
+.mlg.spent{background:var(--accent)}
 .mlg.off{background:var(--ye-tint);border:2px solid var(--ye)}
 .over{color:var(--rd);font-weight:700}
 .empty{color:var(--mu);font-size:13px;text-align:center;padding:14px 10px;border:1px dashed var(--bd-strong);border-radius:var(--r-sm);margin-top:6px}/* v172: an empty list says so in a dashed box */
@@ -371,7 +369,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 /* v162: the bodyweight load mode ("+ add load" / "− assist"): a two-state control, the picked one marked */
 .bwmode{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bwm{background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 14px;min-height:44px;font-family:inherit;font-size:13px;font-weight:700;color:var(--tx);cursor:pointer}
-.bwm.on{background:var(--cy-tint);border-color:var(--cy);color:var(--cy)}/* the picked mode: tint AND border, plus aria-pressed */
+.bwm.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* the picked mode: tint AND border, plus aria-pressed */
 .wurow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-2px 0 7px;font-size:12px;color:var(--mu)}
 .wul{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .wul input{width:20px;height:20px;margin:0;accent-color:var(--ye)}
@@ -387,9 +385,9 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 /* v195 the game layer ("The Forge", app/gamecard.js): the Progress card. The level sits in a Bronze medallion; the XP
    bar is a track with a Bronze fill and its numbers in words beside it; the streak's ember brightens one step per kept
    week (up to 4) next to the number in words. The whole summary is one >= 44 px button that opens the XP ledger. */
-.prog-t{color:var(--cy)}
+.prog-t{color:var(--accent)}
 .prog-main{display:flex;align-items:center;gap:14px;width:100%;min-height:44px;padding:0;background:transparent;text-align:left;font-size:inherit}
-.lvl{flex:none;width:58px;height:58px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--cy-tint);border:3px solid var(--cy);box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 3px var(--cy-line);color:var(--cy)}
+.lvl{flex:none;width:58px;height:58px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--accent-tint);border:3px solid var(--accent);box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 3px var(--accent-line);color:var(--accent)}
 .lvl-n{font-family:var(--serif);font-size:24px;font-weight:700;line-height:1}
 .lvl-l{font-size:9.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--tx)}
 .prog-body{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -399,24 +397,24 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .prog-streak>span{color:var(--tx)}
 .prog-sub{font-size:12px;color:var(--mu);line-height:1.45}
 .xpbar{display:block;height:8px;background:var(--track);border-radius:4px;overflow:hidden}
-.xpfill{display:block;height:100%;background:var(--cy);border-radius:4px}
+.xpfill{display:block;height:100%;background:var(--accent);border-radius:4px}
 .ember{width:16px;height:19px;flex:none}
-.ember .ember-o{fill:var(--cy-line)}
+.ember .ember-o{fill:var(--accent-line)}
 .ember .ember-i{fill:var(--card2)}
 .ember.e1 .ember-o{fill:var(--map-2)}
-.ember.e2 .ember-o{fill:var(--cy)}
-.ember.e3 .ember-o{fill:var(--cy)}.ember.e3 .ember-i{fill:var(--map-2)}
-.ember.e4 .ember-o{fill:var(--cy-press)}.ember.e4 .ember-i{fill:var(--or)}
+.ember.e2 .ember-o{fill:var(--accent)}
+.ember.e3 .ember-o{fill:var(--accent)}.ember.e3 .ember-i{fill:var(--map-2)}
+.ember.e4 .ember-o{fill:var(--accent-press)}.ember.e4 .ember-i{fill:var(--or)}
 #xpLedger{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px}
 .xpl-h{margin-bottom:6px}
 .xpl{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--bd);font-size:12.5px}
 .xpl:last-child{border-bottom:0}
 .xpl-d{flex:none;width:86px;color:var(--dim);font-size:11.5px}
 .xpl-t{flex:1;color:var(--tx);min-width:0}
-.xpl-x{flex:none;color:var(--cy)}
+.xpl-x{flex:none;color:var(--accent)}
 /* v196 the Ranks card: the two figures filled by tier (.rk0….rk6, unranked .rku = the neutral map shade with a dashed
    edge), the legend in words, one row per ranked region with its tier as a WORD in a bordered pill */
-.rk-t{color:var(--cy)}
+.rk-t{color:var(--accent)}
 .rkmap{margin:2px 0 6px}
 .rkmap svg{width:84px;height:140px}
 .rkfig .bod{stroke:var(--map-line);stroke-width:1.5;fill:none;stroke-linecap:round}
@@ -431,13 +429,13 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .rkfig .rg.rk4,.rksw.rk4{fill:var(--rank-4);background:var(--rank-4)}
 .rkfig .rg.rk5,.rksw.rk5{fill:var(--rank-5);background:var(--rank-5)}
 .rkfig .rg.rk6,.rksw.rk6{fill:var(--rank-6);background:var(--rank-6)}
-.rkfig .rg.rk6{stroke:var(--cy-line);stroke-width:1}
-.rksw.rk6{box-shadow:0 0 0 1.5px var(--cy-line)}
+.rkfig .rg.rk6{stroke:var(--accent-line);stroke-width:1}
+.rksw.rk6{box-shadow:0 0 0 1.5px var(--accent-line)}
 .rklegend{margin-bottom:10px}
 .rkhow{margin-bottom:8px}
 .rkrow{padding:9px 0;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:4px}
 .rkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
-.rkname{font-size:11.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px;border-radius:var(--r-xs);border:1px solid currentColor;color:var(--cy)}
+.rkname{font-size:11.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px;border-radius:var(--r-xs);border:1px solid currentColor;color:var(--accent)}
 .rkname.rkn6{border-width:2px}
 .rkbar{height:6px}
 .rkhold{color:var(--or);font-weight:700}
@@ -445,20 +443,20 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .rkun{margin-top:8px;color:var(--mu)}
 /* v197 the moments: the PR word-badge on a set, the moment toast (the update toast's look, above it), the End Workout
    recap. Every animation is inside prefers-reduced-motion:no-preference — under Reduce Motion the same words show, still */
-.prbadge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.8px;padding:0 6px;border-radius:var(--r-xs);border:1px solid var(--cy);color:var(--cy);background:var(--cy-tint);vertical-align:1px}
+.prbadge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.8px;padding:0 6px;border-radius:var(--r-xs);border:1px solid var(--accent);color:var(--accent);background:var(--accent-tint);vertical-align:1px}
 .gtoast{bottom:calc(196px + env(safe-area-inset-bottom))}
 .gtoast:empty{display:none}
 .gt-t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .prog-first{margin-top:10px}
 .lvl{position:relative}
 .lvl-ring{position:absolute;inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px);transform:rotate(-90deg)}
-.lvl-ring circle{fill:none;stroke:var(--cy-press);stroke-width:3;stroke-dasharray:170;stroke-dashoffset:0}
+.lvl-ring circle{fill:none;stroke:var(--accent-press);stroke-width:3;stroke-dasharray:170;stroke-dashoffset:0}
 .rkname{display:inline-block}
 .recap{margin-top:12px}
 .recap-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .recap-h .toastx{background:transparent;color:var(--mu);border:1px solid var(--bd);min-width:44px;min-height:44px;border-radius:var(--r-sm);font-weight:700}
 .recap-tot{font-size:15px;margin:2px 0 6px;color:var(--tx)}
-.recap-tot b{color:var(--cy)}
+.recap-tot b{color:var(--accent)}
 .recap-recs{margin-top:6px;display:flex;flex-direction:column;gap:3px}
 @media (prefers-reduced-motion:no-preference){
  .xpfill.xp-grow{animation:xpgrow .6s ease-out}
@@ -478,7 +476,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .quests{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px;display:flex;flex-direction:column;gap:6px}
 .q{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--tx)}
 .q-s{flex:none;min-width:52px;text-align:center;font-size:11px;font-weight:800;padding:1px 6px;border-radius:var(--r-xs);border:1px solid var(--bd);color:var(--mu)}
-.q-done .q-s{border-color:var(--cy);color:var(--cy);background:var(--cy-tint)}
+.q-done .q-s{border-color:var(--accent);color:var(--accent);background:var(--accent-tint)}
 .q-t{flex:1;min-width:0}
 .q-l{display:block;font-size:11.5px;color:var(--dim);margin-top:1px}
 /* v199 the Records section: the Weeks board (this week marked in words), the Records ladder (one <details> per lift) */
@@ -487,7 +485,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .wb-d{flex:none;width:150px;color:var(--mu)}
 .wb-cur .wb-d{color:var(--tx);font-weight:700}
 .wb-bar{flex:1}
-.wb-x{flex:none;width:52px;text-align:right;color:var(--cy)}
+.wb-x{flex:none;width:52px;text-align:right;color:var(--accent)}
 .rl-h{margin-bottom:6px}
 .rl{border-top:1px solid var(--bd);padding:7px 0}
 .rl summary{cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:44px;justify-content:center}

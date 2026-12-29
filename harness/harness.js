@@ -258,6 +258,7 @@ function run(src,pinY,pinM,pinD,opts){
   document,localStorage,Date:PinnedDate,
   console:{log(){},warn(){},error(){errors.push([...arguments].join(' '))},info(){}},
   matchMedia(){return{matches:true,addListener(){},addEventListener(){}}},
+  getComputedStyle(){return{color:'',getPropertyValue(){return ''}}}, // no stylesheet in the sandbox: every token reads as undefined
   navigator:{},location:{protocol:'file:'},
   alert(){},prompt(){return null},confirm(){return false},
   fetch(){return Promise.resolve({ok:false,json(){return Promise.resolve(null)}})},

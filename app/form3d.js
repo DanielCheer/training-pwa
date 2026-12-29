@@ -53,7 +53,6 @@ function form3dDecorate(){const c=$("content");if(!c||!c.querySelectorAll)return
 /* The player module, imported once. Its URL is made absolute against the PAGE: a bare relative import() in a classic
    script would resolve against app/form3d.js. A failed import may be tried again on the next tap. */
 function form3dModule(){if(!_f3dMod)_f3dMod=Promise.resolve().then(()=>FORM3D_ENV.import(new URL(FORM3D.base+'player/index.js',document.baseURI).href)).catch(e=>{_f3dMod=null;throw e});return _f3dMod}
-function form3dCss(n){try{return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||null}catch(e){return null}}
 function form3dSay(cardId,msg){const m=$("f3dm-"+cardId);if(m)m.textContent=msg||''}
 function form3dCredit(){const c=FORM3D.credits[0];return '3D: '+c.name+' ('+c.licence+')'}
 /* v203: the catalogue entry's mistakes ("Good form" + one chip each: the player's compare) and muscles ("All muscles" +
@@ -88,7 +87,7 @@ function openForm3d(cardId){closeForm3d();
  if(b){b.setAttribute('aria-expanded','true');b.textContent='Hide 3D'}
  form3dSay(cardId,'Loading the 3D demo…');
  return form3dModule().then(m=>{if(_f3d!==t)return false;
-  t.player=new m.ExercisePlayer(t.canvas,{data:FORM3D.base+'data',accent:form3dCss('--or'),background:null,
+  t.player=new m.ExercisePlayer(t.canvas,{data:FORM3D.base+'data',accent:cssColor('--or'),background:null,
    onMuscle:g=>form3dMuscle(cardId,g>0&&g<=ex.muscles.length?g-1:-1)}); // a tap on the body (not a drag): its muscle, or all
   return Promise.resolve(t.player.load(ex.id,FORM3D.sex,ex.muscles.map(x=>typeof x.share=='number'?x.share:0))).then(ok=>{
    if(_f3d!==t)return false;

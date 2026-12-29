@@ -250,7 +250,7 @@ function vlink(q){return `<a class="vbtn" target="_blank" rel="noopener" onclick
 /* Saved-reel link — the exact video DJ picked the exercise from, served from /videos/ on this
    app's own origin (serve.py handles the byte-range requests iOS needs). Needs network, same
    as the YouTube fallback — the SW deliberately never caches these (they're 30-100 MB each). */
-function llink(src){return `<div class="vbtn" onclick="event.stopPropagation();playReel('${src}')" style="cursor:pointer"><b style="color:var(--cy)">▶&#xFE0E;</b> Watch the saved reel</div>`}
+function llink(src){return `<div class="vbtn" onclick="event.stopPropagation();playReel('${src}')" style="cursor:pointer"><b style="color:var(--accent)">▶&#xFE0E;</b> Watch the saved reel</div>`}
 /* In-app media lightbox — reels play INLINE (a <video>) instead of opening the raw file in a new
    tab, which on a standalone iOS PWA backgrounds the app and forces a full reload on return (the
    exact reload the v63 checkmark-persistence was compensating for). Photos reuse it. preload=none

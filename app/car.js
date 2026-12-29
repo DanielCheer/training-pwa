@@ -40,7 +40,7 @@ function carFillRowHTML(f,today){
 
 /* Pure: (summary.car, today 'YYYY-MM-DD', the cache's fetchedAt, oilSoonKm or null) → HTML. */
 function carHTML(car,today,fetchedAt,oilSoonKm){
- const head=`<div class="stitle" style="color:var(--cy)">Car</div>`;
+ const head=`<div class="stitle" style="color:var(--accent)">Car</div>`;
  if(car===undefined||car===null)return `<div class="card">${head}<div class="small">Update the budget script to see the car summary (paste the new budget-apps-script.gs, then Deploy → Manage deployments → New version).</div></div>`;
  if(car.ok===false)return `<div class="card">${head}<div class="small" style="color:var(--ye)">⚠ Couldn't read the Gas Log: ${carEsc(car.error||'unknown error')}</div></div>`;
  const asOf=fetchedAt?`<div class="small" style="margin-bottom:6px">as of ${carEsc(agoTxt(fetchedAt))}</div>`:'';
@@ -55,7 +55,7 @@ function carHTML(car,today,fetchedAt,oilSoonKm){
  const recent=(car.recent||[]).map(f=>carFillRowHTML(f,today)).join('');
  const warn=(car.errors||[]).length?`<div class="small" style="color:var(--ye);margin-top:6px">⚠ ${car.errors.length} Gas Log problem${car.errors.length==1?'':'s'}: ${carEsc(car.errors.join('; '))}</div>`:'';
  return `<div class="card">${head}${asOf}${gas}${odo}${fuel}${carOilHTML(car.oil,o,car.kmPerDay,today,oilSoonKm)}${warn}</div>
- <div class="card"><div class="stitle" style="color:var(--cy)">Recent fills</div>${recent||'<div class="small">None in the Gas Log yet.</div>'}</div>`}
+ <div class="card"><div class="stitle" style="color:var(--accent)">Recent fills</div>${recent||'<div class="small">None in the Gas Log yet.</div>'}</div>`}
 
 /* ───────────────────── v150: the phone's car log (dj-car-log rides the push) ───────────────────── */
 const CAR_LOG_KEY='dj-car-log',CAR_STATE_KEY='car-state'; // car-state is NOT a dj- key: the PC's answer never rides back
@@ -144,7 +144,7 @@ function carStageHTML(st,today){
  const full=fill&&!st.typed?`<div class="efl">Tank (optional)</div><div class="shakechips">${carChip(st.full===true,'Full',"carSetFull(true)")}${carChip(st.full===false,'Not full',"carSetFull(false)")}</div>`:'';
  const form=st.typed?carFieldsHTML('cs',st.kind,{date:st.date}):'';
  const what=fill?'fill':'odometer reading';
- return `<div class="card"><div class="stitle" style="color:var(--cy)">${st.typed?'Type it in':fill?'⛽ Gas fill':'🔢 Odometer'}</div>
+ return `<div class="card"><div class="stitle" style="color:var(--accent)">${st.typed?'Type it in':fill?'⛽ Gas fill':'🔢 Odometer'}</div>
  <div class="stage" style="margin-top:0">
   ${n?`<div class="stage-thumbs">${st.photos.map((p,i)=>`<img src="${carEsc(p.url)}" alt="Photo ${i+1} of ${n}" class="stage-img">`).join('')}</div>`:''}
   ${kindRow}${date}${paid}${full}${form}
@@ -156,7 +156,7 @@ function carStageHTML(st,today){
  </div></div>`}
 function carCaptureHTML(today){
  if(_carStage)return carStageHTML(_carStage,today);
- return `<div class="card"><div class="stitle" style="color:var(--cy)">Log the car</div>
+ return `<div class="card"><div class="stitle" style="color:var(--accent)">Log the car</div>
  <div class="stage-btns" style="margin-top:0"><button type="button" class="stage-add" onclick="carPick('fill')">⛽ Log a fill</button><button type="button" class="stage-add sec" onclick="carPick('odometer')">🔢 Odometer only</button></div>
  <div class="small" style="margin-top:6px">Pump screen + dash in one go. No photo? <button type="button" class="efno" onclick="carTypeIt()">Type it instead</button></div></div>`}
 function renderCarCapture(){const el=$("carCapture");if(!el)return;
@@ -285,7 +285,7 @@ function carEntryHTML(e,st,today){
 /* Pure: the open entries (oldest first) → HTML ('' when none). */
 function carPendingHTML(entries,st,today){
  const open=(entries||[]).filter(carOpen);
- return open.length?`<div class="card"><div class="stitle" style="color:var(--cy)">Car entries</div>${open.map(e=>carEntryHTML(e,st,today)).join('')}</div>`:''}
+ return open.length?`<div class="card"><div class="stitle" style="color:var(--accent)">Car entries</div>${open.map(e=>carEntryHTML(e,st,today)).join('')}</div>`:''}
 function renderCarPending(){const el=$("carPending");if(!el)return;
  if(!serverHas('car')){el.innerHTML='';return}
  const st=loadCarState(),open=loadCarLog().filter(carOpen);

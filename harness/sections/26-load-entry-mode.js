@@ -41,7 +41,7 @@ const probe=`(function(){var R={};
   setGymSession('')}
  if(R.plName){var id2=place(R.plName);R.plPlaced=!!id2;
   if(id2){var h3=document.getElementById('content').innerHTML;
-   R.plPanel=h3.indexOf('id="pl-'+id2+'"')>=0;R.toggleVisible=h3.indexOf("<span onclick=\\"typeMode('"+id2+"')\\" style=\\"color:var(--cy);cursor:pointer\\">⌨ type total</span>")>=0;
+   R.plPanel=h3.indexOf('id="pl-'+id2+'"')>=0;R.toggleVisible=h3.indexOf("<span onclick=\\"typeMode('"+id2+"')\\" style=\\"color:var(--accent);cursor:pointer\\">⌨ type total</span>")>=0;
    typeMode(id2);renderContent();R.plTyped=document.getElementById('content').innerHTML.indexOf('id="setw-'+id2+'"')>=0;
    document.getElementById('setw-'+id2).value='135';document.getElementById('setr-'+id2).value='5';addSet(id2);
    var s2=loadWorkoutLog().slice(-1)[0];R.plSet={w:s2.weight,plates:s2.plates===undefined}}

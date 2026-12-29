@@ -2,6 +2,13 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v206
+
+- Glass redesign (plan-v206), step 1: **groundwork, nothing looks different.** The accent's tokens are named for their job: `--cy`, `--cy-press`, `--cy-tint`, `--cy-line` (cyan in the first theme, bronze since) are `--accent`, `--accent-press`, `--accent-tint`, `--accent-line` everywhere.
+- `cssColor(token)` (`app/util.js`): code that paints outside CSS (the 3D player's muscle colour, the share card's canvas) gets the token's computed colour through one hidden probe element, not the custom property's text, which stops being a colour once a token has a light and a dark value. It replaces `form3dCss` and the share card's own reader.
+- Removed: the unused `.btn.danger` rule and the unused tokens `--pu-tint`, `--rd-tint`.
+- Tests: harness P62 parses token values by one grammar (hex, rgba, `var()`, `light-dark(a,b)`) and runs its contrast matrix once per mode; new rule 8 (every token is used) and rule 9 (every class in `styles.css` is put on an element) keep the old theme from lingering; `cssColor` is tested with a stub stylesheet. Evidence: `docs/verification/v206-v208.md`.
+
 ## v205 (serve.py restart: the `/form-replay/` route)
 
 - The video form check, part 2 (plan-v204): **the annotated replay**. A measured set is drawn onto its own video by the same engine (`form-pose.py render`: the measured side's bones and joints, "Rep n of N" with each finished rep's score, the cue on a dark band at the bottom; ASCII text on see-through bands, readable on any background), scaled to `FORM_CHECK.replayMaxSide` (720) and encoded by ffmpeg (H.264, `+faststart`, CRF `replayCrf` 26), as `<id>.replay.mp4` beside the upload in `private/form-videos/`. The entry carries `video: 'form-replay/<id>.mp4'`; the card shows **▶ Watch the replay** (the lightbox, `playReel`) while the PC keeps it (`keepDays`).

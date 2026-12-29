@@ -192,13 +192,13 @@ function shareMsg(t){const el=$("shareMsg");if(el)el.textContent=t}
 function shareCard(){if(!GAME_OK)return shareMsg('The game is off (a settings error), so there is no card to share.');
  const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext&&c.getContext('2d');
  if(!x)return shareMsg('This browser cannot draw the card.');
- const L=shareCardLines(gameNow()),css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim(),serif=v('--serif'),sans=v('--sans');
- x.fillStyle=v('--bg');x.fillRect(0,0,W,H);x.fillStyle=v('--card');x.fillRect(48,48,W-96,H-96);x.strokeStyle=v('--cy');x.lineWidth=6;x.strokeRect(48,48,W-96,H-96);
- x.textAlign='left';x.fillStyle=v('--cy');x.font='700 44px '+sans;x.fillText(L.title.toUpperCase(),100,150);
+ const L=shareCardLines(gameNow()),v=cssColor,font=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(),serif=font('--serif'),sans=font('--sans');
+ x.fillStyle=v('--bg');x.fillRect(0,0,W,H);x.fillStyle=v('--card');x.fillRect(48,48,W-96,H-96);x.strokeStyle=v('--accent');x.lineWidth=6;x.strokeRect(48,48,W-96,H-96);
+ x.textAlign='left';x.fillStyle=v('--accent');x.font='700 44px '+sans;x.fillText(L.title.toUpperCase(),100,150);
  x.fillStyle=v('--tx');x.font='700 120px '+serif;x.fillText(L.level,100,290);
  x.font='500 40px '+sans;x.fillStyle=v('--mu');x.fillText(L.xp,100,350);
  x.fillStyle=v('--tx');x.font='700 46px '+sans;x.fillText(L.streak+' · '+L.prs,100,440);
- x.fillStyle=v('--cy');x.font='700 38px '+sans;x.fillText('Strength ranks',100,540);
+ x.fillStyle=v('--accent');x.font='700 38px '+sans;x.fillText('Strength ranks',100,540);
  L.ranks.forEach((r,i)=>{const col=i%2,row=Math.floor(i/2),px=100+col*450,py=600+row*72;
   x.fillStyle=v('--rank-'+r.tier);x.fillRect(px,py-34,40,40);x.strokeStyle=v('--bd');x.lineWidth=2;x.strokeRect(px,py-34,40,40);
   x.fillStyle=v('--tx');x.font='600 34px '+sans;x.fillText(r.label+': '+r.name,px+56,py)});

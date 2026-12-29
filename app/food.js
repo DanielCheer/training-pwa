@@ -138,7 +138,7 @@ function renderFoodLog(){
  }).join('');
  totEl.innerHTML=`
   <div class="sb"><div class="sbt"><span style="color:var(--mu)">Calories</span><span><b style="color:var(--or)">${ap}${Math.round(P.kcal)}</b><span style="color:var(--mu)"> / ${T.kcal[0]}–${T.kcal[1]}</span></span></div>${bar(F.kcal,P.kcal,T.kcal[1],"var(--or)")}</div>
-  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Protein</span><span><b style="color:var(--cy)">${ap}${Math.round(P.p)}g</b><span style="color:var(--mu)"> / ${T.p[0]}–${T.p[1]}g</span></span></div>${bar(F.p,P.p,T.p[1],"var(--cy)")}</div>
+  <div class="sb"><div class="sbt"><span style="color:var(--mu)">Protein</span><span><b style="color:var(--accent)">${ap}${Math.round(P.p)}g</b><span style="color:var(--mu)"> / ${T.p[0]}–${T.p[1]}g</span></span></div>${bar(F.p,P.p,T.p[1],"var(--accent)")}</div>
   <div class="sb"><div class="sbt"><span style="color:var(--mu)">Carbs</span><span><b style="color:var(--gr)">${ap}${Math.round(P.c)}g</b><span style="color:var(--mu)"> / ${T.c[0]}–${T.c[1]}g</span></span></div>${bar(F.c,P.c,T.c[1],"var(--gr)")}</div>
   <div class="sb"><div class="sbt"><span style="color:var(--mu)">Fat</span><span><b style="color:var(--pu)">${ap}${Math.round(P.f)}g</b><span style="color:var(--mu)"> / ${T.f[0]}–${T.f[1]}g</span></span></div>${bar(F.f,P.f,T.f[1],"var(--pu)")}</div>
   <div class="small" style="display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:9px;padding-top:8px;border-top:1px solid var(--bd);color:var(--mu)">${nutRow}</div>
@@ -170,7 +170,7 @@ function renderFoodLog(){
    ?`${mealGroupNote(e)}${mealDayNoteHtml(e)}<div class="small" style="color:var(--ye)">⏳ pending${draftTxt} — ${counter}${e.photoQueued?' · photo waiting to upload':''}${skipped[e.id]?`<br><span style="color:var(--or)">last run skipped it: ${escHtml(skipped[e.id])}</span>`:''}</div>`
    :`<div class="small">${e.kcal} kcal · ${e.p}g P · ${e.c}g C · ${e.f}g F</div>${draftCompareHtml(e)}${mealDayNoteHtml(e)}`;
   if(e.id===_foodEdit)return `<div class="logentry" style="align-items:flex-start">${thumb}${foodEditForm(e)}<button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${escAttr(JSON.stringify(e.id))})">×</button></div>`;
-  return `<div class="logentry" style="align-items:center">${thumb}<div style="flex:1;cursor:pointer" onclick="editFoodLogEntry(${escAttr(JSON.stringify(e.id))})"><div class="logtxt" style="font-weight:700;text-decoration:underline dotted;text-underline-offset:3px">${escHtml(mealLabel(e))}${e.src=='c'?' <span class="flag" style="background:var(--cy-tint);color:var(--cy)">C</span>':''}</div>${sub}</div><button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${escAttr(JSON.stringify(e.id))})">×</button></div>`;
+  return `<div class="logentry" style="align-items:center">${thumb}<div style="flex:1;cursor:pointer" onclick="editFoodLogEntry(${escAttr(JSON.stringify(e.id))})"><div class="logtxt" style="font-weight:700;text-decoration:underline dotted;text-underline-offset:3px">${escHtml(mealLabel(e))}${e.src=='c'?' <span class="flag" style="background:var(--accent-tint);color:var(--accent)">C</span>':''}</div>${sub}</div><button class="del" aria-label="Delete meal" onclick="delFoodLogEntry(${escAttr(JSON.stringify(e.id))})">×</button></div>`;
  }).join(""):`<div class="empty">Nothing logged yet today.</div>`;
  if(_foodEdit){restoreFormState(kept);const er=$("fe-err");if(er&&keptErr)er.textContent=keptErr}
  hydrateQueuedThumbs(listEl);

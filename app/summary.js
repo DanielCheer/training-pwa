@@ -64,7 +64,7 @@ function storeWorkoutSummary(e){const why=summaryProblem(e);
  return lsSet(WORKOUT_SUMMARIES_KEY,JSON.stringify(all.slice(0,WORKOUT_SUMMARY_CAP)))}
 
 /* ── The card (Home, #summarySlot) ── */
-const SUMMARY_HEADS=[['progress','Progress','var(--gr)'],['improve','Improve','var(--ye)'],['add','Add next time','var(--cy)'],['next','Next session','var(--pu)']];
+const SUMMARY_HEADS=[['progress','Progress','var(--gr)'],['improve','Improve','var(--ye)'],['add','Add next time','var(--accent)'],['next','Next session','var(--pu)']];
 function summaryListHtml(items){return items.length?`<ul class="wsl">${items.map(t=>`<li>${escHtml(t)}</li>`).join('')}</ul>`:''}
 function summaryBodyHtml(x){const s=x.sections;
  return SUMMARY_HEADS.filter(([k])=>s[k].length).map(([k,l,c])=>`<div class="wsh" style="color:${c}">${l}</div>${summaryListHtml(s[k])}`).join('')
