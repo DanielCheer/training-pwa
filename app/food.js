@@ -45,6 +45,7 @@ function bwEditForm(e){
   <div class="efbtns"><button type="submit" class="efok">Save</button><button type="button" class="efno" onclick="cancelBWEdit()">Cancel</button></div></form>`}
 function renderBW(){
  renderGoalCard(); // the Goal card's bodyweight bar follows the latest weigh-in
+ renderGameCards(); // v195: a weigh-in is game XP
  const el=$("bwList");if(!el)return;
  const entries=loadBW();
  el.innerHTML=entries.length?entries.map((e,i)=>{

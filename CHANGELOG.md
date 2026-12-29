@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v195
+
+- The game layer, part 1 ("The Forge", plan v194-game-3d, owner's go-ahead 12/29): a **Progress card** on Home under the hero — a level medallion, the XP bar ("806 / 831 XP to Level 13"), the weekly streak with its shields and a small ember that brightens per kept week, this week's training days against what keeps the week, the PR count and this week's XP. Tapping it opens the XP ledger: the last 20 events, each saying why it was earned.
+- The game is derived, never stored (`app/game.js`, pure, today is a parameter): XP for working sets (per exercise the first 3 sets earn 10, the 4th 5, the rest 0; at most 240 a day; a warm-up earns 0; a timed rehab hold earns what a heavy set earns), a session (6+ working sets), a PR (Epley e1RM, ≥ 1% over the best before, after 2 baseline dates, at most 12 reps), a new weight (DJ's rule: heavier than every earlier set at 5+ reps, on a lift that ramps), one weigh-in per week (the number never matters), an activity day, and a kept week. Levels: XP to reach L = round(120 × (L−1)^1.6), no cap.
+- Weekly streak, never daily: a week (Mon–Sun) is kept at half its planned gym days (from the base epoch in force that week), at least 1. The running week never breaks it; a shield (one per 4 kept weeks in a row, at most 2) covers a missed week; a week with no gym day planned and no training neither keeps nor breaks it.
+- Every number is the `GAME` block in `app/config.js`, checked at load: a bad value is a named CONFIG ERROR and the card says the game is off (boot carries on).
+- Nothing stored, no migration. Docs: design decisions "The game is derived, never stored" and "Weekly streak, never daily"; architecture module list.
+- Tests: harness P80 (fails on v194: the engine does not exist), private section 58 pins the owner's result on a 12/29 copy of his logs. Snapshots unchanged on both data sets. Evidence: `docs/verification/v195-v199.md`.
+
 ## v194
 
 - The page no longer bounces when you pull down at the top or up at the bottom (owner's call). `html,body` use `overscroll-behavior:none`; the old `overscroll-behavior-y:contain` stopped scroll chaining but left iOS's rubber-band on the page itself, which showed an empty band above the header. Inner scroll areas are unchanged.

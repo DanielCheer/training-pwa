@@ -73,6 +73,8 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `app/body.js` | v189: the muscle map — regions, labels, the two figures, the day's map and its "also works" step (`mapAlso`) (moved from `app/diagrams.js` and `app/schedule.js`) |
 | `app/schedule.js` | data-contract guard, epoch/override/session resolution (`dayObj`), config sanity check, app state, week and phase (v163: `progPhase`, where the programme is, set only by `resolveWeek` and read by targets, the summary context, the push and the timeline; `viewPhase`, the phase chip being looked at, read only by the phase row, the banner's "Preview" line and the cards' prescription text); v189: the card id (`cardId` / `parseCardId`), `sessOf`, `isTodayTab` |
 | `app/plan.js` | Workout tab (`pg-plan`): targets, exercise cards, set logging with a plate picker, notes, workout CSV (v183: sets, notes, swaps, day edits, custom workouts, weigh-ins, cardio and the custom exercises; both CSVs go through `csvText`, with a UTF-8 BOM), End Workout. v179: every re-render of the cards that is not a navigation goes through `keepCardState(render)` (open cards and typed text survive; a set field on a card whose exercise changed is dropped) |
+| `app/game.js` | v195: the game layer's engine ("The Forge"), pure functions with today as a parameter: `e1rm`, `bwAt`, `effLoad`, `weekKeyOf`, `plannedGymDays` / `weekPlan` (from the base epoch), `gameEvents` (the XP audit trail), `levelOf`, `streakOf`, `prList`; `gameNow()` is the live state, memoised on the raw strings of the keys it reads. Writes nothing |
+| `app/gamecard.js` | v195: the game's cards on Home — the Progress card (`renderProgressCard`: level, XP bar, weekly streak and shields, PRs, this week's XP) and the XP ledger it opens. `renderGameCards` is called by `nav('home')`, `renderAfterInbox`, `renderAfterRoll`, `renderBW`, and after a set is added or deleted while Home shows |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos: `flushPhotoQueue` uploads them oldest-first; v164: a call during a flush makes it take another pass, so a photo queued meanwhile is never left behind), drafts, the status strip, Meal History |
 | `app/nutrition.js` | v189: a day's food in layers (`dayFoodTotals`), the target tags, the day verdict (moved from `app/plan.js`) |
 | `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |
@@ -85,7 +87,7 @@ at startup (`DATA_CONTRACT`) and stops with a banner naming any that are missing
 
 ### Pages
 
-Four tabs (v141): **Home** (`pg-home`: hero, a slot for the workout summary, goal, weigh-in, the week, workout
+Four tabs (v141): **Home** (`pg-home`: hero, the game's Progress card (v195), a slot for the workout summary, goal, weigh-in, the week, workout
 history, then collapsed sections Fuel, Body scan and Why this plan (v185: the Google Sheet sync section is gone), whose open/closed state is
 `dj-home-open`), **Workout** (`pg-plan`), **Meals** (`pg-log`) and **Money** (`pg-money`, only with
 `SERVER.money`; v149: the Car card above the budget, `#carBody`, read-only from the Gas Log; v150: `#carCapture` and `#carPending` above the card, with `SERVER.car`). `nav()` sends any other page id to Home.

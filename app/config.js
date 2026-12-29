@@ -217,3 +217,47 @@ const TDUR=90;
    food_common.py, the shared-log inbox), so it stays "dj-" for every profile. Existing call sites
    keep their literal keys; new code builds keys from LS_NS. */
 const LS_NS='dj-';
+
+/* ── The game layer, "The Forge" (v195, app/game.js) ──────────────────────────────────────────────────────────────
+   Every number the game uses, in one place (not personal: shared by every profile). The game is derived from the
+   logs, never stored, so a change here re-scores the whole history the next time it renders.
+   xp: set = a working set (the first setFull sets of an exercise on a date earn it, the next setHalf earn half, the
+       rest 0; a day earns at most dayCap from sets); session = a date with >= sessionMinSets working sets; pr = a new
+       best e1RM; newWeight = a heavier top set at >= REP_RANGE[0] reps; weighIn = one per week; activity = a date
+       with a cardio / sport / sauna entry; weekKept + weekStreakStep × min(streak, weekStreakStepMax) = a kept week.
+   pr: a PR beats the best e1RM before that date by >= minGain (a fraction) after >= baselineSessions earlier dates
+       of that exercise (the first sessions set the baseline, so a new machine prints no PRs); a set above maxReps
+       reps has no e1RM. baselineSessions gates newWeight the same way.
+   level: XP to reach level L = round(base × (L − 1)^exp); no cap.
+   streak: a week (Mon–Sun) is kept at >= max(1, floor(planned gym days × keepFrac)) training days; one shield per
+       shieldEvery kept weeks in a row, at most shieldMax held.
+   load: an e1RM's per-hand multiplier and bodyweight share when the exercise's strength class gives none. */
+const GAME={
+ xp:{set:10,setFull:3,setHalf:1,dayCap:240,session:40,sessionMinSets:6,pr:25,newWeight:15,weighIn:20,activity:10,
+     weekKept:50,weekStreakStep:5,weekStreakStepMax:10},
+ pr:{minGain:0.01,baselineSessions:2,maxReps:12},
+ level:{base:120,exp:1.6},
+ streak:{keepFrac:0.5,shieldEvery:4,shieldMax:2},
+ load:{hands:2,bwFrac:1}
+};
+/* The game config's rules, checked at load: every number finite and >= 0, the counts whole, keepFrac in (0, 1],
+   level.exp > 1 and level.base > 0 (the curve must rise), shieldEvery >= 1, maxReps >= 1. -> the problems, in words. */
+function gameConfigProblems(G){const out=[],num=(v,p)=>{if(!(typeof v=='number'&&isFinite(v)&&v>=0))out.push('GAME.'+p+' must be a number >= 0 (got '+JSON.stringify(v)+')')};
+ const whole=(v,p,min)=>{if(!(Number.isInteger(v)&&v>=min))out.push('GAME.'+p+' must be a whole number >= '+min+' (got '+JSON.stringify(v)+')')};
+ const need={xp:['set','setFull','setHalf','dayCap','session','sessionMinSets','pr','newWeight','weighIn','activity','weekKept','weekStreakStep','weekStreakStepMax'],
+  pr:['minGain','baselineSessions','maxReps'],level:['base','exp'],streak:['keepFrac','shieldEvery','shieldMax'],load:['hands','bwFrac']};
+ if(!G||typeof G!='object')return ['GAME must be an object'];
+ for(const g of Object.keys(need))if(!G[g]||typeof G[g]!='object')out.push('GAME.'+g+' is missing');
+ if(out.length)return out;
+ for(const [g,ks] of Object.entries(need))ks.forEach(k=>num(G[g][k],g+'.'+k));
+ ['setFull','setHalf','sessionMinSets','weekStreakStepMax'].forEach(k=>whole(G.xp[k],'xp.'+k,0));whole(G.xp.sessionMinSets,'xp.sessionMinSets',1);
+ whole(G.pr.baselineSessions,'pr.baselineSessions',0);whole(G.pr.maxReps,'pr.maxReps',1);
+ whole(G.streak.shieldEvery,'streak.shieldEvery',1);whole(G.streak.shieldMax,'streak.shieldMax',0);
+ if(!(G.streak.keepFrac>0&&G.streak.keepFrac<=1))out.push('GAME.streak.keepFrac must be in (0, 1] (got '+G.streak.keepFrac+')');
+ if(!(G.level.exp>1))out.push('GAME.level.exp must be above 1, or the levels stop getting further apart (got '+G.level.exp+')');
+ if(!(G.level.base>0))out.push('GAME.level.base must be above 0 (got '+G.level.base+')');
+ if(!(G.load.hands>0))out.push('GAME.load.hands must be above 0');
+ return out}
+/* A config with a problem turns the game off (its cards say so) instead of throwing mid-boot: the banner names it. */
+const GAME_PROBLEMS=gameConfigProblems(GAME),GAME_OK=!GAME_PROBLEMS.length;
+GAME_PROBLEMS.forEach(m=>cfgFail(m));

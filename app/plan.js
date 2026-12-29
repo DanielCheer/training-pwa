@@ -626,7 +626,7 @@ function addSet(id){
  writeWorkoutCtx({setAt:new Date().toISOString()}); // v144: what the PC's workout summary reads
  rEl.value=""; // reps/seconds clear; weight/plate stack stay — next set is usually the same or nearby
  if(wu)resetWarmup(id); // v152: the toggle goes back to a working set after each warm-up (the next set is usually work)
- renderSetList(id);schedulePush()}
+ renderSetList(id);refreshGameIfHome();schedulePush()}
 function todaySets(id){
  const name=exName(id);if(!name)return[];
  return loadWorkoutLog().map((e,i)=>({e,i})).filter(x=>x.e.exercise===name&&x.e.date===workoutDayKey())}
@@ -710,7 +710,7 @@ function delSet(id,entryId){ // delete by entry id, not index — a stale index 
  log.splice(i,1);
  lsSet('dj-workout-log',JSON.stringify(log));
  writeWorkoutCtx();
- renderSetList(id);schedulePush()}
+ renderSetList(id);refreshGameIfHome();schedulePush()}
 function renderWorkoutStats(){
  const el=$("workoutStats");if(!el)return;
  const log=loadWorkoutLog();

@@ -339,3 +339,34 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .wunc{color:var(--mu);font-weight:600}
 .dropline{display:flex;align-items:center;gap:6px;margin:4px 0 0 10px;padding-left:8px;border-left:2px solid var(--bd-strong);color:var(--mu)}/* v171 drop: indented, a rule, and "↘ Drop" */
 .droptag{font-weight:700;color:var(--tx);white-space:nowrap}
+/* v195 the game layer ("The Forge", app/gamecard.js): the Progress card. The level sits in a Bronze medallion; the XP
+   bar is a track with a Bronze fill and its numbers in words beside it; the streak's ember brightens one step per kept
+   week (up to 4) next to the number in words. The whole summary is one >= 44 px button that opens the XP ledger. */
+.prog-t{color:var(--cy)}
+.prog-main{display:flex;align-items:center;gap:14px;width:100%;min-height:44px;padding:0;background:transparent;text-align:left;font-size:inherit}
+.lvl{flex:none;width:58px;height:58px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--cy-tint);border:3px solid var(--cy);box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 3px var(--cy-line);color:var(--cy)}
+.lvl-n{font-family:var(--serif);font-size:24px;font-weight:700;line-height:1}
+.lvl-l{font-size:9.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--tx)}
+.prog-body{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
+.prog-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--tx)}
+.prog-row>span{color:var(--mu)}
+.prog-streak{justify-content:flex-start;font-weight:700}
+.prog-streak>span{color:var(--tx)}
+.prog-sub{font-size:12px;color:var(--mu);line-height:1.45}
+.xpbar{display:block;height:8px;background:var(--track);border-radius:4px;overflow:hidden}
+.xpfill{display:block;height:100%;background:var(--cy);border-radius:4px}
+.ember{width:16px;height:19px;flex:none}
+.ember .ember-o{fill:var(--cy-line)}
+.ember .ember-i{fill:var(--card2)}
+.ember.e1 .ember-o{fill:var(--map-2)}
+.ember.e2 .ember-o{fill:var(--cy)}
+.ember.e3 .ember-o{fill:var(--cy)}.ember.e3 .ember-i{fill:var(--map-2)}
+.ember.e4 .ember-o{fill:var(--cy-press)}.ember.e4 .ember-i{fill:var(--or)}
+#xpLedger{margin-top:12px;border-top:1px solid var(--bd);padding-top:8px}
+.xpl-h{margin-bottom:6px}
+.xpl{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--bd);font-size:12.5px}
+.xpl:last-child{border-bottom:0}
+.xpl-d{flex:none;width:86px;color:var(--dim);font-size:11.5px}
+.xpl-t{flex:1;color:var(--tx);min-width:0}
+.xpl-x{flex:none;color:var(--cy)}
+@media (prefers-reduced-motion:no-preference){.xpfill{transition:width .6s ease-out}}

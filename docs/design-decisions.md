@@ -176,3 +176,33 @@ too.
 Double-tap and pinch zoom are both off: the viewport fixes the scale (`maximum-scale=1, user-scalable=no`) and every element has `touch-action: pan-x pan-y`, in the app and on the upload page. This reverses the earlier "viewport allows pinch-zoom" accessibility rule at the owner's request; readable size comes from the type scale and the 44 px targets instead. Harness P11 now pins the decision.
 
 No rubber-band bounce either (v194, owner's call 2026-12-29: "it should function like a proper app"): `html,body{overscroll-behavior:none}`. `contain` (v191 and before) only stops scroll chaining; on iOS the page itself still bounced past the top and bottom and showed a blank band. tests/test_no_double_tap_zoom.py pins it.
+
+## The game is derived, never stored (v195)
+
+**Decision.** The game layer ("The Forge": level, XP, the weekly streak and its shields, PRs; later the strength
+ranks) is a pure function of the logs (`dj-workout-log`, `dj-bw-log`, `dj-cardio-log`), the program data, the `GAME`
+config block (`app/config.js`) and today's date (`app/game.js`). No XP counter, level or streak is saved. The one
+stored key the plan allows is `dj-game-seen` (what has already been celebrated, v197). Every XP event carries its
+date, kind, XP and the record it came from, and the ledger on Home shows them.
+
+**Why.** A stored counter drifts from the log the first time a set is corrected, deleted, re-dated by the inbox or
+restored from the PC, and then there are two truths. Derived, the game is retroactive from the first logged set,
+the same on every device for the same log, testable at pinned dates, and a corrected set corrects the game. A wrong
+PR from an old mis-logged row is fixed by correcting the row, never by a filter in the game code. Every number is
+config: a re-tune re-scores the whole history at the next render, and the private harness pins the owner's result so
+a re-tune is a visible diff. A `GAME` with an error turns the game off (its card says so) instead of breaking boot.
+
+## Weekly streak, never daily (v195)
+
+**Decision.** The streak counts weeks (Mon–Sun). A week is kept at `max(1, floor(planned × GAME.streak.keepFrac))`
+training days (dates with at least `GAME.xp.sessionMinSets` working sets), where `planned` is the number of gym days
+in the base epoch in force on that Monday (a main block, a rotating day, or a default session) — derived, never a
+constant. The running week never breaks it. A missed week spends a shield if one is held (one per
+`shieldEvery` kept weeks in a row, at most `shieldMax`); shields are replayed from history, never stored. A week
+whose base has no gym day and no training neither keeps nor breaks it.
+
+**Why.** A daily streak punishes rest days, sport days and rehab holds, which are part of the program, and it pushes
+toward training on a day the program says not to. Nothing in the game ever asks for a session on a rest day. Set
+XP is capped per exercise and per day, rehab holds earn what a heavy set earns, and a PR needs two baseline
+sessions, so the game pays for showing up and progressing, not for volume.
+

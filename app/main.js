@@ -75,6 +75,7 @@ applyHomeOpen();
 migrateSetLoadFields();retireSheetKeys(); // v176: once, before the first render reads the log
 renderBW();
 renderWorkoutStats();
+renderGameCards(); // v195: the Progress card (app/gamecard.js)
 renderSummaryCard();
 renderMealDayPicker(); // v151: before the first renderFoodLog (its Log button names the picked day)
 renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
@@ -175,7 +176,7 @@ let ovSig=weekSig();
 /* Everything that depends on the date or the week window, re-rendered after a day roll (dayRoll may have moved the
    Workout tab to today) or an override window change. chk() calls it too when a tap is the first thing after the workout day rolls (WORKOUT_DAY_ROLL_HOUR, v182). */
 function renderAfterRoll(){ovSig=weekSig();renderHero();renderPhaseRow();renderWk();renderDayRow();renderDay();
- renderFoodLog();renderMealHistory();renderDayReview();renderCardio()}
+ renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderGameCards()} // v195: a new week or day moves the streak
 function onForeground(){
  if(document.visibilityState!=='visible')return;
  const rolled=dayRoll();
