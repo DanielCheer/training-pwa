@@ -364,9 +364,9 @@ def _v_cardio_update(e, r):
 
 def _v_exercise_update(e, r):
     p = _target_expect(e, 'the exercise name')
-    fields = [k for k in ('ld', 'region', 'regions', 'rx') if k in e]
+    fields = [k for k in ('ld', 'region', 'regions', 'rx', 'std') if k in e]
     if not fields and 'renameTo' not in e:
-        p.append('nothing to change (renameTo, ld, region, regions, rx)')
+        p.append('nothing to change (renameTo, ld, region, regions, rx, std)')
     if 'renameTo' in e and (not _text(e['renameTo']) or e['renameTo'] == e.get('target')):
         p.append('renameTo must be another name')
     if 'ld' in e and e['ld'] not in r.load_types:
@@ -377,6 +377,9 @@ def _v_exercise_update(e, r):
         p.append('regions must be a list of muscle-group keys')
     if 'rx' in e and not isinstance(e['rx'], str):
         p.append('rx must be text')
+    # v196: a strength class key (STRENGTH_CLASSES in app/config.js; the phone checks the key), or null to clear it
+    if 'std' in e and not (e['std'] is None or (_text(e['std']) and re.fullmatch(r'[A-Za-z]+', e['std']))):
+        p.append('std must be a strength class key (letters) or null')
     return p
 
 

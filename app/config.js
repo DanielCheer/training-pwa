@@ -231,21 +231,41 @@ const LS_NS='dj-';
    level: XP to reach level L = round(base × (L − 1)^exp); no cap.
    streak: a week (Mon–Sun) is kept at >= max(1, floor(planned gym days × keepFrac)) training days; one shield per
        shieldEvery kept weeks in a row, at most shieldMax held.
-   load: an e1RM's per-hand multiplier and bodyweight share when the exercise's strength class gives none. */
+   load: an e1RM's per-hand multiplier and bodyweight share when the exercise's strength class gives none.
+   rank (v196): the share of a strength class's `top` each rank tier starts at, lowest first (RANK_TIERS names them). */
 const GAME={
  xp:{set:10,setFull:3,setHalf:1,dayCap:240,session:40,sessionMinSets:6,pr:25,newWeight:15,weighIn:20,activity:10,
      weekKept:50,weekStreakStep:5,weekStreakStepMax:10},
  pr:{minGain:0.01,baselineSessions:2,maxReps:12},
  level:{base:120,exp:1.6},
  streak:{keepFrac:0.5,shieldEvery:4,shieldMax:2},
- load:{hands:2,bwFrac:1}
+ load:{hands:2,bwFrac:1},
+ rank:{tierFracs:[0,0.30,0.45,0.60,0.75,0.88,1.0]}
+};
+/* v196 strength ranks: one tier per body-map region (RG). A region's score = its best all-time e1RM ÷ bodyweight at the
+   time of the set ÷ the lift's class `top`; tier i is reached at score >= GAME.rank.tierFracs[i] (so a class's tier
+   thresholds are top × tierFracs). RANK_TIERS names them, lowest first, one per tierFracs entry. */
+const RANK_TIERS=[{k:'raw',name:'Raw'},{k:'ore',name:'Ore'},{k:'cast',name:'Cast'},{k:'wrought',name:'Wrought'},
+ {k:'tempered',name:'Tempered'},{k:'forged',name:'Forged'},{k:'master',name:'Masterwork'}];
+/* Strength classes: {key: {top, bwFrac?, hands?}}. top = the e1RM ÷ bodyweight ratio that reaches the top tier; bwFrac =
+   the share of bodyweight a bodyweight lift moves (its load = bodyweight × bwFrac + the signed logged weight); hands = how
+   many dumbbells a per-hand lift moves (default GAME.load.hands). A game's own rough calibration, NOT a population
+   dataset (the Ranks card says so). An exercise names its class in the program's STD_BY_NAME, or a custom exercise's
+   `std`. */
+const STRENGTH_CLASSES={
+ benchBar:{top:2.0},benchDb:{top:1.6},inclineDb:{top:1.45},pressDb:{top:1.25},pressBar:{top:1.35},
+ dipBw:{top:2.0,bwFrac:1},pullupBw:{top:2.0,bwFrac:1},pulldown:{top:1.75},rowCable:{top:1.9},rowBar:{top:1.9},rowDb:{top:1.0,hands:1},
+ squatBar:{top:2.75},hackSled:{top:3.5},legPress:{top:5.0},deadlift:{top:3.25},rdl:{top:2.6},hipThrust:{top:3.5},
+ legExt:{top:1.6},legCurl:{top:1.3},calfRaise:{top:2.5},
+ curlBar:{top:1.0},curlDb:{top:0.8},curlCable:{top:0.9},pushdown:{top:1.1},triExt:{top:0.9},
+ lateralRaise:{top:0.5},fly:{top:1.6},rearFly:{top:1.0},abduct:{top:1.8},adduct:{top:2.0},backExtBw:{top:2.2,bwFrac:0.5},abCable:{top:1.6}
 };
 /* The game config's rules, checked at load: every number finite and >= 0, the counts whole, keepFrac in (0, 1],
    level.exp > 1 and level.base > 0 (the curve must rise), shieldEvery >= 1, maxReps >= 1. -> the problems, in words. */
 function gameConfigProblems(G){const out=[],num=(v,p)=>{if(!(typeof v=='number'&&isFinite(v)&&v>=0))out.push('GAME.'+p+' must be a number >= 0 (got '+JSON.stringify(v)+')')};
  const whole=(v,p,min)=>{if(!(Number.isInteger(v)&&v>=min))out.push('GAME.'+p+' must be a whole number >= '+min+' (got '+JSON.stringify(v)+')')};
  const need={xp:['set','setFull','setHalf','dayCap','session','sessionMinSets','pr','newWeight','weighIn','activity','weekKept','weekStreakStep','weekStreakStepMax'],
-  pr:['minGain','baselineSessions','maxReps'],level:['base','exp'],streak:['keepFrac','shieldEvery','shieldMax'],load:['hands','bwFrac']};
+  pr:['minGain','baselineSessions','maxReps'],level:['base','exp'],streak:['keepFrac','shieldEvery','shieldMax'],load:['hands','bwFrac'],rank:[]};
  if(!G||typeof G!='object')return ['GAME must be an object'];
  for(const g of Object.keys(need))if(!G[g]||typeof G[g]!='object')out.push('GAME.'+g+' is missing');
  if(out.length)return out;
@@ -257,6 +277,15 @@ function gameConfigProblems(G){const out=[],num=(v,p)=>{if(!(typeof v=='number'&
  if(!(G.level.exp>1))out.push('GAME.level.exp must be above 1, or the levels stop getting further apart (got '+G.level.exp+')');
  if(!(G.level.base>0))out.push('GAME.level.base must be above 0 (got '+G.level.base+')');
  if(!(G.load.hands>0))out.push('GAME.load.hands must be above 0');
+ // v196: the rank tiers — tierFracs strictly ascending from 0 to at most 1, one RANK_TIERS name each
+ const F=G.rank&&G.rank.tierFracs;
+ if(!(Array.isArray(F)&&F.length>=2&&F[0]===0&&F.every((f,i)=>typeof f=='number'&&isFinite(f)&&f<=1&&(i===0||f>F[i-1]))))out.push('GAME.rank.tierFracs must rise strictly from 0 to at most 1 (got '+JSON.stringify(F)+')');
+ else if(!(Array.isArray(RANK_TIERS)&&RANK_TIERS.length===F.length))out.push('RANK_TIERS has '+(RANK_TIERS||[]).length+' tiers but GAME.rank.tierFracs has '+F.length+': one name per threshold');
+ if(Array.isArray(RANK_TIERS)){const ks=new Set();RANK_TIERS.forEach((t,i)=>{if(!(t&&typeof t.k=='string'&&/^[a-z]+$/.test(t.k)&&typeof t.name=='string'&&t.name&&!/[<>&"']/.test(t.name)))out.push('RANK_TIERS['+i+'] needs a key (a-z) and a plain name');else if(ks.has(t.k))out.push('RANK_TIERS key "'+t.k+'" is used twice');else ks.add(t.k)})}
+ Object.entries(STRENGTH_CLASSES).forEach(([k,c])=>{const w='STRENGTH_CLASSES.'+k;
+  if(!(c&&typeof c.top=='number'&&isFinite(c.top)&&c.top>0))out.push(w+'.top must be a ratio above 0');
+  if(c&&c.bwFrac!=null&&!(typeof c.bwFrac=='number'&&c.bwFrac>0&&c.bwFrac<=1))out.push(w+'.bwFrac must be in (0, 1]');
+  if(c&&c.hands!=null&&!(Number.isInteger(c.hands)&&c.hands>=1))out.push(w+'.hands must be a whole number >= 1')});
  return out}
 /* A config with a problem turns the game off (its cards say so) instead of throwing mid-boot: the banner names it. */
 const GAME_PROBLEMS=gameConfigProblems(GAME),GAME_OK=!GAME_PROBLEMS.length;

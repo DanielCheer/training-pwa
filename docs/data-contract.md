@@ -21,7 +21,7 @@ statement can only use what an earlier or the same script already declared):
 The engine starts with a guard (`DATA_CONTRACT` in `app/schedule.js`) that checks every required global below
 exists; a missing one shows the config banner naming it and stops the engine. v193: a global marked *optional* may be
 left out (a data file older than it): `DATA_OPTIONAL` in `app/schedule.js` holds its default, and the engine resolves
-it once into its own binding (`BASE_BY_NAME` → `PROGRAM_BASES`), so no other code reads the raw name.
+it once into its own binding (`BASE_BY_NAME` → `PROGRAM_BASES`, v196 `STD_BY_NAME` → `PROGRAM_STDS`), so no other code reads the raw name.
 
 ## Private overlay (how a real install supplies its data)
 
@@ -87,6 +87,7 @@ demo works offline.
 | `PHW` | `[weeks per phase]` | same length as `PHASES` (cfgFail otherwise) |
 | `HOLD_AT_ROLE` | a phase `role`, or `null` | v186: the phase the programme holds in until the goal is met; `null` = follow the calendar. `TOTAL_WEEKS`, `BUILD_PHASE`, `BUILD_START`, `HOLD_AT_PHASE` and `HOLD_END_WEEK` are derived by the engine; a data file declares none of them (harness P76) |
 | `LD_BY_NAME` | `{exerciseName: loadType}` | load types from `LOAD_TYPES` in `app/config.js` (each type has a `pick` label, v142: the custom-exercise form lists them; checked by `sanityCheck`); a type with `effort:'sec'` (`hold`, `dbhold`) makes the exercise a timed hold: its sets log seconds; a plate type's `entry:'total'` (the `ez` bar) makes it default to a typed total instead of the plate picker (either way `weight` is the total); v176: **every program exercise must have one** (sanityCheck): `LD_BY_NAME` plus the custom exercises is the library a set is checked against, on the phone and by `inbox.py` |
+| `STD_BY_NAME` (optional, v196; default `{}`) | `{exerciseName: classKey}` | the strength class (`STRENGTH_CLASSES` in `app/config.js`: `{top, bwFrac?, hands?}`) a lift is ranked by on the Ranks card (`regionRanks`, `app/game.js`). Each key must be an `LD_BY_NAME` exercise whose load type has a weight an e1RM can use (not a timed hold, not a height), each value a `STRENGTH_CLASSES` key; sanityCheck fails loud otherwise (`stdProblem`). A lift left out still earns PRs; it just ranks no region. A custom exercise names its own class in `std` |
 | `BASE_BY_NAME` (optional, v193; default `{}`) | `{exerciseName: lb}` | a plate-loaded exercise's starting weight when it is not its load type's `base` (a machine whose lever, carriage or sled weighs something; a lighter bar). `baseFor(name)` = the phone's override (`dj-plate-base`, set in the plate panel) → this → `LOAD_TYPES[type].base`; the plate panel, its total, the typed-total hint and a logged set's `plates.base` read it. Each key must be an `LD_BY_NAME` exercise of a type with `plates`, each value a number 0..`BASE_MAX` (1000, `app/config.js`); sanityCheck fails loud otherwise. On a machine type (`LOAD_TYPES[type].machine`: sled, belt) a base above 0 puts "Machine starts at N lb — included in the total" on the exercise card (targets, "last" lines and logged weights are totals) |
 | `MUSCLE_GROUPS` | `{region: [tag, …]}` | body-map regions (`RG` in `app/diagrams.js`) → the exercise `t` tags that work them; the exercise-swap picker (v137) offers exercises sharing the swapped one's primary region (its first tag that maps). Regions must be `RG` keys, and (v153) every `RG` key needs an entry, so the new-exercise form can tag any region (cfgFail otherwise); a tag may sit in several regions. v153: "Rear delts" has its own back-view region, `deltR` |
 | `TARGETS` | `{exerciseName: {t0?, inc?, hold?, noRamp?}}` | Build-phase 🎯 seeds; `hold` = never ramp (a string is the reason shown); every key needs a load type. v180: `inc` = this lift's step when `REP_CAP` reps earn one (else its load type's `inc`; not allowed on a type that never ramps); `noRamp: true` = "beat the reps" at the same weight, never "go up", and the seed does not ramp |
@@ -115,7 +116,7 @@ marker `dj-seeded`, so it never runs twice or overwrites data.
 
 ## Custom exercises (v142)
 
-`dj-user-exercises` = `[{n, ld, region, regions?, rx?, at, edited?, hidden?}]`: exercises DJ created in the swap
+`dj-user-exercises` = `[{n, ld, region, regions?, rx?, std?, at, edited?, hidden?}]`: exercises DJ created in the swap
 picker. `ld` is a `LOAD_TYPES` key, `region` a `MUSCLE_GROUPS` key (labelled by `RG_LABELS` in `app/diagrams.js`), `n`
 2–60 characters of letters, numbers, spaces and `( ) + . , : / -`, never a case-insensitive repeat of an exercise in
 the program. They join `exLibrary()` (a program name always wins) and `ldOf()`; never pruned, hide-only

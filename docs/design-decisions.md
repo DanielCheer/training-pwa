@@ -206,3 +206,18 @@ toward training on a day the program says not to. Nothing in the game ever asks 
 XP is capped per exercise and per day, rehab holds earn what a heavy set earns, and a PR needs two baseline
 sessions, so the game pays for showing up and progressing, not for volume.
 
+## Ranks never go down; a hold hides the next-tier number (v196)
+
+**Decision.** Each body-map region has a strength rank: its best all-time e1RM ÷ the bodyweight at the time of that
+set ÷ the lift's class `top` (`STRENGTH_CLASSES`, named by the program's `STD_BY_NAME` or a custom exercise's `std`),
+in seven tiers at `top × GAME.rank.tierFracs`. A region with no classed lift logged is **Unranked** (the neutral
+shade), never the lowest tier. The card shows the set that drives each rank. When the driving lift, or every classed
+lift of the region, has a `TARGETS` hold, the row says "On hold: <reason> — rank kept" and shows no next-tier weight.
+
+**Why.** Missing data is not a low rank, and a rank that fell during a rehab block, a deload or time off would punish
+exactly what the program asks for. All-time best against the bodyweight of the day means gaining toward the goal
+weight never lowers an earned rank, while new sets are judged at the new weight. The game never suggests adding
+weight to a held lift: the hold is a decision to not progress, and it outranks any prompt. The classes are this
+game's own rough calibration, not a population dataset, and the card says so; the owner's 15 results are pinned in
+the private harness so a re-tune is a visible diff.
+

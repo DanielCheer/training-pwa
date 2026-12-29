@@ -35,6 +35,10 @@
   --dia-bg:var(--raised); --dia-ink:var(--tx); --dia-eq:var(--bd-strong); --dia-eqf:var(--card2); --dia-gnd:#B9AD98; --dia-ghost:#C9BDA8; --dia-trc:#D3C8B5;
   /* body map */
   --map-rest:#E6DDCE; --map-line:#8C7F6B; --map-1:#7A5426; --map-2:#C2A27A;
+  /* v196 strength-rank fills (FILL ONLY, never text — like --map-rest): one bronze hue from paper (Raw) to deep bronze
+     (Masterwork). Every tier is also named in words on the card, the legend and the figure's label; the top tier gets a
+     second outline (never colour alone) */
+  --rank-0:#E8D8BD; --rank-1:#DDC59F; --rank-2:#CFAE7D; --rank-3:#BC915A; --rank-4:#A3733F; --rank-5:#86592B; --rank-6:#613E1B;
   /* the media lightbox (dark on purpose, in every theme) */
   --scrim:rgba(0,0,0,.93); --scrim-btn:rgba(0,0,0,.55); --scrim-line:#ffffff55; --on-scrim:#fff;
   /* type: system font stacks only, nothing bundled */
@@ -370,3 +374,33 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .xpl-t{flex:1;color:var(--tx);min-width:0}
 .xpl-x{flex:none;color:var(--cy)}
 @media (prefers-reduced-motion:no-preference){.xpfill{transition:width .6s ease-out}}
+/* v196 the Ranks card: the two figures filled by tier (.rk0….rk6, unranked .rku = the neutral map shade with a dashed
+   edge), the legend in words, one row per ranked region with its tier as a WORD in a bordered pill */
+.rk-t{color:var(--cy)}
+.rkmap{margin:2px 0 6px}
+.rkmap svg{width:84px;height:140px}
+.rkfig .bod{stroke:var(--map-line);stroke-width:1.5;fill:none;stroke-linecap:round}
+.rkfig .lab{font-size:7.5px;fill:var(--mu);text-anchor:middle;letter-spacing:1px}
+.rkfig .rg.rku,.rksw.rku{fill:var(--map-rest);background:var(--map-rest)}
+.rkfig .rg.rku{stroke:var(--map-line);stroke-width:.5;stroke-dasharray:1.2 1.2}
+.rksw.rku{box-shadow:inset 0 0 0 1px var(--map-line)}
+.rkfig .rg.rk0,.rksw.rk0{fill:var(--rank-0);background:var(--rank-0)}
+.rkfig .rg.rk1,.rksw.rk1{fill:var(--rank-1);background:var(--rank-1)}
+.rkfig .rg.rk2,.rksw.rk2{fill:var(--rank-2);background:var(--rank-2)}
+.rkfig .rg.rk3,.rksw.rk3{fill:var(--rank-3);background:var(--rank-3)}
+.rkfig .rg.rk4,.rksw.rk4{fill:var(--rank-4);background:var(--rank-4)}
+.rkfig .rg.rk5,.rksw.rk5{fill:var(--rank-5);background:var(--rank-5)}
+.rkfig .rg.rk6,.rksw.rk6{fill:var(--rank-6);background:var(--rank-6)}
+.rkfig .rg.rk6{stroke:var(--cy-line);stroke-width:1}
+.rksw.rk6{box-shadow:0 0 0 1.5px var(--cy-line)}
+.rklegend{margin-bottom:10px}
+.rkhow{margin-bottom:8px}
+.rkrow{padding:9px 0;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:4px}
+.rkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.rkname{font-size:11.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px;border-radius:var(--r-xs);border:1px solid currentColor;color:var(--cy)}
+.rkname.rkn6{border-width:2px}
+.rkbar{height:6px}
+.rkhold{color:var(--or);font-weight:700}
+.rklast{color:var(--dim)}
+.rkun{margin-top:8px;color:var(--mu)}
+

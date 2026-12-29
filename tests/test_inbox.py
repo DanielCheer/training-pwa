@@ -122,6 +122,7 @@ VALID = [
     {'id': 'c-cd1', 'type': 'cardio-delete', 'date': '2026-12-24', 'target': 'c-ca1'},
     {'id': 'c-eu1', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull-Apart', 'renameTo': 'Band Pull Apart',
      'region': 'back', 'expect': {'rows': 1}},
+    {'id': 'c-eu2', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'Band Pull Apart', 'std': 'rearFly'},  # v196
     {'id': 'ws-2026-12-24-1', 'type': 'workout-summary', 'date': '2026-12-24', 'day': 'thu', 'sess': 'push', 'sets': 12,
      'model': 'default', 'at': '2026-12-24T23:00:00Z',
      'sections': {'headline': 'Solid push day.', 'progress': ['Bench up 5 lb'], 'improve': [], 'add': [], 'goal': 'On track.',
@@ -175,6 +176,8 @@ def test_every_type_the_phone_handles_has_a_valid_example_that_passes(tmp_path):
     ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A'}, 'nothing to change'),
     ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'renameTo': 'A'}, 'renameTo must be another'),
     ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'ld': 'rocket'}, 'ld must be one of'),
+    ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'std': 5}, 'std must be a strength class'),  # v196
+    ({'id': 'c-x', 'type': 'exercise-update', 'date': '2026-12-24', 'target': 'A', 'std': 'bench<b>'}, 'std must be a strength class'),
     ({'id': 'c-x', 'type': 'food-update', 'date': '2026-12-24', 'target': 'f', 'ifPending': 'yes'}, 'ifPending must be'),
     ({'id': 'c-x', 'type': 'food-move', 'date': '2026-12-24', 'from': '2026-12-24', 'target': 'f'}, 'different from date'),
     ({'id': 'c-x', 'type': 'food-update', 'date': '2026-12-24', 'target': 'f', 'photo': '../x.jpg'}, 'photo must be'),

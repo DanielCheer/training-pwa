@@ -281,13 +281,13 @@ function inboxExerciseUpdate(e){
  if(typeof e.target!='string'||!e.target)return inRejected('no target');
  const wlog=inboxList('dj-workout-log');if(!wlog)return inRetry('workout log unreadable');
  const u=userEx(e.target),rows=wlog.filter(x=>x&&x.exercise===e.target).length;
- const fields=['ld','region','regions','rx'].filter(k=>e[k]!==undefined);
+ const fields=['ld','region','regions','rx','std'].filter(k=>e[k]!==undefined); // v196: + std (a strength class; null clears it)
  if(!fields.length&&e.renameTo===undefined)return inRejected('nothing to change');
  if(!u&&!rows)return inNoop('already gone'); // nothing under that name: renamed or never logged
  const mm=expectMismatch({rows,...(u?{ld:u.ld,region:u.region}:{})},e.expect);if(mm)return inboxRefuse(e,mm);
- if(fields.length){if(!u)return inboxRefuse(e,'"'+e.target+'" is not one of your exercises: only those change ld / region / regions / rx');
+ if(fields.length){if(!u)return inboxRefuse(e,'"'+e.target+'" is not one of your exercises: only those change ld / region / regions / rx / std');
   const why=updateUserExercise(e.target,{ld:e.ld!==undefined?e.ld:u.ld,region:e.region!==undefined?e.region:u.region,
-   regions:e.regions!==undefined?e.regions:u.regions,rx:e.rx!==undefined?e.rx:u.rx});
+   regions:e.regions!==undefined?e.regions:u.regions,rx:e.rx!==undefined?e.rx:u.rx,std:e.std!==undefined?e.std:u.std});
   if(why)return /storage full/.test(why)?inRetry(why):inboxRefuse(e,why)}
  if(e.renameTo!==undefined){const r=renameExercise(e.target,e.renameTo);
   if(r.why)return inboxRefuse(e,r.why);

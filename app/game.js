@@ -20,10 +20,10 @@ function bwAt(bwLog,date){const s=Array.isArray(bwLog)&&bwLog._sorted?bwLog:bwSe
 function setLd(e){return e.ld||ldOf(e.exercise)||null}
 /* The load an e1RM is computed on, from LOAD_TYPES flags only: per hand → × hands (GAME.load.hands, or the strength
    class's); a bodyweight type (optionalLoad) → bodyweight × bwFrac + the signed logged weight (assisted is negative);
-   otherwise the logged total. null when there is none: a box height, a timed type, a non-lb unit, no weight on a
+   otherwise the logged total. null when there is none: a box height (a type whose unit is not lb), a timed type, no weight on a
    loaded type, no bodyweight for a bodyweight type, or a load that is not above 0. */
 function effLoad(entry,bw,cls){const t=setLd(entry),c=(t&&LOAD_TYPES[t])||{};cls=cls||{};
- if(t==='box'||c.effort==='sec'||c.unit==='in'||(entry.unit!=null&&entry.unit!=='lb'))return null;
+ if(c.effort==='sec'||(c.unit!=null&&c.unit!=='lb')||(entry.unit!=null&&entry.unit!=='lb'))return null; // a timed type, a height (box: inches)
  const w=typeof entry.weight=='number'&&isFinite(entry.weight)?entry.weight:null;let L;
  if(c.optionalLoad){if(bw==null)return null;L=bw*(cls.bwFrac!=null?cls.bwFrac:GAME.load.bwFrac)+(w||0)}
  else if(w==null)return null;
@@ -63,7 +63,7 @@ function gameCompute(src,today){
  const dates=[...byDate.keys()].sort();
  const events=[],push=ev=>events.push(ev);
  const trainDays=new Set(),prs=[];
- const best={},e1Dates={},wMax={},wDates={},prCount={};
+ const best={},e1Dates={},wMax={},wDates={},prCount={},rankBest={},lastDate={};
  for(const d of dates){
   const sets=byDate.get(d).filter(isWorkSet),bwD=bwAt(bw,d);
   // set XP: per exercise, the first setFull sets earn xp.set, the next setHalf half of it, the rest 0; the day capped
@@ -75,14 +75,17 @@ function gameCompute(src,today){
   if(sets.length>=X.sessionMinSets){trainDays.add(d);push({date:d,kind:'session',xp:X.session,ref:d,n:sets.length})}
   // PR and new weight, per exercise
   const exs=[...new Set(sets.map(e=>e.exercise))];
-  for(const ex of exs){const mine=sets.filter(e=>e.exercise===ex),cls=gameClassFor(ex);
+  for(const ex of exs){const mine=sets.filter(e=>e.exercise===ex),cls=gameClassFor(ex);lastDate[ex]=d;
    let top=null;for(const e of mine){const v=setE1rm(e,bwD,cls);if(v!=null&&(!top||v>top.v))top={v,e}}
    if(top){const prev=best[ex];
     if((e1Dates[ex]||0)>=G.pr.baselineSessions&&prev!=null&&top.v>prev&&top.v>=prev*(1+G.pr.minGain)){
      prCount[ex]=(prCount[ex]||0)+1;
      const pr={date:d,exercise:ex,id:top.e.id||null,e1rm:top.v,prev,weight:top.e.weight,reps:top.e.reps,bw:bwD,ld:setLd(top.e),n:prCount[ex]};
      prs.push(pr);push({date:d,kind:'pr',xp:X.pr,ref:top.e.id||null,exercise:ex,e1rm:top.v,prev,weight:top.e.weight,reps:top.e.reps,ld:pr.ld})}
-    best[ex]=prev==null?top.v:Math.max(prev,top.v);e1Dates[ex]=(e1Dates[ex]||0)+1}
+    best[ex]=prev==null?top.v:Math.max(prev,top.v);e1Dates[ex]=(e1Dates[ex]||0)+1;
+    // v196 rank: the best e1RM ÷ bodyweight at the time ÷ the class's top, all time (a later lighter set never lowers it)
+    if(cls&&bwD!=null){const ratio=top.v/bwD,frac=ratio/cls.top;
+     if(!rankBest[ex]||frac>rankBest[ex].frac)rankBest[ex]={frac,ratio,e1rm:top.v,cls,exercise:ex,id:top.e.id||null,weight:top.e.weight,reps:top.e.reps,date:d,bw:bwD,ld:setLd(top.e)}}}
    // new weight (DJ's rule): the day's heaviest set at >= REP_RANGE[0] reps is heavier than every earlier set
    const ld=setLd(mine[0]),c=(ld&&LOAD_TYPES[ld])||{},wOf=e=>typeof e.weight=='number'&&isFinite(e.weight)?e.weight:c.optionalLoad?0:null;
    const loaded=mine.filter(e=>e.sec==null&&c.effort!=='sec'&&(e.unit==null||e.unit==='lb')&&wOf(e)!=null);
@@ -102,7 +105,34 @@ function gameCompute(src,today){
  const streak=gameStreak(trainDays,dates.length?dates[0]:null,today,push);
  events.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:GAME_KIND_ORDER.indexOf(a.kind)-GAME_KIND_ORDER.indexOf(b.kind));
  const xp=events.reduce((s,e)=>s+e.xp,0);
- return {events,xp,level:levelOf(xp),streak,prs,today}}
+ const ranks=gameRanks(rankBest,lastDate,bwAt(bw,today));
+ return {events,xp,level:levelOf(xp),streak,prs,ranks,today}}
+/* v196 per-region ranks, one per body-map region (RG). A region is ranked by the best of its classed lifts whose PRIMARY
+   region it is; with none logged, by the best classed lift that also works it ("via"); with neither it is null —
+   Unranked, never tier 0 (missing data is not a low rank). Tier = the highest i with score >= tierFracs[i]. A hold
+   (TARGETS[name].hold) on the driving lift, or on every classed lift of the region, shows the hold and no next-tier
+   number: the game never suggests adding weight to a held lift. `next` = the weight × REP_RANGE[0] reps that reaches the
+   next tier at today's bodyweight, rounded up to the lift's step. `last` = the last date a primary lift was trained. */
+function gameRanks(rankBest,lastDate,bwToday){const F=GAME.rank.tierFracs,out={},all=Object.values(rankBest);
+ const classed=[...new Set([...Object.keys(PROGRAM_STDS),...loadUserExercises().filter(u=>u.std).map(u=>u.n)])];
+ for(const r of Object.keys(RG)){
+  const prim=all.filter(b=>primaryRegion(b.exercise)===r),pool=prim.length?prim:all.filter(b=>regionsOf(b.exercise).includes(r));
+  const lastP=Object.keys(lastDate).filter(ex=>primaryRegion(ex)===r).map(ex=>lastDate[ex]).sort().pop()||null;
+  if(!pool.length){out[r]=null;continue}
+  const b=pool.reduce((x,y)=>y.frac>x.frac?y:x),tier=F.reduce((t,f,i)=>b.frac>=f?i:t,0);
+  const mine=classed.filter(n=>primaryRegion(n)===r),held=n=>!!(TARGETS[n]&&TARGETS[n].hold);
+  const hold=held(b.exercise)?TARGETS[b.exercise].hold:(mine.length&&mine.every(held)?TARGETS[mine[0]].hold:null);
+  out[r]={tier,name:RANK_TIERS[tier].name,score:b.ratio,frac:b.frac,via:prim.length?null:b.exercise,
+   driving:{exercise:b.exercise,id:b.id,weight:b.weight,reps:b.reps,date:b.date,bw:b.bw,ld:b.ld,e1rm:b.e1rm},
+   next:hold||tier>=F.length-1||bwToday==null?null:rankNextWeight(b,F[tier+1],bwToday),hold:hold?String(hold):null,last:lastP}}
+ return out}
+/* The logged weight of a set of REP_RANGE[0] reps whose e1RM reaches `frac` of the class's top at bodyweight bw, rounded
+   up to the lift's step (incFor, else its load type's, else 1 lb). The inverse of effLoad. */
+function rankNextWeight(b,frac,bw){const c=LOAD_TYPES[b.ld]||{},reps=REP_RANGE[0],cls=b.cls;
+ const load=frac*cls.top*bw/(1+reps/30);
+ const w=c.optionalLoad?load-bw*(cls.bwFrac!=null?cls.bwFrac:GAME.load.bwFrac):c.perHand?load/(cls.hands!=null?cls.hands:GAME.load.hands):load;
+ const step=incFor(b.exercise)||c.inc||1;
+ return {weight:Math.ceil(w/step-1e-9)*step,reps,tier:GAME.rank.tierFracs.indexOf(frac)}}
 /* The weekly streak. A week is kept when its training days (>= sessionMinSets working sets) reach weekPlan's need. The
    running week never breaks it. A missed week spends a shield if one is held (one per shieldEvery kept weeks in a row,
    at most shieldMax; spending one restarts that count), else the streak goes to 0. A week whose base has no gym day
@@ -126,8 +156,11 @@ function gameStreak(trainDays,first,today,push){
  if(!thisWeek){const p=weekPlan(today);thisWeek={done:0,need:p.need,planned:p.planned,kept:false}}
  return {weeks:streak,shields,thisWeek,history:weeks}}
 
-/* A strength class for an exercise (v196 fills it in: STD_BY_NAME / a custom exercise's `std`); none yet. */
-function gameClassFor(name){return null}
+/* v196: an exercise's strength class {top, bwFrac?, hands?, key}: the program's STD_BY_NAME, else a custom exercise's
+   `std`; null = not ranked (its PRs still count, on GAME.load's defaults). */
+function gameClassFor(name){const k=Object.prototype.hasOwnProperty.call(PROGRAM_STDS,name)?PROGRAM_STDS[name]:(userEx(name)||{}).std;
+ return k&&Object.prototype.hasOwnProperty.call(STRENGTH_CLASSES,k)?{...STRENGTH_CLASSES[k],key:k}:null}
+function regionRanks(src,today){return gameCompute(src,today).ranks}
 
 /* The exported readers. Each takes src = {log, bw, cardio} so the harness can pass fixtures. */
 function gameEvents(src,today){return gameCompute(src,today).events}

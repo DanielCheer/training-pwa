@@ -34,6 +34,15 @@ const LD_BY_NAME={
    LOAD_TYPES (a machine whose lever or sled weighs something) — keyed by exact exercise name, each a plate-loaded
    LD_BY_NAME exercise (sanityCheck). The card of a machine that starts above 0 says so. The demo has no plate machine. */
 const BASE_BY_NAME={};
+/* v196 (optional): the strength class (STRENGTH_CLASSES in app/config.js) each lift is ranked by on the Ranks card —
+   keyed by exact exercise name, each a LD_BY_NAME exercise with a weight an e1RM can use (sanityCheck). A lift left out
+   still earns its PRs; it just does not rank a region. */
+const STD_BY_NAME={
+ "Barbell Bench Press":"benchBar","Incline DB Press":"inclineDb","Seated DB Shoulder Press":"pressDb","Barbell Row":"rowBar",
+ "Pull-up":"pullupBw","Barbell Back Squat":"squatBar","Trap Bar Deadlift":"deadlift","Romanian Deadlift":"rdl",
+ "Barbell Hip Thrust":"hipThrust","Leg Extension":"legExt","Lying Hamstring Curl":"legCurl","Skull Crusher":"triExt",
+ "Cable Pushdown":"pushdown","Cable Crunch":"abCable"
+};
 
 /* Body-map regions (RG in app/diagrams.js) → the exercise `t` tags that work them. The exercise-swap
    picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. Every

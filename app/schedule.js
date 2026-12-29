@@ -29,11 +29,14 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','GOAL_STR','START','SEASON
 /* v193: OPTIONAL program globals — a data file may leave one out (an install whose files predate it) and the engine
    reads the documented default instead. Each is resolved ONCE, here, into its own engine binding; nothing else reads
    the raw name, so no caller needs a guard. BASE_BY_NAME {exerciseName: lb} = a plate-loaded exercise's starting
-   weight when it differs from its load type's `base` (a machine whose lever weighs 15 lb), checked in sanityCheck. */
-const DATA_OPTIONAL={BASE_BY_NAME:{}};
+   weight when it differs from its load type's `base` (a machine whose lever weighs 15 lb), checked in sanityCheck.
+   v196: STD_BY_NAME {exerciseName: strength class} = the STRENGTH_CLASSES key (app/config.js) a lift is ranked by on
+   the Ranks card (app/game.js regionRanks); a custom exercise names its own in `std`. */
+const DATA_OPTIONAL={BASE_BY_NAME:{},STD_BY_NAME:{}};
 function dataOptional(n){let v;try{v=(0,eval)('typeof '+n)==='undefined'?undefined:(0,eval)(n)}catch(e){v=undefined}
  return v===undefined?DATA_OPTIONAL[n]:v}
 const PROGRAM_BASES=dataOptional('BASE_BY_NAME');
+const PROGRAM_STDS=dataOptional('STD_BY_NAME');
 
 /* v186: the programme's shape, DERIVED here from the data (PHW, each phase's `role`, HOLD_AT_ROLE) — a data file
    declares none of it. The Build phase is the one with role 'build' (it was a regex on the display name, so renaming
@@ -199,7 +202,7 @@ function programLibrary(){if(_progLib)return _progLib;const m=new Map();
  return _progLib=m}
 function exLibrary(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(_exLib&&_exLibRaw===raw)return _exLib;
  const m=new Map(programLibrary());
- loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,...(u.regions&&u.regions.length?{regions:u.regions}:{}),_user:true,...(u.hidden?{hidden:true}:{})})});
+ loadUserExercises().forEach(u=>{if(!m.has(u.n))m.set(u.n,{n:u.n,rx:[u.rx||''],t:[],region:u.region,...(u.regions&&u.regions.length?{regions:u.regions}:{}),...(u.std?{std:u.std}:{}),_user:true,...(u.hidden?{hidden:true}:{})})});
  _exLibRaw=raw;return _exLib=m}
 /* ── Custom exercises (v142) ───────────────────────────────────────────────
    DJ: "when adding the quick swap, allow me to create a new exercise if not listed". dj-user-exercises =
@@ -225,14 +228,21 @@ function validUserExercise(x,taken){
    if(!Object.prototype.hasOwnProperty.call(MUSCLE_GROUPS,r))return '"'+r+'" is not a muscle on the body map';
    if(r===x.region)return 'the main muscle is not also one of the others';
    if(x.regions.indexOf(r)!==i)return 'each other muscle once'}}
+ if(x.std!=null&&stdProblem(x.std,x.ld))return stdProblem(x.std,x.ld); // v196: optional strength class (the Ranks card)
  if(x.rx!=null&&!(typeof x.rx=='string'&&x.rx.length<=60&&USER_EX_RX_RX.test(x.rx)))return 'the sets × reps note can be up to 60 characters, without quotes, backslashes or < > &';
  if(x.hidden!=null&&typeof x.hidden!='boolean')return 'hidden must be true or false';
  if(x.edited!=null&&typeof x.edited!='string')return 'edited must be a time (text)';
  return null}
+/* v196: why a strength class cannot rank an exercise of load type `ld` (null = it can): it must be a STRENGTH_CLASSES key,
+   and the lift must have a weight an e1RM can use (not a timed hold, not a height). sanityCheck (STD_BY_NAME) and
+   validUserExercise (a custom exercise's `std`) both ask it. */
+function stdProblem(std,ld){if(typeof std!='string'||!Object.prototype.hasOwnProperty.call(STRENGTH_CLASSES,std))return '"'+std+'" is not a strength class ('+Object.keys(STRENGTH_CLASSES).join(', ')+')';
+ const c=LOAD_TYPES[ld]||{};if(c.effort==='sec'||(c.unit!=null&&c.unit!=='lb'))return 'a '+(c.effort==='sec'?'timed hold':'lift logged in '+(c.unit==='in'?'inches':c.unit))+' has no strength class (no e1RM)';
+ return null}
 /* One stored row from its fields: an empty rx note or an empty list of other muscles is left out (anything else is kept
    as given, so the validator sees it). */
 function userExRow(x){return {n:x.n,ld:x.ld,region:x.region,...(x.regions!=null&&!(Array.isArray(x.regions)&&!x.regions.length)?{regions:x.regions}:{}),
- ...(x.rx!=null&&x.rx!==''?{rx:x.rx}:{}),at:x.at,...(x.edited!=null?{edited:x.edited}:{}),...(x.hidden!=null?{hidden:x.hidden}:{})}}
+ ...(x.rx!=null&&x.rx!==''?{rx:x.rx}:{}),...(x.std!=null?{std:x.std}:{}),at:x.at,...(x.edited!=null?{edited:x.edited}:{}),...(x.hidden!=null?{hidden:x.hidden}:{})}}
 let _userExRaw=null,_userEx=[],_userExAt=new Map(); // _userExAt: name -> index of the row the loader took in the stored list
 function loadUserExercises(){const raw=localStorage.getItem(USER_EX_KEY)||'';if(raw===_userExRaw)return _userEx;
  _userExRaw=raw;_userEx=[];_userExAt=new Map();if(!raw)return _userEx;
@@ -274,7 +284,7 @@ function saveUserExercises(rows){if(!rows.length)return true;
    -> null, or why it was refused (nothing written). Sets already logged keep the load type they were logged with. */
 function updateUserExercise(name,f){loadUserExercises();const i=_userExAt.get(name),raw=readList(USER_EX_KEY);
  if(i==null||!raw[i]||raw[i].n!==name)return '"'+name+'" is not one of your exercises';
- const old=raw[i],row=userExRow({n:name,ld:f.ld,region:f.region,regions:f.regions,rx:f.rx,at:old.at,edited:new Date().toISOString(),hidden:old.hidden});
+ const old=raw[i],row=userExRow({n:name,ld:f.ld,region:f.region,regions:f.regions,rx:f.rx,std:f.std!==undefined?f.std:old.std,at:old.at,edited:new Date().toISOString(),hidden:old.hidden}); // v196: an edit that names no std keeps it; std null clears it
  const why=validUserExercise(row,[...exLibrary().keys()].filter(k=>k!==name));if(why)return why;
  raw[i]=row;return lsSet(USER_EX_KEY,JSON.stringify(raw))?null:'it could not be saved (storage full)'}
 /* Body-map regions (MUSCLE_GROUPS, data/program.js) an exercise's `t` tags fall in; its primary region is
@@ -542,6 +552,11 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
   if(!t)cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');
   else if(!(LOAD_TYPES[t]&&LOAD_TYPES[t].plates))cfgFail(w+' is loaded as "'+t+'", which takes no plates — only a plate-loaded exercise has a starting weight.');
   if(!(typeof lb=='number'&&isFinite(lb)&&lb>=0&&lb<=BASE_MAX))cfgFail(w+' must be a weight from 0 to '+BASE_MAX+' lb (got '+JSON.stringify(lb)+').')});
+ // v196: STD_BY_NAME — each entry a program exercise (LD_BY_NAME) with a load an e1RM can use, its value a STRENGTH_CLASSES key
+ if(!PROGRAM_STDS||typeof PROGRAM_STDS!='object'||Array.isArray(PROGRAM_STDS))cfgFail('STD_BY_NAME must be an object {exerciseName: strength class}, or left out.');
+ else Object.entries(PROGRAM_STDS).forEach(([n,k])=>{const t=LD_BY_NAME[n],w='STD_BY_NAME "'+n+'"';
+  if(!t){cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');return}
+  const why=stdProblem(k,t);if(why)cfgFail(w+': '+why+'.')});
  // v176: every program exercise has a load type, so LD_BY_NAME (+ the custom exercises) IS the library a set is checked
  // against, on the phone and by inbox.py (which reads LD_BY_NAME from the program file)
  [...programLibrary().keys()].forEach(n=>{if(!LD_BY_NAME[n])cfgFail('The program exercise "'+n+'" has no load type in LD_BY_NAME — a set logged under it would be refused.')});

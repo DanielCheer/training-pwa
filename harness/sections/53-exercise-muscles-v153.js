@@ -13,7 +13,7 @@ const probe=`(function(){var R={};var T=localDayKey(),wd=wdKeyOf(T),Y=fmtDayKey(
  var J=function(x){return JSON.parse(JSON.stringify(x))},U=function(){return JSON.parse(localStorage.getItem('dj-user-exercises')||'[]')};
  R.rg=RG.deltR;R.label=RG_LABELS.deltR;R.mg=MUSCLE_GROUPS.deltR;R.missing=Object.keys(RG).filter(function(r){return !(r in MUSCLE_GROUPS)});
  R.rearIn=Object.keys(MUSCLE_GROUPS).filter(function(r){return MUSCLE_GROUPS[r].indexOf('Rear delts')>=0});
- R.svgBack=(bodySVG(1,['deltR']).match(/class="rg hot"/g)||[]).length;R.svgFront=(bodySVG(0,['deltR']).match(/class="rg hot"/g)||[]).length;
+ R.svgBack=(bodySVG(1,dayMapCls(['deltR'],[])).match(/class="rg hot"/g)||[]).length;R.svgFront=(bodySVG(0,dayMapCls(['deltR'],[])).match(/class="rg hot"/g)||[]).length; // v196: bodySVG(view, clsFor)
  var found=null,tryDay=function(){var D=dayObj(wd);for(var s in D.secs){var l=D.secs[s]||[];for(var i=0;i<l.length;i++)if(l[i]&&exLibrary().has(l[i].n)&&primaryRegion(l[i].n)&&!isTimed(l[i].n))return {sec:s,i:i,n:l[i].n}}return null};
  found=tryDay();if(!found)for(var g=0;g<GYM_SESSIONS.length&&!found;g++){setGymSession(GYM_SESSIONS[g].id);found=tryDay();if(!found)setGymSession('')}
  R.found=found;if(!found)return R;

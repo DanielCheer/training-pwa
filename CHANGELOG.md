@@ -2,6 +2,15 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v196
+
+- The game layer, part 2: **strength ranks** and a **Ranks card** on Home after the Goal card. Each of the 15 body-map regions has a tier — Raw, Ore, Cast, Wrought, Tempered, Forged, Masterwork — from its best all-time estimated 1RM ÷ the bodyweight at the time of that set ÷ its lift's class `top` (tier i at `top × GAME.rank.tierFracs[i]`). The two figures are filled by tier (one bronze hue, paper to deep bronze; the top tier has a second outline), the legend names the tiers, and the figure's label reads every region's tier. One row per region: the tier in words, a bar to the next tier, the set that drives it ("via" a lift that also works it when no primary lift is classed), the next tier's weight × 5 at today's bodyweight, and when it was last trained. Regions with no classed lift logged are Unranked (named, the neutral shade), never the lowest tier.
+- Ranks never go down (all-time best). A `TARGETS` hold on the driving lift (or on every classed lift of the region) shows "On hold: <reason> — rank kept" and no next-tier weight.
+- Config: `STRENGTH_CLASSES` (the plan's starting table, a game calibration, not population data — the card says so), `RANK_TIERS`, `GAME.rank.tierFracs`, all checked at load. Program data: the optional global `STD_BY_NAME` (`{exercise: class}`, sanityCheck: a program lift with a weight an e1RM can use, a known class); the demo maps its 14 lifts. A custom exercise carries an optional `std`, set by an `exercise-update` inbox entry (`std`, `null` clears it; `inbox.py` accepts it) and kept by an in-app edit.
+- `bodySVG(view, clsFor)`: the day map passes its main / also lists as a function (same markup, checked against the old code); the rank map passes the tiers.
+- Docs: design decision "Ranks never go down; a hold hides the next-tier number"; data contract (`STD_BY_NAME`, `std`); agent contracts (`exercise-update.std`).
+- Tests: harness P81 (fails on v195: no ranks), P53 follows the new `bodySVG` call; pytest inbox `std` cases; private section 59 pins the owner's 15 regions. Snapshots unchanged on both data sets. Evidence: `docs/verification/v195-v199.md`.
+
 ## v195
 
 - The game layer, part 1 ("The Forge", plan v194-game-3d, owner's go-ahead 12/29): a **Progress card** on Home under the hero — a level medallion, the XP bar ("806 / 831 XP to Level 13"), the weekly streak with its shields and a small ember that brightens per kept week, this week's training days against what keeps the week, the PR count and this week's XP. Tapping it opens the XP ledger: the last 20 events, each saying why it was earned.
