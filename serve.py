@@ -209,18 +209,18 @@ _fill_last = 0.0
 
 UPLOAD_PAGE = b"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="color-scheme" content="light"><meta name="theme-color" content="#F3EEE4">
+<meta name="color-scheme" content="light"><meta name="theme-color" content="#E8EDF3">
 <title>Send files to the PC</title><style>
-/* v173: the app's palette (styles.css :root, light only); tests/test_upload_page.py keeps every colour here a
+/* v173: the app's palette (styles.css :root, the light values until v218); tests/test_upload_page.py keeps every colour here a
    value of a styles.css token */
 *,*::before,*::after{touch-action:pan-x pan-y}
-body{background:#F3EEE4;color:#2A2520;font-family:-apple-system,system-ui,sans-serif;padding:24px 16px;max-width:520px;margin:0 auto}
-h1{font-size:20px;margin-bottom:4px}p{color:#5F574D;font-size:13px;line-height:1.5;margin-bottom:16px}
+body{background:#E8EDF3;color:#0F131A;font-family:-apple-system,system-ui,sans-serif;padding:24px 16px;max-width:520px;margin:0 auto}
+h1{font-size:20px;margin-bottom:4px}p{color:#3D4654;font-size:13px;line-height:1.5;margin-bottom:16px}
 input[type=file]{display:none}
-label{display:flex;align-items:center;justify-content:center;min-height:46px;background:#7A5426;color:#FFFDF8;font-weight:800;border-radius:10px;font-size:15px;margin-bottom:14px}
-.f{background:#FBF8F2;border:1px solid #DDD3C2;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;overflow-wrap:anywhere}
-.bar{height:6px;background:#E0D7C7;border-radius:3px;margin-top:7px}.fill{height:100%;background:#7A5426;border-radius:3px;width:0%}
-.done{color:#3F6B2A;font-weight:700}.err{color:#9A1F3D;font-weight:700}</style></head><body>
+label{display:flex;align-items:center;justify-content:center;min-height:46px;background:#0A56C8;color:#FFFFFF;font-weight:800;border-radius:10px;font-size:15px;margin-bottom:14px}
+.f{background:#FFFFFF;border:1px solid #D5DCE6;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;overflow-wrap:anywhere}
+.bar{height:6px;background:#D5DCE6;border-radius:3px;margin-top:7px}.fill{height:100%;background:#0A56C8;border-radius:3px;width:0%}
+.done{color:#1F6B3A;font-weight:700}.err{color:#A3193B;font-weight:700}</style></head><body>
 <h1 id="ttl">Send files to the PC</h1>
 <p id="formfor" hidden></p>
 <p>Pick the videos - they upload <b>one at a time</b>, straight to the machine that serves this app over your own tailnet, and <b>auto-retry</b> if your wifi hiccups. Keep this page open until every file says saved.</p>

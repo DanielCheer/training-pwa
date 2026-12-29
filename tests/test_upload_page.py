@@ -21,9 +21,10 @@ CSS = PAGE[PAGE.index('<style>') + 7:PAGE.index('</style>')]
 
 
 def root_tokens():
+    """The tokens with a plain colour in light mode (v207: light-dark(light, dark); the page is light only until v218)."""
     css = (REPO / 'styles.css').read_text(encoding='utf-8')
-    root = css[css.index(':root{'):css.index('}', css.index(':root{'))]
-    return {m.group(1): m.group(2).upper() for m in re.finditer(r'--([a-z0-9-]+):\s*(#[0-9A-Fa-f]{6})\b', root)}
+    root = css[css.index(':root{'):css.index('\n}', css.index(':root{'))]
+    return {m.group(1): m.group(2).upper() for m in re.finditer(r'--([a-z0-9-]+):\s*(?:light-dark\()?(#[0-9A-Fa-f]{6})\b', root)}
 
 
 def rules():
@@ -55,7 +56,7 @@ def test_every_colour_is_a_theme_token_value():
     used = {h.upper() for h in re.findall(r'#[0-9A-Fa-f]{6}\b', PAGE)}
     assert used, 'the page names its colours'
     assert used <= values, 'colours on the upload page that are not a styles.css token value: %s' % sorted(used - values)
-    assert re.search(r'<meta name="theme-color" content="%s">' % root_tokens()['bg'], PAGE, re.I)
+    assert re.search(r'<meta name="theme-color" content="%s">' % root_tokens()['ground'], PAGE, re.I)
     assert '<meta name="color-scheme" content="light">' in PAGE
 
 

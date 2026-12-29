@@ -154,7 +154,7 @@ function renderFoodLog(){
   const thumb=e.photo
    ?`<img src="${e.photo}" onerror="this.style.display='none'" onclick="event.stopPropagation();playImg('${e.photo}')" style="${tstyle}">`
    :e.photoQueued||_localThumbs.has(e.id)
-   ?`<img data-qid="${e.id}" alt="⏳" style="${tstyle};background:var(--card2);border:1px dashed var(--ye)">`
+   ?`<img data-qid="${e.id}" alt="⏳" style="${tstyle};background:var(--well);border:1px dashed var(--ye)">`
    :`<button onclick="event.stopPropagation();pickFoodPhoto('${e.id}')" title="Add a photo" aria-label="Add a photo" class="iconbtn" style="margin-right:9px">📷</button>`;
   const ds=e.pending&&!sameDraftInputs(e)?dskip(e):null;
   const draftTxt=!e.pending?'':sameDraftInputs(e)
@@ -187,7 +187,7 @@ function mealLabel(e){return e.n||(inMealGroup(e)?'Photo '+(e.gi+1)+' of '+e.gn:
 const GD_SHOW=60;
 function mealGroupNote(e){if(!(e.pending&&inMealGroup(e)&&typeof e.gd=='string'&&e.gd))return '';
  const t=e.gd.length>GD_SHOW?e.gd.slice(0,GD_SHOW-1)+'…':e.gd;return `<span class="small" style="display:block;color:var(--mu)">“${escHtml(t)}”</span>`}
-const HIST_THUMB='width:34px;height:34px;border-radius:6px;object-fit:cover;flex:none;cursor:pointer;background:var(--card2)';
+const HIST_THUMB='width:34px;height:34px;border-radius:6px;object-fit:cover;flex:none;cursor:pointer;background:var(--well)';
 function fmtHistDate(d){try{return new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}catch(e){return d}}
 function renderMealHistory(){
  const el=$("mealHistory");if(!el)return;
@@ -206,7 +206,7 @@ function renderMealHistory(){
    :`${Math.round(e.kcal)} · ${Math.round(e.p)}P ${Math.round(e.c)}C ${Math.round(e.f)}F`;
   const rows=items.map(e=>`<div class="small" style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--bd)"><span style="flex:1;display:flex;align-items:center;gap:8px">${e.photo?`<img src="${e.photo}" alt="" onerror="this.style.display='none'" onclick="playImg('${e.photo}')" style="${HIST_THUMB}">`:e.photoQueued?`<img data-qid="${e.id}" alt="" style="${HIST_THUMB};border:1px dashed var(--ye)">`:''}<span>${escHtml(mealLabel(e))}${mealGroupNote(e)}${draftCompareHtml(e)}${mealDayNoteHtml(e)}${redateHtml(e,d)}</span></span><span style="color:var(--mu);white-space:nowrap">${rowR(e)}</span></div>`).join('');
   const notes=[t.draft.n?`≈ includes ${t.draft.n} estimate${t.draft.n==1?'':'s'}: ${escHtml(t.est.map(x=>x.label).join(', '))}`:'',unk?`${unk} not counted: ${escHtml(t.unknown.map(x=>x.label).join(', '))}`:''].filter(Boolean);
-  return `<details${histOpenAttrs('meal',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${ap}${Math.round(P.kcal)} kcal · ${ap}${Math.round(P.p)}g P</span></summary>${notes.length?`<div class="small" style="margin-top:4px;color:var(--ye)">${notes.join(' · ')}</div>`:''}<div style="margin-top:6px">${rows}</div></details>`;
+  return `<details${histOpenAttrs('meal',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--well)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${d}</span></span><span style="font-size:12px;color:var(--or);font-weight:800;white-space:nowrap">${localStorage.getItem('dj-day-confirmed-'+d)?'<span style="color:var(--gr)">✓ </span>':''}${ap}${Math.round(P.kcal)} kcal · ${ap}${Math.round(P.p)}g P</span></summary>${notes.length?`<div class="small" style="margin-top:4px;color:var(--ye)">${notes.join(' · ')}</div>`:''}<div style="margin-top:6px">${rows}</div></details>`;
  }).join('');
  hydrateQueuedThumbs(el);
 }

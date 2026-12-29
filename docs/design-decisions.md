@@ -296,3 +296,39 @@ the owner's own sets (re-tune `FORM_PATTERNS` from his first real checks).
 exactly what was measured; it is an extra and never holds back the numbers. The post-workout summary reads the day's
 checks from the mirror (`dj-formchecks`), not from the phone's workout context: the context is written at a set or at
 End Workout, and a check that lands after the last set would otherwise be missing from it; one source, no copy.
+
+## See-through cards on a ground we draw (v207, owner's call 2026-12-29)
+
+**Context.** The owner turned down the beige theme and chose "glass everywhere" from side-by-side mockups, with the
+readability argument against it in front of them. Apple's own guidance keeps glass out of the content layer, because
+nobody can promise contrast over unknown content.
+
+**Decision.** A card is a see-through fill with **no blur**, and one invariant makes it safe: a card only ever sits on the
+ground, and the ground is ours — one fixed element, three soft gradients, four token colours. So the worst case of any ink
+is the card laid over one of those four colours, and the harness computes all of them: 13 inks, 2 modes, 3 accents, 3 glass
+settings (section 62), then every (ink, surface) pair the app renders (section 91). What the invariant costs is written as
+rules: a panel inside a card is a *well* (a second light fill that always moves away from the ink), never a second card;
+text straight on the ground is `--tx` or `--mu` only; inputs, call-outs, warnings and filled buttons are opaque; the
+ground's gradients may name nothing but the four ground tokens.
+
+**Why no blur on cards.** A backdrop blur is paid on every frame of a scroll, per card. A see-through fill costs what an
+opaque one costs. The softness is in the ground, drawn once on its own layer.
+
+**Solid is a whole theme, not a degraded one.** The same tokens re-valued (opaque cards on a plain ground). The Glass
+setting, Increase Contrast and Reduce Transparency all arrive at the one attribute `data-glass="solid"`
+(`app/theme.js`), so there is one block of values and no second copy. Safari does not report Reduce Transparency, which is
+why it is also a setting.
+
+## Light and dark, following the phone; three blues (v207, reverses v169's "light only")
+
+**Decision.** Both modes, chosen by the phone's own setting, with an override (`dj-ui`, the Settings sheet in v209). Each
+token holds both values side by side with `light-dark()`, so there is one definition per token and no second theme file.
+The accent is one of three blues (Deep, the default; Bright; Ice): each is a small set (`--accent` as text,
+`--accent-fill` as a fill, `--on-accent`, press, tint, line), because one colour cannot do every job on a see-through card.
+The ground does not follow the accent.
+
+**Why.** The gym is bright and the couch at night is not, and the phone already knows which is which. v169 chose light only
+because the paper look had no dark form; this one does.
+
+**Cost.** Six palettes to hold to contrast instead of one, which is why the matrix is a function run per environment.
+`light-dark()` needs Safari 17.5; on an older iPhone the app would fall back to the browser's plain black on white.

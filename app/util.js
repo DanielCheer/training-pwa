@@ -17,4 +17,5 @@ function cssColor(token){
  if(!getComputedStyle(document.documentElement).getPropertyValue(token).trim())return null; // undefined: var() would silently inherit
  if(!_colorProbe){_colorProbe=document.createElement('i');_colorProbe.hidden=true;document.body.appendChild(_colorProbe)}
  _colorProbe.style.color='var('+token+')';
- return getComputedStyle(_colorProbe).color||null}
+ const c=getComputedStyle(_colorProbe).color,mix=c.match(/^color\(srgb ([0-9.e-]+) ([0-9.e-]+) ([0-9.e-]+)\)$/); // how a browser prints a color-mix()
+ return mix?'rgb'+'('+mix.slice(1).map(x=>Math.round(x*255)).join(', ')+')':c||null}

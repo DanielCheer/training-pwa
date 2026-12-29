@@ -22,7 +22,7 @@ bad() { echo "FAIL: $*"; fail=1; }
 EXPECTED='^(\.gitattributes|\.gitignore|\.github/workflows/(ci|pages)\.yml|CHANGELOG\.md|LICENSE|README\.md'
 EXPECTED+='|index\.html|styles\.css|sw\.js|manifest\.json|app/[a-z][a-z0-9]*\.js|data/(profile|program|overrides|seed)\.js'
 EXPECTED+='|icons/[a-z0-9-]+\.png|docs/[a-z-]+\.md|docs/img/[a-z-]+\.png|docs/verification/v[0-9]+-v[0-9]+\.md'
-EXPECTED+='|harness/harness\.js|harness/draft-calibration\.py|harness/baseline/demo\.json|harness/sections/[0-9]{2}-[a-z0-9-]+\.js'
+EXPECTED+='|harness/(harness|dom|theme)\.js|harness/draft-calibration\.py|harness/baseline/demo\.json|harness/sections/[0-9]{2}-[a-z0-9-]+\.js'
 EXPECTED+='|tests/(conftest|test_[a-z0-9_]+)\.py|tools/(precommit-pii|audit-public)\.sh|tools/(device-pin|check-claude-sandbox)\.py|tools/hooks/pre-commit'
 # v200: the 3D form demos' vendored code, licences and pin (the asset pack, vendor/form3d/data/, is gitignored and forbidden)
 EXPECTED+='|vendor/form3d/(player/[a-z]+\.js|three/(three\.core|three\.module|OrbitControls)\.js|LICENSE-[a-z0-9]+\.txt|pin\.json|README\.md)|tools/form3d-(fetch\.py|vendor\.mjs)'

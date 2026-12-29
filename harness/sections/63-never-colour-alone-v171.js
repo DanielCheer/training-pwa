@@ -1,5 +1,5 @@
-/* Public harness section — v171: never colour alone. The Bronze accent sits close to the muted text and to the
-   olive caution ink, so every coloured mark must carry its meaning in words or form as well:
+/* Public harness section — v171: never colour alone. An accent can sit close to the muted text and to the
+   caution ink, so every coloured mark must carry its meaning in words or form as well:
    - every flag renders a word, in a bordered pill; every bar has a text label and a text value;
    - a warm-up row has its tint AND a dashed edge AND a left rule AND the words "Warm-up" and "not counted";
    - a drop row is indented under a rule and says "↘ Drop";

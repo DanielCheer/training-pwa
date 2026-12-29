@@ -7,13 +7,18 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Training">
-<meta name="theme-color" content="#F3EEE4">
-<meta name="color-scheme" content="light">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#E8EDF3">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0D13">
+<meta name="color-scheme" content="light dark">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <title>Training</title>
 <link rel="stylesheet" href="styles.css">
+<!-- in the head so data-theme / data-glass / data-accent are set before the first paint (app/theme.js) -->
+<script src="app/config.js"></script>
+<script src="app/store.js"></script>
+<script src="app/theme.js"></script>
 </head>
 <body>
 
@@ -219,8 +224,6 @@
   <button id="navMoney" style="display:none" data-page="money" onclick="nav('money',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/><path d="M6 6l9-3 2 3"/></svg>Money</button>
 </nav>
 
-<script src="app/config.js"></script>
-<script src="app/store.js"></script>
 <script src="app/util.js"></script>
 <script src="data/profile.js"></script>
 <script src="data/program.js"></script>

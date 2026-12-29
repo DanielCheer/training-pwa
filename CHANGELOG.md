@@ -2,6 +2,18 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v207
+
+- Glass redesign, step 2: **the new look**. See-through cards over a soft coloured ground (three out-of-focus plates: blue, coral, sand), in **light and dark, following the phone**. The beige theme, the serif titles and the bronze accent are gone.
+- **The ground** is one fixed element on its own layer: CSS gradients of four token colours, no image, no filter, no blur, never repainted while the page scrolls.
+- **Cards have no blur either**: a see-through white (light) or slate (dark) fill at 72%, a bright hairline and top edge. A panel inside a card (the set log, the swap picker, stat boxes, a history day) is a *well*, a lighter second fill; logged sets, meals and weigh-ins are rows under a hairline instead of boxes in boxes. Inputs, buttons, warnings and call-outs stay solid.
+- **Three blues** exist as token sets (Deep, the default; Bright; Ice) and a **Solid** theme (opaque cards on a plain ground); Increase Contrast switches to Solid with strong borders by itself. The switches come with the Settings sheet (v209); until then the app reads `dj-ui` (`app/theme.js`, new, in `<head>` so the first paint is already right) and finds the defaults.
+- The body map and the strength-rank ramp are mixed from the live accent (`color-mix`), so they follow it. The share card and the 3D muscle colour take the mode in force.
+- Fixed on the way: the Money tab's "couldn't read the budget sheet" line stood outside every card (caution ink straight on the page); it is in the first card now. A removed exercise's row is struck through and muted, not faded. The section notes' three-line hint is no longer cut off.
+- The upload page takes the new light palette (values only; it shows after the next serve.py restart, which this version does not need).
+- Design decisions: "See-through cards on a ground we draw", "Light and dark, following the phone; three blues" (reverses v169's light only).
+- Tests: harness P62 rebuilt (18 environments: 2 modes × 3 accents × Regular / Solid / Increase Contrast; the lowest text pair is printed), new P91 (the ground, what stands on it, every rendered ink-on-surface pair, `app/theme.js`) on two small readers, `harness/theme.js` and `harness/dom.js`; both sections fail on v206. Snapshots unchanged. Evidence: `docs/verification/v206-v208.md`.
+
 ## v206
 
 - Glass redesign (plan-v206), step 1: **groundwork, nothing looks different.** The accent's tokens are named for their job: `--cy`, `--cy-press`, `--cy-tint`, `--cy-line` (cyan in the first theme, bronze since) are `--accent`, `--accent-press`, `--accent-tint`, `--accent-line` everywhere.

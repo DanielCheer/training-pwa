@@ -61,8 +61,7 @@ function moneyHTML(st,err,busy,today){
   return `<div class="mrow"><span>${escHtml(c.name)}</span><span><b style="color:${o?'var(--rd)':'var(--tx)'}">${fmtMoney(c.actual)}</b><span style="color:var(--mu)"> / ${fmtMoney(c.budget)}</span>${o?' <span class="over">over</span>':''}</span></div>`}).join('');
  const debts=(s.debts||[]).map(d=>`<div class="mrow"><span>${escHtml(d.name)}<br><span class="small">${d.rate!=null?d.rate+'% · ':''}${fmtMoney(d.monthly)}/mo${d.months!=null?' · '+escHtml(d.months)+(/^\d+$/.test(d.months)?' months left':''):''}</span></span><b>${fmtMoney(d.balance)}</b></div>`).join('');
  const warn=(s.errors||[]).length?`<div class="small" style="color:var(--ye);margin-top:6px">⚠ ${s.errors.length} sheet cell${s.errors.length==1?'':'s'} unreadable: ${escHtml(s.errors.join('; '))}</div>`:'';
- return `${errLine}
- <div class="card">${asOf}
+ return `<div class="card">${errLine}${asOf}
   <div class="stitle" style="color:var(--gr)">Left this month</div>
   <div style="font-size:30px;font-weight:800;color:${left!=null&&left<0?'var(--rd)':'var(--gr)'}">${fmtMoney(left)}</div>
   <div class="small">${fmtMoney(s.income)} in · ${fmtMoney(s.spent)} spent</div>${warn}</div>

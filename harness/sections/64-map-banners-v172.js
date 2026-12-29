@@ -32,7 +32,7 @@ ok(R.cfg&&R.cfg.cls==='banner cfgfail'&&!R.cfg.css&&/CONFIG ERROR: test/.test(R.
 ok(!/class="mcal-d[^"]*"[^>]*style=/.test(R.cal)&&/class="mcal-d off spent" data-d="2026-11-02"><b>2<\/b><span>!\$12<\/span>/.test(R.cal)&&/class="mcal-d plan spent" data-d="2026-11-03"><b>3<\/b><span>\$20<\/span>/.test(R.cal),'money calendar: marks are classes (no inline style); off-day spending carries a "!" as well as its colour');
 const css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
 const rule=sel=>[...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(m=>m[1].split(',').map(x=>x.trim()).includes(sel)).map(m=>m[2]).join(';');
-ok(/border-left:3px solid var\(--accent\)/.test(rule('.toast'))&&/background:var\(--accent\)/.test(rule('#tmr.run'))&&!/var\(--accent\)/.test(rule('#tmr').replace(/;?color:var\(--tx\)/,'')),'the toast\'s left rule and the running timer use the accent; the idle timer is paper');
+ok(/border-left:3px solid var\(--accent\)/.test(rule('.toast'))&&/background:var\(--accent-fill\)/.test(rule('#tmr.run'))&&!/var\(--accent\)/.test(rule('#tmr').replace(/;?color:var\(--tx\)/,'')),'the toast\'s left rule and the running timer use the accent; the idle timer is plain');
 {const px=(r,prop)=>{const m=r.match(new RegExp('(?:^|;)'+prop+':calc\\((\\d+)px \\+ env\\(safe-area-inset-bottom\\)\\)'));return m?+m[1]:null};
  const tb=px(rule('#tmr'),'bottom'),th=+((rule('#tmr').match(/min-height:(\d+)px/)||[])[1]||0),bp=px(rule('body'),'padding-bottom'),to=px(rule('.toast'),'bottom');
  ok(tb!=null&&bp!=null&&to!=null&&tb+th<=bp&&to>=tb+th,'the timer sits above the nav (and the home indicator); the page\'s last card scrolls clear of it; a toast shows above it (timer '+tb+'+'+th+', page end '+bp+', toast '+to+')')}

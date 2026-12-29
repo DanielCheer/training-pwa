@@ -775,7 +775,7 @@ function renderWorkoutHistory(){
   const dayLabel=sets[0].day?sets[0].day.toUpperCase():'';
   const cu=loadCustom(d),cuLabel=cu?' · '+escHtml(cu.name||'Custom workout'):''; // v146: that date's custom workout, by name
   const body=order.map(ex=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--bd)"><b style="color:var(--tx)">${escHtml(ex)}</b> <span style="color:var(--mu)">${byEx[ex].map(fmtSetShort).join(', ')}</span></div>`).join('');
-  return `<details${histOpenAttrs('workout',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--card2)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--accent);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
+  return `<details${histOpenAttrs('workout',d)} style="margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;padding:9px 11px;background:var(--well)"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;list-style:none"><span>${fmtHistDate(d)} <span style="color:var(--mu);font-weight:600;font-size:11px">${dayLabel} ${d}${cuLabel}</span></span><span style="color:var(--accent);font-weight:800;font-size:12px;white-space:nowrap">${setCountText(sets,'')}</span></summary><div style="margin-top:6px">${body}</div></details>`;
  }).join('');
 }
 /* ── Load-type aware set-logging form ──────────────────────────────────────
@@ -849,7 +849,7 @@ function platePanelInner(id,name){
  const eq=side.length
   ? `${base} ${c.lbl} ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
   : (c.dbl?'tap the plates on <b style="color:var(--tx)">ONE side</b> — ×2 loads the other for you':`${base} + plates`);
- return `<div style="background:var(--inset);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:7px">
+ return `<div style="border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:7px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">
    ${_baseEdit[id]?baseEditForm(id,name,c,base):`<span onclick="editBase('${id}')" style="font-size:11px;color:var(--mu);cursor:pointer;white-space:nowrap">${c.lbl}: <b style="color:var(--tx)">${base}</b> lb ✎</span>`}
    <span style="font-size:10px;color:var(--dim);white-space:nowrap">${c.dbl?'load 1 side · ×2':'single load'}</span>

@@ -253,7 +253,7 @@ function run(src,pinY,pinM,pinD,opts){
  const localStorage={getItem(k){return store.has(k)?store.get(k):null},setItem(k,v){store.set(k,String(v))},removeItem(k){store.delete(k)},key(i){return[...store.keys()][i]},get length(){return store.size}};
  const errors=[];
  const elMap={};
- const document={getElementById(id){return elMap[id]||(elMap[id]=makeEl(id))},querySelector(){return null},querySelectorAll(){return[]},createElement(t){return makeEl('_'+t)},createElementNS(ns,t){return makeEl('_'+t)},addEventListener(){},get body(){return elMap.__body||(elMap.__body=makeEl('__body'))}};
+ const document={getElementById(id){return elMap[id]||(elMap[id]=makeEl(id))},querySelector(){return null},querySelectorAll(){return[]},createElement(t){return makeEl('_'+t)},createElementNS(ns,t){return makeEl('_'+t)},addEventListener(){},get body(){return elMap.__body||(elMap.__body=makeEl('__body'))},get documentElement(){return elMap.__html||(elMap.__html=makeEl('__html'))}};
  const sandbox={
   document,localStorage,Date:PinnedDate,
   console:{log(){},warn(){},error(){errors.push([...arguments].join(' '))},info(){}},

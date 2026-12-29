@@ -4,11 +4,14 @@ The app has two halves that share no code and talk only through files and three 
 
 - **The PWA** (`index.html`, `styles.css`, `app/*.js`, `data/*.js`, `sw.js`, `manifest.json`): plain
   HTML/CSS/JS, no framework, no bundler, no dependencies. All state lives in the phone's `localStorage`
-  (plus IndexedDB for meal photos waiting to upload). It works with no network. The theme is the `:root`
-  block of `styles.css` and nothing else: every colour anywhere (CSS, markup, JS templates, data files) is a
-  `var(--token)` defined there (v168; harness section 62 enforces it). The theme is light only (v169: warm
-  paper, Bronze accent); section 62 also holds the contrast matrix and keeps the theme-color meta, both
-  manifests and `--bg` in step. No mark carries its meaning by colour alone (v171–v172, sections 63–64): a
+  (plus IndexedDB for meal photos waiting to upload). It works with no network. The theme is the token
+  blocks at the top of `styles.css` and nothing else: every colour anywhere (CSS, markup, JS templates, data files) is
+  a `var(--token)` defined there (v168; harness section 62 enforces it). v207: every token has a light and a dark value
+  (`light-dark()`, following the phone), three accents (`data-accent`) and a Solid theme (`data-glass`) re-value the
+  same tokens, and `app/theme.js` sets those attributes on `<html>` before the first paint. Cards are see-through over
+  a ground made of four token colours; section 62 holds the contrast matrix for every mode, accent and glass setting and
+  keeps the theme-color metas, both manifests and `--ground` in step, and section 91 checks on the rendered markup that
+  a card only ever sits on the ground (`harness/theme.js` reads the stylesheet, `harness/dom.js` the markup). No mark carries its meaning by colour alone (v171–v172, sections 63–64): a
   warm-up row says "not counted", a drop says "↘ Drop", the active tab has an indicator, off-day spending has a
   "!". The body map (`bodyMapHtml`, app/diagrams.js) has a third "also works" step only where the day holds
   secondary-muscle data (a custom exercise's `regions`, `mapAlso` in app/schedule.js), with a legend in words
@@ -63,6 +66,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 |---|---|
 | `app/config.js` | engine constants shared by every profile: load types, sections, nutrients, sync and draft timings, the inbox contract, `cfgFail`, `appBanner`. v187: every constant the PC scripts read too sits in ONE strict-JSON block, `SHARED` (between `/*SHARED-BEGIN*/` and `/*SHARED-END*/`), parsed by `food_common.load_shared()` and bound to its JS names in the same file; a Python copy of any other value is pinned by `tests/test_shared_constants.py` |
 | `app/store.js` | v174: the one storage module: `readList` / `readObj` (the owner's data), `readCache` (copies of PC state files), `keysWithPrefix`, `lsSet` (the one write), the per-render parse memo, and the quarantine of an unreadable value |
+| `app/theme.js` | v207: how the app looks: `dj-ui` (`uiPrefs`: appearance, glass, accent; an unknown value is the default) → `data-theme` / `data-glass` / `data-accent` on `<html>`; Increase Contrast and Reduce Transparency mean Solid. It loads in `<head>`, with `config.js` and `store.js` before it, so the first paint is already themed |
 | `app/util.js` | v189: the small helpers every module uses: `$`, `escHtml`, `escAttr`, `DATE_RX`, `validPlates`; v206 `cssColor` (a token's computed colour, for the 3D player and the share card's canvas) |
 | `data/profile.js` | the person: goal, daily targets, food list, supplement stack, branding, `SERVER` |
 | `data/program.js` | the program: block dates, phases, targets, base weeks (`BASE_EPOCHS`), gym sessions, the Why section |
@@ -153,6 +157,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-dayedit-<date>` | that date's day edits `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}` (v147): exercises added to a programmed day and cards removed from it, for that date only; removed when both lists are empty; never pruned. Sets logged on a removed card stay in the log, history, CSV and Sheet |
 | `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at, src?, srcId?}]` (v137; v157 `srcId` = the inbox entry that added the row), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
 | `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is quarantined (v174) |
+| `dj-ui` | v207: how the app looks `{theme: auto\|light\|dark, glass: regular\|solid, accent: deep\|bright\|ice}`; absent or unknown = the first of each. Read before the first paint with `readCache` (`app/theme.js`); nothing writes it until the Settings sheet (v209) |
 | `dj-corrupt-<key>-<ms>` | v174: the raw string of a stored value that could not be read, copied once before its key was quarantined (`app/store.js`); kept until the owner deletes it |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base (it wins over the program's `BASE_BY_NAME` and the load type's `base`: `baseFor`, v193), and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids` | the inbox ledger (v185: the Sheet sync's `dj-workout-log-synced` and `dj-food-synced-ids` are retired, with `dj-sheet-url`, by the `v185-retire-sheet-keys` migration; v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import; v175: the inbox ledger is `{id: day}`, compacted after `INBOX_LEDGER_KEEP_DAYS` once the entry left the inbox) |

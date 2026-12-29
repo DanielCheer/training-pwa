@@ -1,9 +1,8 @@
 /* Public harness section — accessibility basics that are easy to regress silently: zoom fixed by the owner's call (v192), every
    form field labelled (static markup AND what the engine renders), the done-circles are real checkboxes
-   that report their state, icon-only buttons are named, and the faint --dim text keeps >= 3:1 contrast
-   on the card background. v170: every interactive control's class gives it a >= 44 px target, the done circle
+   that report their state, and icon-only buttons are named (contrast is section 62's matrix). v170: every interactive control's class gives it a >= 44 px target, the done circle
    is 26 px with a 46 px hit area and fills with the accent when checked, and links / ghost buttons are underlined
-   (Bronze is too close to the muted text for colour alone). */
+   (never colour alone). */
 module.exports=({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P11. Accessibility ===');
 const html=fs.readFileSync(path.join(DIR,'index.html'),'utf8'),css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8');
@@ -31,12 +30,6 @@ ok(new RegExp('id="ex-'+n.probe.first+'"[\\s\\S]*?role="checkbox" aria-checked="
 const dels=all.match(/<button class="del"[^>]*>/g)||[];
 ok(dels.length>0&&dels.every(t=>/aria-label="[^"]+"/.test(t)),'every × delete button has an aria-label ('+dels.length+')');
 ok(/<button id="tmr"[^>]*aria-label="[^"]+"/.test(html)&&/aria-label="Close"[^>]*>✕/.test(html),'the rest timer and the lightbox ✕ are named');
-// contrast: --dim on BOTH card backgrounds (--card and the lighter --card2), WCAG relative luminance
-const v=k=>(css.match(new RegExp('--'+k+':\\s*(#[0-9A-Fa-f]{6})'))||[])[1];
-const L=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4));return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]};
-const cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};
-for(const bg of ['card','card2']){const ratio=cr(v('dim'),v(bg));
- ok(ratio>=3,'--dim '+v('dim')+' on --'+bg+' '+v(bg)+' = '+ratio.toFixed(2)+':1 (>= 3:1)')}
 // v170: 44 px targets, read from styles.css — the largest min-height/height (and min-width/width for icon
 // controls) any rule gives the selector
 const rules=[...css.replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m=>({sel:m[1].split(',').map(x=>x.trim()),d:m[2]}));
@@ -48,7 +41,7 @@ const narrow=WIDE.filter(c=>px(c,['min-width','width'])<44).map(c=>c+' '+px(c,['
 ok(!short.length&&!narrow.length,'v170: '+TALL.length+' interactive classes are >= 44 px tall, '+WIDE.length+' icon controls >= 44 px wide'+(short.length||narrow.length?' — '+[...short,...narrow].join(', '):''));
 const chkW=px('.chk',['width']),hit=(css.match(/\.chk::after\{[^}]*inset:\s*-([0-9.]+)px/)||[])[1];
 ok(chkW>=24&&chkW<=28&&hit&&chkW+2*hit>=44,'v170: the done circle is '+chkW+' px with a '+(hit?chkW+2*hit:'no')+' px hit area (::after)');
-ok(/\.chk\.on\{[^}]*background:var\(--accent\)/.test(css)&&/\.chk\{[^}]*border:2px solid var\(--bd-strong\)/.test(css)&&/\.chk\{[^}]*color:var\(--on-accent\)/.test(css),'v170: unchecked ring --bd-strong, checked fill --accent with an --on-accent tick');
+ok(/\.chk\.on\{[^}]*background:var\(--accent-fill\)/.test(css)&&/\.chk\{[^}]*border:2px solid var\(--bd-strong\)/.test(css)&&/\.chk\{[^}]*color:var\(--on-accent\)/.test(css),'v170: unchecked ring --bd-strong, checked fill --accent-fill with an --on-accent tick');
 const ul=sel=>rules.some(r=>r.sel.includes(sel)&&/text-decoration:underline/.test(r.d))&&rules.some(r=>r.sel.includes(sel)&&/font-weight:700/.test(r.d));
 ok(ul('a')&&ul('.btn.ghost')&&ul('.linkbtn'),'v170: links, .btn.ghost and .linkbtn are underlined at weight 700');
 // every button the engine renders carries a sized class (segmented rows and the nav are v171's)
