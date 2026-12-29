@@ -47,13 +47,13 @@ or the install prompt (Android).
 `serve-access.log` gets one line per request (trimmed to its newest half past 400 KB), which is how you
 answer "did the phone fetch the new `sw.js`?".
 
-## The watchdog
+## The keeper
 
-`server-watchdog.py` keeps the services up. Run it once to check, or in a loop:
+`server-keeper.py` keeps the services up. Run it once to check, or in a loop:
 
 ```bash
-python server-watchdog.py          # one check, then exit
-pythonw server-watchdog.py --loop  # every 5 minutes, forever
+python server-keeper.py          # one check, then exit
+pythonw server-keeper.py --loop  # every 5 minutes, forever
 ```
 
 On Windows a small launcher in the user's Startup folder starts the loop at login, so the server comes
@@ -65,7 +65,7 @@ It supervises a list of services (`services()`):
 - `serve.py` on its port.
 - A **separate Ollama instance** (`ollama-draft`) on `127.0.0.1:11435` for the local drafts. v188: the ports are
   `private/server.json` `"ports": {"serve": 8000, "draft": 11435}` and the draft model `"draftModel"` (each optional;
-  the defaults are these values and `qwen3.8-27b-local`); a malformed entry is `FAULT ports-config` in the watchdog
+  the defaults are these values and `qwen3.8-27b-local`); a malformed entry is `FAULT ports-config` in the keeper
   (nothing starts), an exit with the reason from `serve.py`, and `config-error` in `draft-food.py`. Its GPU is
   `private/server.json` `draftGpu`: `{"uuid": "GPU-…", "name": "<as nvidia-smi prints it>", "pciId":
   "0000:2b:00.0", "minFreeMiB": N}` (pciId in the form Ollama's log uses; minFreeMiB = the free VRAM a
@@ -73,14 +73,14 @@ It supervises a list of services (`services()`):
   malformed config, or an nvidia-smi row that doesn't match it, is `FAULT gpu-config` and nothing starts;
   there is no default card. The instance is started with `CUDA_VISIBLE_DEVICES=<uuid>` (Vulkan disabled,
   which would otherwise expose other cards), below-normal priority and a short `OLLAMA_KEEP_ALIVE`
-  backstop. After every start the watchdog reads the instance's log and requires exactly one `inference
+  backstop. After every start the keeper reads the instance's log and requires exactly one `inference
   compute` device with the configured name and pci_id (`gpu ok` line); anything else is logged as `FAULT
   gpu-placement` and the instance is killed (fails closed). The owner's own Ollama on the default port is
   never touched. To move the drafts to another card: edit `draftGpu`, stop the :11435 instance, run
-  `python server-watchdog.py` once, and check the log for the `gpu ok` line.
+  `python server-keeper.py` once, and check the log for the `gpu ok` line.
 
-`server-watchdog.log` gets a line for every fault or restart and one `ok` heartbeat per day, so a quiet log
-still proves the watchdog is alive.
+`server-keeper.log` gets a line for every fault or restart and one `ok` heartbeat per day, so a quiet log
+still proves the keeper is alive.
 
 ## Scheduled meal count
 
@@ -226,7 +226,7 @@ python inbox.py add '<entry JSON>'
 | `summary.off` | no post-workout summary is started (queued workouts wait) |
 | `car.off` | no gas fill or odometer entry is read or posted (entries wait on the phone) |
 | `form.off` | v204: no form check runs, and a form upload is refused (`503 form-off`) |
-| `draft.off` | no drafts are spawned, and the watchdog stops (re)starting the model server, freeing its memory |
+| `draft.off` | no drafts are spawned, and the keeper stops (re)starting the model server, freeing its memory |
 
 ## Logs and state
 
@@ -234,8 +234,8 @@ python inbox.py add '<entry JSON>'
 |---|---|---|
 | `serve-access.log` | serve.py | one line per request |
 | `serve-error.log` | serve.py | v155: what the server could not do without failing the request (a dated snapshot, the `.prev` rotation); v178: also a failed access-log write, a failed upload, and every `421` (the refused `Host`) |
-| `server-watchdog.log` | watchdog | faults, restarts, daily heartbeat |
-| `ollama-draft.log` | the model server | its own log, rotated at 5 MB (the watchdog reads it for the GPU check); `ollama-3070.log` is the pre-v132 one |
+| `server-keeper.log` | keeper | faults, restarts, daily heartbeat |
+| `ollama-draft.log` | the model server | its own log, rotated at 5 MB (the keeper reads it for the GPU check); `ollama-3070.log` is the pre-v132 one |
 | `autofill.log`, `autofill-state.json` | autofill-food.py | one line per counted meal and errors with the call's cost; the status strip's state |
 | `summary.log`, `summary-state.json` | workout-summary.py (+ serve.py's spawn lines) | one line per summary written, rejected answer or error; the Home card's status |
 | `draft.log`, `draft-state.json` | draft-food.py | one line per draft or skip with timing; the drafts themselves |
@@ -249,7 +249,7 @@ python inbox.py add '<entry JSON>'
 3. Bump `VERSION` in `sw.js` for any shell change and add a `CHANGELOG.md` entry; without a new version,
    phones keep serving the old cached shell.
 4. In the live folder: `git pull`. Restart `serve.py` only if `serve.py`, `food_common.py`, `summary_common.py`, `budget_common.py`, `car_common.py` or `pin_common.py` changed (stop
-   it; the watchdog restarts it within 5 minutes, or run the watchdog once).
+   it; the keeper restarts it within 5 minutes, or run the keeper once).
 5. Open the app on the phone. It picks up the new version on the next launch (or shows the reload toast).
    Check `serve-access.log` for `GET /sw.js` and a `POST /push-logs 200`.
 

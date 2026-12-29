@@ -17,7 +17,7 @@ The app has two halves that share no code and talk only through files and three 
   "!". The body map (`bodyMapHtml`, app/diagrams.js) has a third "also works" step only where the day holds
   secondary-muscle data (a custom exercise's `regions`, `mapAlso` in app/schedule.js), with a legend in words
   and an `aria-label` naming the muscles.
-- **The companion server and agents** (`serve.py`, `server-watchdog.py`, `autofill-food.py`,
+- **The companion server and agents** (`serve.py`, `server-keeper.py`, `autofill-food.py`,
   `draft-food.py`, `workout-summary.py`, `car-log.py`, `food_common.py`, `summary_common.py`, `car_common.py`): Python standard library only. They run on the owner's PC, reachable
   from the phone over a private Tailscale network. They are optional: the public demo runs without them.
 
@@ -37,7 +37,7 @@ flowchart LR
     WS["workout-summary.py<br/>claude -p, after a workout"]
     CL["car-log.py<br/>claude -p (Read), gas fill photos"]
     CS[("car-state.json")]
-    WD["server-watchdog.py"]
+    WD["server-keeper.py"]
   end
   PWA <--> SW
   PWA -- "POST /push-logs" --> S --> DL
@@ -214,7 +214,7 @@ app fetches to be in `serve.STATE_FILES`; harness P60 runs the worker's handlers
 | `draft-food.py` | a quick **draft** estimate per pending meal from a local model (Ollama, on the configured GPU), v138: the fallback while Claude is off, missing or backed off (spawned by `serve.py` after a push or a photo upload, or by a failed count); counted provisionally on the Today card only |
 | `car-log.py` | v150: **gas fills and odometer readings** — one headless `claude -p` call (Read only) per entry's photos, the checks against the sheet's own car summary, and one POST of the clean rows to the budget sheet's web app; anything uncertain goes back to the phone as a form (`car-state.json`). Rules in `car_common.py` (`load_car_cfg`, `car_work`, `validate_fill`, `fill_row`), shared with `serve.py` |
 | `form-check.py` | v204: the **video form check** — for each upload in `private/form-videos/`, runs the pose engine (`form-pose.py` in `.venv-form`: MediaPipe Pose, CPU, below-normal priority) and measures it with `form_common.py` (reps, lifting / pause / lowering time, range, torso swing, score, one cue); one `form-check` inbox entry per upload; no model call. Spawned by `serve.py` after each form upload; deletes each job's files after `FORM_CHECK.keepDays`. v205: draws a done check's annotated replay (`form-pose.py render` + ffmpeg) as `<id>.replay.mp4`, served at `form-replay/<id>.mp4` |
-| `server-watchdog.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
+| `server-keeper.py` | restarts `serve.py` and the GPU-pinned Ollama instance if they are down, and checks the GPU placement after each start |
 | `inbox.py` | v158: the **only writer of `shared-log.json`**: `add` (locked, shape-checked against what `app/sync.js` applies, `at`-stamped, prunes only acknowledged entries) for the scripts and chat sessions, `validate` (read-only report) |
 | `pin_common.py` | v156: the device pin's state file (`private/device-pin.json`) and its rule, shared by `serve.py` and `tools/device-pin.py`; v159 the restore grant (`restore_code`, `restore_decision`) |
 | `worker_common.py` | v188: the **worker registry** (`WORKERS`: one line per background worker) and `WorkerPaths` (script, state file, lock, poke, off switch, log — one naming rule), the one log maker, `spawn_if_work`, `wake_draft`, and the ports / draft model (`private/server.json` `"ports"`, `"draftModel"`). `serve.py` takes its worker paths, its `STATE_FILES` and its spawns from it; each worker takes its own paths from it |

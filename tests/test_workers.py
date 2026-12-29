@@ -121,15 +121,15 @@ def test_a_bad_draft_port_stops_the_draft_worker_with_a_config_error(tmp_path, m
 @pytest.fixture
 def wd(tmp_path, monkeypatch):
     assert_tmp(tmp_path)
-    spec = importlib.util.spec_from_file_location('server_watchdog_workers', REPO / 'server-watchdog.py')
+    spec = importlib.util.spec_from_file_location('server_keeper_workers', REPO / 'server-keeper.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     monkeypatch.setattr(mod, 'APP', str(tmp_path))
-    monkeypatch.setattr(mod, 'LOG', str(tmp_path / 'server-watchdog.log'))
+    monkeypatch.setattr(mod, 'LOG', str(tmp_path / 'server-keeper.log'))
     return mod
 
 
-def test_the_watchdog_supervises_the_configured_ports(wd, tmp_path):
+def test_the_keeper_supervises_the_configured_ports(wd, tmp_path):
     write_server_json(tmp_path, ports={'serve': 8100, 'draft': 11500})
     svc = {s['name']: s for s in wd.services()}
     assert svc['serve.py']['port'] == 8100 and svc['ollama-draft']['port'] == 11500
@@ -142,5 +142,5 @@ def test_a_bad_ports_entry_is_fault_ports_config_and_nothing_starts(wd, tmp_path
     monkeypatch.setattr(wd.subprocess, 'Popen', lambda *a, **k: started.append(a))
     for s in wd.services():
         wd.start(s)
-    log = (tmp_path / 'server-watchdog.log').read_text(encoding='utf-8')
+    log = (tmp_path / 'server-keeper.log').read_text(encoding='utf-8')
     assert started == [] and log.count('FAULT ports-config') == 2

@@ -429,7 +429,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     # One line per request in serve-access.log (the stock handler logs to stderr, which is DEVNULL
-    # under the watchdog, so "did the phone actually fetch the new sw.js?" was unanswerable).
+    # under the keeper, so "did the phone actually fetch the new sw.js?" was unanswerable).
     # Trimmed to the newest half once it passes ACCESS_LOG_MAX so it can't grow without bound.
     def log_message(self, fmt, *args):
         try:
@@ -1049,7 +1049,7 @@ if __name__ == '__main__':
         try:
             a.port = worker_common.load_ports(os.path.abspath(a.dir) if a.dir else APP_DIR)['serve']   # v188
         except worker_common.WorkerConfigError as ex:
-            sys.exit('serve.py: %s' % ex)   # fail loud: the watchdog logs FAULT ports-config for the same entry
+            sys.exit('serve.py: %s' % ex)   # fail loud: the keeper logs FAULT ports-config for the same entry
     srv = make_server(a.dir, a.port)
     _summary_timer_fired('start')   # v144: a workout left idle while the server was down is summarised now (or the timer armed)
     print(f"serving {APP_DIR} on 127.0.0.1:{a.port} (static allowlist + POST /push-logs + /upload)"

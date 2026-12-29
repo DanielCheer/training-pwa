@@ -1,4 +1,4 @@
-"""server-watchdog.py's draft-GPU rule (v132): the draft Ollama runs on the ONE card named in
+"""server-keeper.py's draft-GPU rule (v132): the draft Ollama runs on the ONE card named in
 private/server.json "draftGpu" - pinned by uuid, checked against nvidia-smi before the start and against the
 instance's own `inference compute` lines after it. Missing/bad config or a mismatch is FAULT gpu-config and
 nothing starts; any other placement is FAULT gpu-placement and the instance is killed. No default card.
@@ -18,18 +18,18 @@ LINE_3070 = LINE_3090.replace('RTX 3090', 'RTX 3070').replace('0000:2b:00.0', '0
 
 @pytest.fixture
 def wd(tmp_path, monkeypatch):
-    """The watchdog module with its app dir + log pointed at tmp_path (never the checkout's own log)."""
+    """The keeper module with its app dir + log pointed at tmp_path (never the checkout's own log)."""
     assert_tmp(tmp_path)
-    spec = importlib.util.spec_from_file_location('server_watchdog_under_test', REPO / 'server-watchdog.py')
+    spec = importlib.util.spec_from_file_location('server_keeper_under_test', REPO / 'server-keeper.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     monkeypatch.setattr(mod, 'APP', str(tmp_path))
-    monkeypatch.setattr(mod, 'LOG', str(tmp_path / 'server-watchdog.log'))
+    monkeypatch.setattr(mod, 'LOG', str(tmp_path / 'server-keeper.log'))
     return mod
 
 
 def wlog(tmp_path):
-    p = tmp_path / 'server-watchdog.log'
+    p = tmp_path / 'server-keeper.log'
     return p.read_text(encoding='utf-8') if p.exists() else ''
 
 
@@ -124,3 +124,9 @@ def test_the_configured_card_starts_and_is_logged(wd, tmp_path, monkeypatch):
 def test_any_other_placement_is_killed(wd, tmp_path, monkeypatch):
     proc = start_with_log_line(wd, tmp_path, monkeypatch, LINE_3070)
     assert proc.killed and 'FAULT gpu-placement - ollama-draft saw 1 device(s), expected only NVIDIA GeForce RTX 3090 at 0000:2b:00.0' in wlog(tmp_path)
+
+
+def test_no_script_is_named_like_a_watchdog():
+    """Another project on the PC refuses to start while "watchdog.py" is in any running command line."""
+    named = sorted(p.name for p in REPO.glob('*.py') if 'watchdog' in p.name.lower())
+    assert not named, 'rename %s: that name blocks another project on this PC' % named

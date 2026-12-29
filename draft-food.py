@@ -14,7 +14,7 @@
 # after an /upload-food that lands a queued meal's photo (food_common.draft_work). If a run is already
 # going, serve.py touches draft.poke instead; the running worker re-scans before it exits.
 #
-# Model: Ollama instance on 127.0.0.1:11435 that server-watchdog.py runs pinned to the GPU named in
+# Model: Ollama instance on 127.0.0.1:11435 that server-keeper.py runs pinned to the GPU named in
 # private/server.json "draftGpu" (v132: the RTX 3090). Bake-off 2026-10-18 (78 real meals vs Claude):
 # ~11% median kcal error on text, 17-22% on photos (runs HIGH on photos - not scaled, the app says so),
 # protein within 2-4 g; outliers where it answered a flat 1000 when unsure - hence the itemised answer +
@@ -28,10 +28,10 @@
 #
 # Memory: every request names its own keep_alive (KEEP_ALIVE_CHAT, long enough for the next meal of the
 # same batch) and after the last meal of a run the model is unloaded explicitly (keep_alive 0), so the
-# VRAM goes back within seconds. The watchdog's OLLAMA_KEEP_ALIVE=1m is only the backstop for a crash.
+# VRAM goes back within seconds. The keeper's OLLAMA_KEEP_ALIVE=1m is only the backstop for a crash.
 #
 # Usage: draft-food.py [APP_DIR] [--trigger=push|manual]
-# Env overrides (tests/tuning): DRAFT_HOST, DRAFT_MODEL. Pause with a draft.off file (the watchdog then
+# Env overrides (tests/tuning): DRAFT_HOST, DRAFT_MODEL. Pause with a draft.off file (the keeper then
 # also stops (re)starting the draft Ollama instance, giving its memory back).
 
 import base64, io, json, os, sys, time, urllib.request, urllib.error
@@ -180,7 +180,7 @@ def unload_body():
 
 def unload_model():
     """Free the model now (Ollama: /api/generate with keep_alive 0). Never raises: the drafts are already
-    saved, and the per-request keep_alive / watchdog backstop unloads it anyway if this fails."""
+    saved, and the per-request keep_alive / keeper backstop unloads it anyway if this fails."""
     try:
         _post('/api/generate', unload_body(), UNLOAD_TIMEOUT_S)
         log('unloaded %s' % DRAFT_MODEL)

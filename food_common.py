@@ -4,7 +4,7 @@
 #   draft-food.py     (the local DRAFT: Qwen on the GPU named in private/server.json - v138: the fallback while
 #                      Claude is off, missing or backed off)
 #   serve.py          (decides when to wake autofill-food.py or draft-food.py - the same "what needs work" rules)
-#   server-watchdog.py (starts the draft model server on that same configured GPU)
+#   server-keeper.py (starts the draft model server on that same configured GPU)
 # One copy of each rule lives here so they can't drift apart.
 
 import contextlib
@@ -305,7 +305,7 @@ def draft_work(ls, state, find_photo=None):
 
 # ---------- the draft GPU (private/server.json "draftGpu") ----------
 # The draft model runs on ONE named GPU. Which one is owner config, never code: there is no default card,
-# and a missing or malformed entry stops the draft path loudly (FAULT gpu-config in the watchdog,
+# and a missing or malformed entry stops the draft path loudly (FAULT gpu-config in the keeper,
 # config-error in draft-food.py). pciId is written the way Ollama's log prints it ("0000:2b:00.0").
 
 DRAFT_GPU_KEYS = ('uuid', 'name', 'pciId', 'minFreeMiB')

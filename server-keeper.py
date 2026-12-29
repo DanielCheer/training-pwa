@@ -1,17 +1,17 @@
 #!/usr/bin/env python
-"""Watchdog for the DJ training app server (serve.py on 127.0.0.1:8000).
+"""Keeper for the DJ training app server (serve.py on 127.0.0.1:8000).
 
 WHY THIS EXISTS: serve.py does NOT survive a PC reboot, and there was no auto-start and no health
 monitor. On ~2026-07-30 the server died on a reboot and the phone->Claude sync SILENTLY froze for
 8 days (device-logs.json stuck at the last push) before anyone noticed. This is the root-cause fix
 (cf. the "any subsystem that can die silently gets a freshness monitor on day one" rule).
 
-A Startup-folder launcher (dj-training-server-watchdog.vbs) runs this at login with `--loop`, so it
+A Startup-folder launcher (dj-training-server-keeper.vbs) runs this at login with `--loop`, so it
 auto-starts after every reboot with NO admin rights needed. In --loop mode it checks the port every
 INTERVAL (5 min) forever and, if the server is down, restarts it detached. Self-healing beats alerting —
 the failure fixes itself within one interval (and instantly at login) instead of waiting for someone to
-notice. Every FAULT is logged to server-watchdog.log, plus one "ok" heartbeat per day so a healthy
-log still proves the watchdog is alive without spamming.
+notice. Every FAULT is logged to server-keeper.log, plus one "ok" heartbeat per day so a healthy
+log still proves the keeper is alive without spamming.
 
 v119: it supervises a LIST of services (services() below). The second one is the Ollama instance that
 draft-food.py uses for instant meal drafts (v132: `ollama-draft`). It runs on the ONE GPU named in
@@ -27,15 +27,18 @@ the model explicitly after its last meal, so the VRAM the 27B model holds goes b
 (ICC, the AI studio) within seconds. DJ's normal Ollama on :11434 is never referenced.
 A draft.off file pauses it (not started, no FAULT).
 
+NAME: this was server-watchdog.py until 2026-12-29. Another project on this PC refuses to start while a program
+with "watchdog.py" in its command line runs, so no script here may carry that name (tests/test_server_keeper_gpu.py).
+
 Usage:
-  python server-watchdog.py           one check, then exit (safe for manual/ad-hoc runs)
-  pythonw server-watchdog.py --loop   run forever, check every INTERVAL (how Startup launches it)
+  python server-keeper.py           one check, then exit (safe for manual/ad-hoc runs)
+  pythonw server-keeper.py --loop   run forever, check every INTERVAL (how Startup launches it)
 """
 import socket, subprocess, os, re, sys, time
 from datetime import datetime
 
 APP      = os.path.dirname(os.path.abspath(__file__))
-LOG      = os.path.join(APP, 'server-watchdog.log')
+LOG      = os.path.join(APP, 'server-keeper.log')
 INTERVAL = 300   # seconds between checks in --loop mode (5 min; the draft path is interactive)
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008
@@ -49,7 +52,7 @@ if not os.path.exists(PYW):
     PYW = sys.executable  # fall back to whatever launched us
 OLLAMA_EXE = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Ollama', 'ollama.exe')
 sys.path.insert(0, APP)
-import food_common   # load_draft_gpu / nvidia_gpus / configured_gpu_problem: one GPU rule for watchdog + worker
+import food_common   # load_draft_gpu / nvidia_gpus / configured_gpu_problem: one GPU rule for keeper + worker
 import worker_common   # v188: the ports (private/server.json "ports", defaults = 8000 / 11435)
 
 
@@ -188,7 +191,7 @@ def check():
             up.append('%s :%d' % (svc['name'], svc['port'])); continue
         try:
             start(svc)
-        except Exception as e:  # noqa: BLE001 - watchdog must never crash silently
+        except Exception as e:  # noqa: BLE001 - keeper must never crash silently
             log("DOWN - %s restart FAILED: %r" % (svc['name'], e))
     if up and last_log_date() != datetime.now().strftime('%Y-%m-%d'):
         log("ok - listening: %s (daily heartbeat)" % ', '.join(up))
@@ -196,12 +199,12 @@ def check():
 
 def main():
     if '--loop' in sys.argv:
-        log("watchdog loop started (pid %d, every %d min, services: %s)" % (os.getpid(), INTERVAL // 60, ", ".join(x["name"] for x in services())))
+        log("keeper loop started (pid %d, every %d min, services: %s)" % (os.getpid(), INTERVAL // 60, ", ".join(x["name"] for x in services())))
         while True:
             try:
                 check()
             except Exception as e:  # noqa: BLE001 - the loop must never die on a transient error
-                log("watchdog check error: %r" % (e,))
+                log("keeper check error: %r" % (e,))
             time.sleep(INTERVAL)
     else:
         check()

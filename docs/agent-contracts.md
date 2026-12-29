@@ -292,7 +292,7 @@ count replaces it.
 - **Agent rules.** Never copy draft numbers into a `food-update`, never write drafts to the inbox, and never
   include `entry.draft` in the counting prompt, so the final estimate stays independent.
 
-`draft.off` pauses it (the watchdog then also stops starting the model server).
+`draft.off` pauses it (the keeper then also stops starting the model server).
 
 ## 5. Uploads
 
