@@ -63,7 +63,10 @@ worker deletes every job's files after `FORM_CHECK.keepDays`. The pose engine ru
 its model file is downloaded only from Google's model storage and checked against a SHA-256 pin
 (`tools/form-model-pin.json`) by the fetch tool **and** before every run, so a swapped model is refused
 ("form check unavailable"), never run. The engine's packages are exact pins in their own venv
-(`requirements-form.txt`), audited in CI.
+(`requirements-form.txt`), audited in CI. v205: one GET route reaches into that folder, `form-replay/<id>.mp4`, and
+only for the exact pattern `fc-<14 digits>-<6 hex>`; it maps to `<id>.replay.mp4` and nothing else (the upload, the
+job file and the body points stay unrouted; `../` spellings are normalised away first), served `no-store` so the
+phone keeps no copy of a video of its owner.
 
 **2b. DNS rebinding (v178).** A page on another site whose DNS name is pointed at this PC would be same-origin with
 itself and could read the app. Every request's `Host` must name loopback (`127.0.0.1`, `localhost`, `::1`) or the

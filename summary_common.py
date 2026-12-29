@@ -10,6 +10,7 @@ import json, os, re
 from datetime import datetime, timezone, timedelta
 
 import food_common
+import form_common   # v205: the form checks the summary may name (one validator: form_common.result_problems)
 from food_common import valid_num, parse_iso, claude_backed_off, MACROS, load_food_roll_hour, food_day_of   # v151: one copy, shared with the meal count
 
 # private/server.json "summary": {"model": null|"<model>", "enabled": bool, "idleMin": 5..240, "minSets": 1..50,
@@ -272,8 +273,31 @@ def _food_days(ls, shared_entries, ctx, cfg, now, roll_hour, drafts=None, dup_id
     return out
 
 
-def build_context(ls, shared_entries, state, cfg, now, roll_hour, drafts=None, dup_ids=(), bias_min_n=None):
-    """Everything the summary is written from, as one JSON-able dict (see docs/agent-contracts.md §9)."""
+def form_checks_on(ls, date, form_cfg):
+    """v205: the day's measured form checks from the mirror (dj-formchecks, the phone's copy of what form-check.py
+    sent), the newest per exercise, each as the summary sees it: {exercise, reps (seen: measured + cut), score, cue
+    (null on a held lift), held, lowerS / liftS (the median rep's seconds), romDeg (the median), fade}. A record the
+    form check's own validator refuses is left out. [] without form_cfg or checks."""
+    if not form_cfg:
+        return []
+    seen, out = set(), []
+    recs = _json_key(ls, 'dj-formchecks', list) or []
+    for r in sorted((x for x in recs if isinstance(x, dict)), key=lambda x: str(x.get('id')), reverse=True):
+        if r.get('state') != 'done' or r.get('date') != date or not isinstance(r.get('exercise'), str) or r['exercise'] in seen:
+            continue
+        if form_common.result_problems({k: v for k, v in r.items() if k not in ('id', 'date', 'exercise', 'slot', 'at')}, form_cfg):
+            continue
+        seen.add(r['exercise'])
+        med = lambda k: form_common.median([m[k] for m in r['reps']])
+        out.append({'exercise': r['exercise'], 'reps': len(r['reps']) + r['cut'], 'score': r['score'],
+                    'cue': r['cue'], 'held': r['held'], 'lowerS': round(med('lowerS'), 1), 'liftS': round(med('liftS'), 1),
+                    'romDeg': round(med('romDeg')), 'fade': r.get('fade')})
+    return sorted(out, key=lambda x: x['exercise'])
+
+
+def build_context(ls, shared_entries, state, cfg, now, roll_hour, drafts=None, dup_ids=(), bias_min_n=None, form_cfg=None):
+    """Everything the summary is written from, as one JSON-able dict (see docs/agent-contracts.md §9). v205:
+    form_cfg (form_common.load_form_cfg) adds workout.formChecks when the day has any."""
     ctx = workout_ctx(ls)
     date = ctx['date']
     log = workout_log(ls)
@@ -305,6 +329,9 @@ def build_context(ls, shared_entries, state, cfg, now, roll_hour, drafts=None, d
     removed = day_removed(ctx)
     if removed:
         workout['removed'] = removed   # v147: taken off today's program on purpose (lifts[].added = added today)
+    checks = form_checks_on(ls, date, form_cfg)
+    if checks:
+        workout['formChecks'] = checks   # v205: the PC's video measurements of single sets
     return {
         'workout': workout,
         'program': {'phase': ctx.get('phase'), 'week': ctx.get('week'), 'repCap': ctx.get('repCap')},
@@ -375,6 +402,15 @@ DAY_EDIT_RULE = (
 )
 
 
+FORM_CHECK_RULE = (
+    "- Form checks: workout.formChecks are the PC's measurements of one filmed set each, from one phone camera: rep "
+    "count, lifting and lowering seconds (the median rep), range in degrees, a 0-100 tempo-and-range score and its one "
+    "cue. A form-check number is a measurement of tempo and range, never a diagnosis: never infer an injury, a cause or "
+    "a muscle imbalance from it. Mention at most one form check, by its numbers and its cue; a check with no cue (a "
+    "held lift) gets no advice beyond the program's rx.\n"
+)
+
+
 def build_prompt(brief, context, limits):
     n, c = limits['items'], limits['chars']
     w = (context or {}).get('workout') or {}
@@ -384,7 +420,7 @@ def build_prompt(brief, context, limits):
     warm = any(isinstance(r, dict) and r.get('warmUp') is True for r in rows)
     return (
         "## The owner's rules (authoritative)\n" + brief + "\n\n" + GENERIC_RULES + (OFF_PROGRAM_RULE if custom else '')
-        + (DAY_EDIT_RULE if edited else '') + (WARMUP_RULE if warm else '') + "\n"
+        + (DAY_EDIT_RULE if edited else '') + (WARMUP_RULE if warm else '') + (FORM_CHECK_RULE if w.get('formChecks') else '') + "\n"
         "## Context (JSON)\n" + json.dumps(context, ensure_ascii=False, indent=1) + "\n\n"
         "## Output\n"
         "Reply with ONLY one JSON object, no markdown fences, no prose:\n"

@@ -326,6 +326,7 @@ def live_type(rel):
 # one Content-Type (a .html or anything else is a 404, never served). Revalidated (no-cache): the paths do not carry the
 # pinned commit, so an immutable HTTP cache would outlive a pin change; the app's own offline copy is the service
 # worker's form3d cache, which is named from the commit (v202).
+FORM_REPLAY  = 'form-replay/'   # v205: GET form-replay/<job id>.mp4 = that job's annotated replay (form_common.REPLAY_URL_RX)
 FORM3D_DIR   = 'vendor/form3d/'
 FORM3D_DEPTH = 3
 FORM3D_TYPES = {'.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.bin': 'application/octet-stream',
@@ -359,6 +360,8 @@ def public_rel(raw_path):
         name = rel[len(d):]
         if rel.startswith(d) and name and '/' not in name and not name.startswith('.'):
             return rel
+    if form_common.REPLAY_URL_RX.match(rel):   # v205: one job's annotated replay, nothing else of its folder
+        return rel
     return rel if form3d_type(rel) else None
 
 class Handler(SimpleHTTPRequestHandler):
@@ -393,11 +396,13 @@ class Handler(SimpleHTTPRequestHandler):
         rel = self._rel or ''
         if rel in OVERLAYABLE and overlay_active():
             return os.path.join(PRIVATE_DIR, *rel.split('/'))
+        if rel.startswith(FORM_REPLAY):   # v205: the replay is kept beside its upload, in the private job folder
+            return form_common.replay_file(FORM_DIR, rel)
         return os.path.join(APP_DIR, *rel.split('/')) if rel else APP_DIR
 
     def guess_type(self, path):
         rel = self._rel or ''
-        return live_type(rel) or form3d_type(rel) or super().guess_type(path)
+        return live_type(rel) or form3d_type(rel) or ('video/mp4' if rel.startswith(FORM_REPLAY) else None) or super().guess_type(path)
 
     def do_GET(self):
         if not self._begin():
@@ -411,7 +416,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(UPLOAD_PAGE)
             return
         if rel.startswith('videos/'):
-            self._serve_video(rel); return
+            self._serve_video(os.path.join(UPLOAD_DIR, rel[len('videos/'):]), live_type(rel)); return   # public_rel: one file deep, decoded, no dot-names
+        if rel.startswith(FORM_REPLAY):   # v205
+            self._serve_video(form_common.replay_file(FORM_DIR, rel), 'video/mp4'); return
         if rel == 'money.json':
             self._serve_money(); return
         if rel in OVERLAYABLE:
@@ -457,13 +464,15 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
             elif rel in ('money.json', os.path.basename(WP['car'].state)):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
                 self.send_header('Cache-Control', 'no-store')
+            elif rel.startswith(FORM_REPLAY):   # v205: a video of the owner - never kept in a browser / HTTP cache
+                self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
 
     # iOS Safari refuses to play video without byte-range (206) support, which the
     # stdlib handler doesn't implement - so /videos/ gets its own range-aware server.
-    def _serve_video(self, rel):
-        full = os.path.join(UPLOAD_DIR, rel[len('videos/'):])   # public_rel: one file deep, decoded, no dot-names
+    def _serve_video(self, full, ctype):
+        """A video file with byte ranges. v205: the caller names the file and its type (videos/ or a form replay)."""
         if not os.path.isfile(full):
             self.send_error(404); return
         size = os.path.getsize(full)
@@ -487,7 +496,7 @@ class Handler(SimpleHTTPRequestHandler):
                 status = 206
         length = end - start + 1
         self.send_response(status)
-        self.send_header('Content-Type', live_type(rel))
+        self.send_header('Content-Type', ctype)
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('Content-Length', str(length))
         if status == 206:

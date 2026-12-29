@@ -144,8 +144,13 @@ def main(now=None):
         write_state('shared-error', error='shared-log unreadable', queued=queued); return 1
     now = now or datetime.now(timezone.utc)
     drafts, dups = sc.draft_inputs_for_summary(read_json(DRAFT_STATE, retries=0), read_json(AF_STATE, retries=0))
+    try:   # v205: the day's form checks join the context; a broken form config costs only them, said in the log
+        form_cfg = sc.form_common.load_form_cfg(CONFIG)
+    except sc.form_common.FormConfigError as ex:
+        form_cfg = None
+        log('ERROR: form checks left out of the summary: %s' % ex)
     prompt = sc.build_prompt(brief, sc.build_context(ls, shared['entries'], state, cfg, now, roll, drafts, dups,
-                                                     sc.load_bias_min_n(CONFIG)), limits)
+                                                     sc.load_bias_min_n(CONFIG), form_cfg=form_cfg), limits)
     sections, err, rejected = None, None, None
     for attempt in range(2):
         text, err = run_claude(prompt if not rejected else prompt + '\n## Your previous answer was rejected\n%s\nAnswer again, '

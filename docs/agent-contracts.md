@@ -163,7 +163,7 @@ Entry types:
 | `cardio-update` | `{id, date, target, activity?, min?, expect?}` | v177: patches the cardio entry whose `id === target`; not there yet = waits |
 | `cardio-delete` | `{id, date, target, expect?}` | v177: deletes the cardio entry whose `id === target`; already gone = done |
 | `exercise-update` | `{id, date, target, renameTo?, ld?, region?, regions?, rx?, std?, form3d?, expect?}` | v177: `target` is an exercise name. `ld` / `region` / `regions` / `rx` change one of DJ's custom exercises; v196 `std` names its strength class (a `STRENGTH_CLASSES` key, `app/config.js`; `null` clears it), which ranks it on the Ranks card; v203 `form3d` names its 3D form demo (a catalogue id, `SHARED.FORM3D_ID_PATTERN`; when the pack is fetched, one of `vendor/form3d/data/catalog.json`; `null` clears it — run `python tools/form3d-fetch.py --update-pin` after the phone syncs it). `renameTo` renames it everywhere a record names it (sets, custom workouts, day edits, swaps; into a library name its definition is hidden), or moves sets logged under a name the library never had onto a library name (the repair for those rows). Nothing under `target` = done. `expect` may name `rows` (sets under `target`), `ld`, `region` |
-| `form-check` | `{id: 'fc-<YYYYMMDDTHHMMSS>-<6 hex>', date, exercise, slot?, at, state: 'done'\|'unreadable'\|'unavailable', why?, pattern?, side?, frames?, held?, reps?, partials?, cut?, score?, cue?, cueKey?, fade?, cm?, tookS?}` | v204: the PC's video form check of one uploaded set video (`form-check.py`, §11), stored in `dj-formchecks` (newest `FORM_CHECK.listMax`); it replaces the phone's own `pending` record with the same id (the upload's job id). Written only by `form-check.py`; `inbox.py` checks it with `form_common.entry_problems`, the worker's own rule |
+| `form-check` | `{id: 'fc-<YYYYMMDDTHHMMSS>-<6 hex>', date, exercise, slot?, at, state: 'done'\|'unreadable'\|'unavailable', why?, pattern?, side?, frames?, held?, reps?, partials?, cut?, score?, cue?, cueKey?, fade?, cm?, video?, tookS?}` (v205 `video`: `form-replay/<its own id>.mp4`, done only) | v204: the PC's video form check of one uploaded set video (`form-check.py`, §11), stored in `dj-formchecks` (newest `FORM_CHECK.listMax`); it replaces the phone's own `pending` record with the same id (the upload's job id). Written only by `form-check.py`; `inbox.py` checks it with `form_common.entry_problems`, the worker's own rule |
 
 `expect` (v177, on every correction type): `{field: value}` that must match the record as it is on the phone now —
 the version the PC saw. A mismatch rejects the entry (status `rejected`, `expect: <field> is …`) and leaves the record
@@ -387,6 +387,11 @@ the owner's rules in `private/summary-brief.md` (required; missing = `config-err
   prompt, and the run writes no `lastNext`. v147: `removed: [{slot, exercise}]` (after `lifts`) is present only when
   something was taken off today's program, and a lift added for the day carries `added: true` (a removed one is not
   in `lifts`): the context gets `workout.removed` and one "Day edits" rule (removed = on purpose, never a miss).
+  v205: the day's form checks come from the mirror, not the context (`dj-formchecks`: done, that date, the newest per
+  exercise, each passing `form_common.result_problems`): `workout.formChecks: [{exercise, reps (measured + cut), score,
+  cue (null on a held lift), held, lowerS, liftS (the median rep's seconds), romDeg (the median), fade}]` and one
+  "Form checks" rule (a measurement of tempo and range, never a diagnosis; mention at most one). No extra call; a
+  broken form config leaves them out, with a line in `summary.log`.
 - **When.** `summary_common.summary_due`: the context's date has `minSets` working sets (v152: `is_work_set`, warm-ups
   are not counted, and the entry's `sets` is the same count); End Workout was tapped
   (`endedAt`) or `idleMin` passed since `lastSetAt`; at most `maxAgeH` old; not summarised yet (a second one only
@@ -520,6 +525,16 @@ arithmetic, on the PC's CPU; nothing leaves the PC.
   lastResult, error, running, durationS, jobs:{<id>:{state, at, doneAt, exercise, date, reps?, score?, why?}}}`.
 - **Retention**: every run first deletes each job's files (video, body points, job file) `FORM_CHECK.keepDays` (14)
   days after its upload. The videos are never served, logged or sent anywhere.
+
+- **The replay (v205)**: a `done` check is drawn onto its own video (`form-pose.py render`: the measured side's bones
+  and joints from the body points, "Rep n of N" and each finished rep's score at the top, the cue at the bottom —
+  from `<id>.overlay.json`, `form_common.overlay_doc`), scaled to `FORM_CHECK.replayMaxSide` and encoded by ffmpeg
+  (H.264, yuv420p, `+faststart`, CRF `replayCrf`, no audio) as `<id>.replay.mp4` beside the upload; the entry then
+  carries `video`. `GET /form-replay/<id>.mp4` serves that one file (byte ranges, `no-store`); nothing else in the
+  folder has a route. The card's "▶ Watch the replay" plays it while the PC keeps it (`keepDays`). The replay is an
+  extra: no ffmpeg (PATH, or `private/server.json` `"form": {"ffmpeg": path}`), a failed or crashed render = the
+  entry without `video`, the reason in `form.log` and the job's state row (`replay: false, replayWhy`), never instead
+  of the numbers.
 
 `form.off` in the app folder pauses it (an upload is then refused `503 form-off`); `form.log` is its log.
 

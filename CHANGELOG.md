@@ -2,6 +2,16 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v205 (serve.py restart: the `/form-replay/` route)
+
+- The video form check, part 2 (plan-v204): **the annotated replay**. A measured set is drawn onto its own video by the same engine (`form-pose.py render`: the measured side's bones and joints, "Rep n of N" with each finished rep's score, the cue on a dark band at the bottom; ASCII text on see-through bands, readable on any background), scaled to `FORM_CHECK.replayMaxSide` (720) and encoded by ffmpeg (H.264, `+faststart`, CRF `replayCrf` 26), as `<id>.replay.mp4` beside the upload in `private/form-videos/`. The entry carries `video: 'form-replay/<id>.mp4'`; the card shows **▶ Watch the replay** (the lightbox, `playReel`) while the PC keeps it (`keepDays`).
+- **Served narrowly**: `GET /form-replay/<id>.mp4` (exact id pattern) maps to that one file, with byte ranges (iOS needs them) and `Cache-Control: no-store`; the upload, the job file and the body points still have no route.
+- **An extra, never instead of the numbers**: no ffmpeg (PATH or `private/server.json` `form.ffmpeg`), a failed, empty or crashed render = the entry without `video`, the reason in `form.log` and the job's state row (`replay`, `replayWhy`). A crashed render kills ffmpeg and leaves no partial file.
+- **The post-workout summary** gets the day's form checks from the mirror (`dj-formchecks`, newest per exercise, each passing the form check's own validator) as `workout.formChecks` (rep count, score, cue, the median rep's lifting / lowering seconds and range, fade) and one rule: "a form-check number is a measurement of tempo and range, never a diagnosis", mention at most one. No extra Claude call; a broken form config leaves them out with a log line.
+- `form_common.median` is public (the summary uses it); the panel rule `rep_at` and the overlay `overlay_doc` are pure and tested.
+- Docs: agent contracts §2, §9, §11; operations (ffmpeg, the restart); threat model (the one route); architecture; design decision.
+- Tests: pytest `test_form.py` +10 (overlay, panel, the replay name rule), `test_form_worker.py` +7 (the render call, four ways to have no replay, retention), `test_serve_posts.py` +1 (ranges, no-store, every other spelling a 404), `test_summary.py` +5; the venv self-test renders and checks a replay (90 frames, fast-start, no ffmpeg = exit 2); harness P90 (fails on v204).
+
 ## v204 (serve.py restart: the form upload route)
 
 - The video form check, part 1 (plan v194-game-3d Part C, plan-v203; owner's go-ahead 12/29 with every default): **"Check my form"** on the cards of the exercises the program maps to a pattern (`FORM_BY_NAME`: curls, rows, pulldowns), shown only when the PC runs it (`SERVER.form`). It picks or films one set's video and uploads it straight to the PC with the exercise, the card's date and slot, the pattern, whether the lift is on hold and `PROFILE.heightCm`; the card says "waiting for the PC" (from `form-state.json`) until the result arrives.

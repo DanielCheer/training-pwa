@@ -597,3 +597,66 @@ def test_a_live_note_is_named_by_the_exercise_it_was_written_on():
     notes = sc.build_context(ls, [], {}, CFG, NOW, 4)['workout']['notes']
     assert {'exercise': 'Pendlay Row', 'note': 'elbow twinge'} in notes
     assert {'exercise': 'Barbell Row', 'note': 'no name stored'} in notes, 'an older note: the context slot names it'
+
+
+# ---------- v205: the day's form checks ----------
+
+FORM_CFG = __import__('form_common').load_form_cfg(str(REPO / 'app' / 'config.js'))
+
+
+def form_rec(id_='fc-20261209T190501-a1b2c3', date=D, exercise='Barbell Row', **kw):
+    r = {'id': id_, 'date': date, 'exercise': exercise, 'state': 'done', 'at': '2026-12-09T19:06:00Z', 'pattern': 'row',
+         'side': 'left', 'held': False, 'cm': False, 'partials': 0, 'cut': 1, 'score': 78, 'cueKey': 'eccMinS',
+         'cue': 'Lower slower: 0.8 s down, aim for 1.5 s', 'fade': {'romPct': -6, 'liftPct': 20},
+         'frames': {'total': 300, 'used': 290, 'noBody': 0, 'hidden': 10, 'drift': 0},
+         'reps': [{'n': n, 'liftS': 1.0 + n / 10, 'pauseS': 0.2, 'lowerS': 0.6 + n / 10, 'romDeg': 60 + n, 'torsoDeg': 15, 'score': 78}
+                  for n in (1, 2, 3)]}
+    r.update(kw)
+    return r
+
+
+def test_the_days_form_checks_reach_the_context_with_one_rule():
+    recs = [form_rec(), form_rec('fc-20261209T180501-a1b2c3', score=50),               # older check of the same lift: left out
+            form_rec('fc-20261208T190501-a1b2c3', date='2026-12-08'),                  # another day
+            {'id': 'fc-20261209T200501-a1b2c3', 'date': D, 'exercise': 'Lat Pulldown', 'state': 'pending', 'at': 'x'},
+            form_rec('fc-20261209T210501-a1b2c3', exercise='Lat Pulldown', score=140),   # refused by the validator
+            form_rec('fc-20261209T220501-a1b2c3', exercise='Hammer Curl', state='unreadable')]
+    ls = LS(extra={'dj-formchecks': json.dumps(recs)})
+    w = sc.build_context(ls, [], {}, CFG, NOW, 4, form_cfg=FORM_CFG)['workout']
+    assert w['formChecks'] == [{'exercise': 'Barbell Row', 'reps': 4, 'score': 78, 'cue': 'Lower slower: 0.8 s down, aim for 1.5 s',
+                                'held': False, 'lowerS': 0.8, 'liftS': 1.2, 'romDeg': 62, 'fade': {'romPct': -6, 'liftPct': 20}}]
+    p = sc.build_prompt('B', sc.build_context(ls, [], {}, CFG, NOW, 4, form_cfg=FORM_CFG), LIMITS)
+    assert p.count('- Form checks:') == 1 and 'never a diagnosis' in p and 'Mention at most one form check' in p
+
+
+def test_no_form_checks_no_field_and_no_rule():
+    plain = sc.build_context(LS(), [], {}, CFG, NOW, 4, form_cfg=FORM_CFG)
+    assert 'formChecks' not in plain['workout'] and '- Form checks:' not in sc.build_prompt('B', plain, LIMITS)
+    other_day = LS(extra={'dj-formchecks': json.dumps([form_rec(date='2026-12-08')])})
+    assert 'formChecks' not in sc.build_context(other_day, [], {}, CFG, NOW, 4, form_cfg=FORM_CFG)['workout']
+    no_cfg = LS(extra={'dj-formchecks': json.dumps([form_rec()])})
+    assert 'formChecks' not in sc.build_context(no_cfg, [], {}, CFG, NOW, 4)['workout'], 'no form config: left out'
+
+
+def test_a_held_lifts_check_reaches_the_context_without_a_cue():
+    ls = LS(extra={'dj-formchecks': json.dumps([form_rec(held=True, cue=None, cueKey=None)])})
+    (c,) = sc.build_context(ls, [], {}, CFG, NOW, 4, form_cfg=FORM_CFG)['workout']['formChecks']
+    assert c['held'] is True and c['cue'] is None
+
+
+def test_the_worker_puts_the_days_form_check_in_its_one_call(tmp_path, monkeypatch):
+    ws = make_app(tmp_path, ls=LS(extra={'dj-formchecks': json.dumps([form_rec()])}))
+    seen = []
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: seen.append(p) or (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0 and len(seen) == 1, 'no extra call'
+    assert '"formChecks"' in seen[0] and '"lowerS": 0.8' in seen[0] and seen[0].count('- Form checks:') == 1
+
+
+def test_a_broken_form_config_costs_only_the_form_checks(tmp_path, monkeypatch):
+    ws = make_app(tmp_path, ls=LS(extra={'dj-formchecks': json.dumps([form_rec()])}))
+    cfg = tmp_path / 'app' / 'config.js'
+    cfg.write_text(cfg.read_text(encoding='utf-8').replace('"replayCrf":26', '"replayCrf":99'), encoding='utf-8')
+    seen = []
+    monkeypatch.setattr(ws, 'run_claude', lambda p, m: seen.append(p) or (json.dumps(GOOD), None))
+    assert ws.main(NOW) == 0 and len(seen) == 1 and '"formChecks"' not in seen[0]
+    assert 'form checks left out of the summary: FORM_CHECK.replayCrf' in (tmp_path / 'summary.log').read_text(encoding='utf-8')

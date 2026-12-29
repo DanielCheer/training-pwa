@@ -36,6 +36,22 @@ def engine(args, cfg):
     return p.returncode, (p.stderr.strip().splitlines() or [''])[-1]
 
 
+def render(args, cfg, ffmpeg):
+    """v205: form-pose.py render with the config's replay size and quality."""
+    fcfg = cfg['check']
+    cmd = [sys.executable, os.path.join(APP_DIR, 'form-pose.py'), 'render'] + args + [
+        '--max-side', str(fcfg['replayMaxSide']), '--crf', str(fcfg['replayCrf']), '--ffmpeg', ffmpeg]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    return p.returncode, (p.stderr.strip().splitlines() or [''])[-1]
+
+
+def fake_overlay(fc, cfg):
+    """An overlay for the drawn clip: two made-up reps, so the panel and the cue are drawn (form_common.overlay_doc)."""
+    result = {'pattern': 'curl', 'reps': [{'n': 1, 'score': 90}, {'n': 2, 'score': 70}], 'cut': 0, 'score': 80,
+              'cue': 'Lower slower: 0.9 s down, aim for 1.5 s', 'held': False}
+    return fc.overlay_doc(result, {'side': 'right', 'repTimes': [[0.2, 1.2], [1.4, 2.6]]}, cfg)
+
+
 def stick_clip(path, seconds=3, fps=30):
     import cv2
     import numpy as np
@@ -91,6 +107,26 @@ def main(argv):
         check(code == 3 and why and not os.path.exists(out + '2'), 'a file that is not a video exits 3: %s' % why)
         code, why = engine([clip, os.path.join(tmp, 'none.task'), out + '3'], cfg)
         check(code == 2 and 'model' in why, 'a missing model exits 2: %s' % why)
+        # v205: the annotated replay
+        ffmpeg = shutil.which('ffmpeg')
+        if not ffmpeg:
+            check(False, 'ffmpeg is on PATH (the replay needs it)')
+        elif os.path.isfile(out):
+            ov, rp = os.path.join(tmp, 'stick.overlay.json'), os.path.join(tmp, 'stick.replay.mp4')
+            with open(ov, 'w', encoding='utf-8') as f:
+                json.dump(fake_overlay(fc, cfg), f)
+            code, why = render([clip, out, ov, rp], cfg, ffmpeg)
+            cap = cv2.VideoCapture(rp)
+            n, w, h = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            cap.release()
+            check(code == 0 and n == 90 and (w, h) == (360, 640) and not os.path.exists(rp + '.tmp.mp4'),
+                  'the replay is drawn and encoded: %d frames %dx%d (exit %d %s)' % (n, w, h, code, why))
+            with open(rp, 'rb') as f:
+                head = f.read(4096)
+            check(b'moov' in head and (b'mdat' not in head or head.find(b'moov') < head.find(b'mdat')),
+                  'the replay is fast-start (moov before mdat), so the phone can play it while it loads')
+            code, why = render([clip, out, ov, rp + '2'], cfg, os.path.join(tmp, 'no-ffmpeg.exe'))
+            check(code == 2 and 'ffmpeg' in why and not os.path.exists(rp + '2'), 'no ffmpeg exits 2: %s' % why)
         if '--clip' in argv:
             c = argv[argv.index('--clip') + 1]
             pattern = argv[argv.index('--pattern') + 1] if '--pattern' in argv else 'curl'

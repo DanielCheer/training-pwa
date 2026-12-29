@@ -46,12 +46,20 @@ def app(tmp_path, job=True, engine=True, model=True, at='2026-12-29T20:05:01Z'):
     return d
 
 
-def worker(d, engine=None):
+def worker(d, engine=None, render=None, ffmpeg=True):
+    """The worker with a fake engine: `extract` writes a synthetic good set (or `engine(cmd)` answers); v205 `render`
+    writes a stand-in replay (or `render(cmd)` answers). ffmpeg False = not found."""
     w = load_script('form-check.py', [str(d), '--trigger=upload'])
     calls = []
 
     def fake(cmd, timeout):
         calls.append((cmd, timeout))
+        if cmd[2] == 'render':
+            if render is not None:
+                return render(cmd)
+            with open(cmd[6], 'wb') as f:
+                f.write(b'replay bytes')
+            return 0, 'ok'
         if engine is None:   # a good set: write synthetic body points where the worker asked
             pose = tf.pose(tf.linear_set(top=75))
             with open(cmd[5], 'w', encoding='utf-8') as f:
@@ -60,6 +68,10 @@ def worker(d, engine=None):
         return engine(cmd)
     w.run_engine = fake
     w.calls = calls
+    ff = str(d / 'ffmpeg.exe')
+    if ffmpeg:
+        open(ff, 'w').close()
+    w.shutil.which = lambda name: ff if ffmpeg and name == 'ffmpeg' else None
     return w
 
 
@@ -231,3 +243,58 @@ def test_the_real_engine_self_test_passes():
     p = subprocess.run([VENV_PY, str(REPO / 'tools' / 'form-selftest.py')], cwd=str(REPO), capture_output=True, text=True,
                        timeout=600, env=dict(os.environ, GLOG_minloglevel='2'))
     assert p.returncode == 0 and 'all passed' in p.stdout, p.stdout[-2000:] + p.stderr[-2000:]
+
+
+# ---------- v205: the annotated replay ----------
+
+def test_a_done_check_gets_its_replay_drawn_from_the_measured_reps(tmp_path):
+    d = app(tmp_path)
+    w = worker(d)
+    assert w.main() == 0
+    (e,) = sent(d)
+    assert e['state'] == 'done' and e['video'] == 'form-replay/%s.mp4' % JOB
+    jd = d / 'private' / 'form-videos'
+    assert (jd / (JOB + '.replay.mp4')).read_bytes() == b'replay bytes'
+    cmd, timeout = w.calls[1]
+    cfg = fc.load_form_cfg(str(REPO / 'app' / 'config.js'))['check']
+    assert cmd[2:8] == ['render', str(jd / (JOB + '.mp4')), str(jd / (JOB + '.pose.json')), str(jd / (JOB + '.overlay.json')),
+                        str(jd / (JOB + '.replay.mp4')), '--max-side']
+    assert cmd[cmd.index('--max-side') + 1] == str(cfg['replayMaxSide']) and cmd[cmd.index('--crf') + 1] == str(cfg['replayCrf'])
+    assert cmd[cmd.index('--ffmpeg') + 1] == str(d / 'ffmpeg.exe') and timeout == cfg['timeoutS']
+    ov = json.loads((jd / (JOB + '.overlay.json')).read_text(encoding='utf-8'))
+    assert ov['total'] == 5 and [r['n'] for r in ov['reps']] == [1, 2, 3, 4, 5] and ov['cue'] == e['cue']
+    assert all(r['t0'] < r['t1'] for r in ov['reps']) and [r['score'] for r in ov['reps']] == [m['score'] for m in e['reps']]
+    assert state(d)['jobs'][JOB]['replay'] is True and 'replayWhy' not in state(d)['jobs'][JOB]
+
+
+@pytest.mark.parametrize('setup,why', [
+    (dict(ffmpeg=False), 'ffmpeg not found'),
+    (dict(render=lambda cmd: (2, 'ffmpeg could not encode the replay (x)')), 'render failed: ffmpeg could not encode'),
+    (dict(render=lambda cmd: (0, 'ok')), 'render wrote no file'),
+    (dict(render=lambda cmd: 1 / 0), 'render crashed (ZeroDivisionError)'),
+])
+def test_no_replay_never_costs_the_numbers(tmp_path, setup, why):
+    d = app(tmp_path)
+    assert worker(d, **setup).main() == 0
+    (e,) = sent(d)
+    assert e['state'] == 'done' and len(e['reps']) == 5 and 'video' not in e
+    row = state(d)['jobs'][JOB]
+    assert row['replay'] is False and row['replayWhy'].startswith(why)
+    assert ('no replay: ' + why) in (d / 'form.log').read_text(encoding='utf-8')
+
+
+def test_an_unreadable_video_gets_no_replay(tmp_path):
+    d = app(tmp_path)
+    w = worker(d, engine=lambda cmd: (3, 'the video could not be opened'))
+    w.main()
+    assert 'video' not in sent(d)[0] and [c[0][2] for c in w.calls] == ['extract']
+
+
+def test_retention_deletes_the_replay_too(tmp_path):
+    d = app(tmp_path)
+    worker(d).main()
+    jd = d / 'private' / 'form-videos'
+    assert (jd / (JOB + '.replay.mp4')).exists() and (jd / (JOB + '.overlay.json')).exists()
+    keep = fc.load_form_cfg(str(REPO / 'app' / 'config.js'))['check']['keepDays']
+    worker(d).main(now=datetime(2026, 12, 29, 20, 6, tzinfo=timezone.utc) + timedelta(days=keep))
+    assert os.listdir(jd) == []

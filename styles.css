@@ -128,7 +128,8 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .f3dbtn{min-height:44px}
 /* v204: the video form check (app/formcheck.js) — the button, its upload line, and the result under the set list */
 .fchk{margin:8px 0}
-.fcbtn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.fcbtn,.fcplay{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.fcplay{margin:4px 0}
 .fcres{margin-top:6px}
 .fcres:empty{display:none}
 .fcerr{color:var(--rd);font-weight:700}

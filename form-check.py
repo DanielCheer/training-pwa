@@ -14,10 +14,16 @@
 # run sends it). Retention (FORM_CHECK.keepDays): a job's video, its body points and its job file are deleted that many
 # days after the upload, at the start of every run.
 #
+# v205: a `done` check also gets an annotated replay (form-pose.py render: the measured bones, a rep counter and the
+# cue drawn on the video, H.264 by ffmpeg) as <job id>.replay.mp4 beside the upload; the entry then carries
+# video: 'form-replay/<id>.mp4', which serve.py serves (only that file). The replay is an extra: when ffmpeg is missing
+# or the render fails, the entry goes without it (the reason in form.log and the job's state row), never instead of
+# the numbers.
+#
 # State: form-state.json (single writer: this script; served network-only to the phone).
 # Usage: form-check.py [APP_DIR] [--trigger=upload|manual]   Pause: form.off in the app dir.
 
-import json, os, subprocess, sys, time
+import json, os, shutil, subprocess, sys, time
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -69,7 +75,8 @@ def write_state(state, result, error=None, running=None, list_max=50):
 
 
 def server_form_cfg():
-    """private/server.json "form": {"python": path} (optional): the engine's Python when not .venv-form."""
+    """private/server.json "form": {"python": path, "ffmpeg": path} (optional): the engine's Python when not
+    .venv-form, and ffmpeg when it is not on PATH (v205)."""
     cfg = read_json(food_common.server_config_path(APP_DIR), retries=0)
     f = cfg.get('form') if isinstance(cfg, dict) else None
     return f if isinstance(f, dict) else {}
@@ -90,8 +97,9 @@ def run_engine(cmd, timeout):
     return p.returncode, (reasons[-1] if reasons else 'exit %d' % p.returncode)
 
 
-def analyse_job(job, cfg):
-    """One job -> its result (done | unreadable | unavailable). Never raises for a known failure."""
+def analyse_job(job, cfg, detail=None):
+    """One job -> its result (done | unreadable | unavailable). Never raises for a known failure. `detail` (v205)
+    receives what the replay is drawn from (form_common.analyse)."""
     video = fc.job_video(JOB_DIR, job['id'])
     if not video:
         return fc.unavailable('the uploaded video is missing on the PC')
@@ -110,7 +118,31 @@ def analyse_job(job, cfg):
     if code != 0:
         return fc.unavailable(why)
     pose = read_json(pose_file, retries=0)
-    return fc.analyse(pose, job['pattern'], cfg, job.get('heightCm'), job['held'])
+    return fc.analyse(pose, job['pattern'], cfg, job.get('heightCm'), job['held'], detail=detail)
+
+
+def render_replay(job, result, detail, cfg):
+    """v205: draw the replay of a done check. -> (the entry's `video`, None) or (None, why not)."""
+    video = fc.job_video(JOB_DIR, job['id'])
+    pose_file = os.path.join(JOB_DIR, job['id'] + '.pose.json')
+    ffmpeg = server_form_cfg().get('ffmpeg') or shutil.which('ffmpeg')
+    if not ffmpeg or not os.path.isfile(ffmpeg):
+        return None, 'ffmpeg not found (install it, or set private/server.json form.ffmpeg)'
+    if not (video and os.path.isfile(pose_file) and detail.get('repTimes') is not None):
+        return None, 'the video or its body points are gone'
+    overlay = os.path.join(JOB_DIR, job['id'] + '.overlay.json')
+    if not fc.write_json(overlay, fc.overlay_doc(result, detail, cfg)):
+        return None, 'the overlay could not be written'
+    out = os.path.join(JOB_DIR, job['id'] + '.replay.mp4')
+    fcfg = cfg['check']
+    code, why = run_engine([fc.engine_python(APP_DIR, server_form_cfg().get('python')), ENGINE, 'render', video, pose_file,
+                            overlay, out, '--max-side', str(fcfg['replayMaxSide']), '--crf', str(fcfg['replayCrf']),
+                            '--ffmpeg', ffmpeg], fcfg['timeoutS'])
+    if code != 0:
+        return None, 'render failed: %s' % why
+    if not (os.path.isfile(out) and os.path.getsize(out) > 0):
+        return None, 'render wrote no file'
+    return fc.replay_url(job['id']), None
 
 
 def entry_for(job, result, took):
@@ -124,12 +156,21 @@ def entry_for(job, result, took):
 
 def answer(state, job, cfg):
     """Analyse one job and send its entry. -> True when the entry is in the inbox."""
-    t0 = time.time()
+    t0, detail, replay_why = time.time(), {}, None
     try:
-        result = analyse_job(job, cfg)
+        result = analyse_job(job, cfg, detail)
     except Exception as ex:   # noqa: BLE001 - a crash in one job is that job's `unavailable`, never a silent drop
         log('ERROR: %s crashed: %r' % (job['id'], ex))
         result = fc.unavailable('the analysis crashed (%s)' % type(ex).__name__)
+    if result.get('state') == 'done':
+        try:
+            video, replay_why = render_replay(job, result, detail, cfg)
+        except Exception as ex:   # noqa: BLE001 - the replay is an extra: its crash never costs the numbers
+            video, replay_why = None, 'render crashed (%s)' % type(ex).__name__
+        if video:
+            result = dict(result, video=video)
+        else:
+            log('%s: no replay: %s' % (job['id'], replay_why))
     entry = entry_for(job, result, time.time() - t0)
     probs = fc.entry_problems(entry, cfg)
     if probs:   # never send what the phone would refuse; say why instead
@@ -142,7 +183,9 @@ def answer(state, job, cfg):
         return False
     row = {'state': entry['state'], 'at': job.get('at'), 'doneAt': entry['at'], 'exercise': job['ex'], 'date': job['date']}
     if entry['state'] == 'done':
-        row.update(reps=len(entry['reps']), score=entry['score'])
+        row.update(reps=len(entry['reps']), score=entry['score'], replay=bool(entry.get('video')))
+        if replay_why:
+            row['replayWhy'] = replay_why[:200]
     else:
         row['why'] = entry['why']
     state['jobs'][job['id']] = row

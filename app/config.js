@@ -46,7 +46,7 @@ const SHARED=/*SHARED-BEGIN*/{
  "FORM3D_ID_PATTERN":"^[a-z0-9]+(?:-[a-z0-9]+)*$",
  "FORM_CHECK":{"keepDays":14,"maxSeconds":120,"sampleFps":30,"maxSide":720,"minVisibility":0.5,"minTrackedFrac":0.6,
   "minTrackedFrames":45,"maxGapS":0.35,"smoothS":0.2,"settleS":0.2,"maxDriftFrac":0.15,"minRepRomDeg":30,"zoneFrac":0.25,"bandFrac":0.05,
-  "partialMinFrac":0.5,"maxReps":60,"cueBelow":0.9,"timeoutS":900,"listMax":50,"heightCmRange":[120,230],
+  "partialMinFrac":0.5,"maxReps":60,"cueBelow":0.9,"timeoutS":900,"listMax":50,"replayMaxSide":720,"replayCrf":26,"heightCmRange":[120,230],
   "bodyRatios":{"trunk":0.288,"upperArm":0.186,"forearm":0.146},
   "limits":"One phone camera, from the side: keep your whole body in the picture and the phone still, and keep filming a second after the last rep. Machines, plates and other people can hide joints. This measures tempo and range of motion, not injury risk."},
  "FORM_PATTERNS":{

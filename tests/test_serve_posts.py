@@ -841,3 +841,23 @@ def test_form_off_refuses_the_upload(fserver, tmp_path):
 def test_a_plain_video_upload_is_unchanged(fserver, tmp_path):
     status, body = post(fserver, '/upload-video?name=clip.mp4', b'0123', {'Content-Type': 'video/mp4', **CLIENT})
     assert status == 200 and body['saved'] == 'clip.mp4' and 'job' not in body and fserver.spawned == []
+
+
+# ---------- v205: GET form-replay/<job id>.mp4 ----------
+
+def test_a_form_replay_is_served_with_ranges_and_never_cached(fserver, tmp_path):
+    jd = tmp_path / 'private' / 'form-videos'
+    jd.mkdir(parents=True)
+    jid = 'fc-20261229T152603-3b90bd'
+    (jd / (jid + '.replay.mp4')).write_bytes(b'0123456789')
+    (jd / (jid + '.mp4')).write_bytes(b'the upload')
+    buf = raw(fserver, b'GET /form-replay/%s.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=2-5\r\n\r\n' % jid.encode()
+                       + b'GET /form-replay/%s.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n' % jid.encode(), reads=2)
+    assert statuses(buf) == [206, 200]
+    assert b'Content-Range: bytes 2-5/10' in buf and b'\r\n\r\n2345HTTP/1.1 200' in buf and buf.endswith(b'0123456789')
+    assert buf.count(b'Content-Type: video/mp4') == 2 and buf.count(b'Cache-Control: no-store') == 2
+    # only the replay: never the upload, the job file or the body points, by any spelling
+    for path in ('/private/form-videos/%s.mp4' % jid, '/form-replay/%s.replay.mp4' % jid, '/form-replay/%s.job.mp4' % jid,
+                 '/form-replay/../private/form-videos/%s.mp4' % jid, '/form-replay/', '/form-replay/x.mp4',
+                 '/form-replay/fc-20261229T152603-000000.mp4'):
+        assert get_status(fserver, path) == 404, path

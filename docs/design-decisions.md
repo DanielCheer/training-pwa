@@ -291,3 +291,8 @@ the PC, and is deleted after `keepDays`. Removable: delete the venv, the model, 
 **Cost.** ~410 MB of venv on the PC; one camera in 2D sees only what faces it, so the patterns are the three the plan
 named (curl, row, pulldown) filmed from the side, and their thresholds were calibrated on rendered demo bodies, not on
 the owner's own sets (re-tune `FORM_PATTERNS` from his first real checks).
+
+**The replay and the summary (v205).** The replay is drawn by the same engine from the same body points, so it shows
+exactly what was measured; it is an extra and never holds back the numbers. The post-workout summary reads the day's
+checks from the mirror (`dj-formchecks`), not from the phone's workout context: the context is written at a set or at
+End Workout, and a check that lands after the last set would otherwise be missing from it; one source, no copy.

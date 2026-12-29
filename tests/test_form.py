@@ -338,3 +338,63 @@ def test_job_fields():
     from datetime import datetime
     jid = fc.new_job_id(datetime(2026, 12, 29, 15, 5, 1), 'a1b2c3d4')
     assert jid == 'fc-20261229T150501-a1b2c3' and fc.JOB_ID_RX.match(jid)
+
+
+# ---------- v205: the replay's overlay, and the replay name rule ----------
+
+def test_the_overlay_is_drawn_from_the_measured_reps():
+    detail = {}
+    r = fc.analyse(pose(linear_set(reps=3)), 'curl', CFG, None, False, detail=detail)
+    assert r['state'] == 'done' and detail['side'] == r['side'] == 'right' and len(detail['repTimes']) == 3
+    # linear_set: 0.6 s rest, then 1.0 up + 0.3 hold + 2.0 down per rep; a rep spans its own rest-to-rest stay
+    assert all(t0 < t1 for t0, t1 in detail['repTimes'])
+    assert detail['repTimes'][0][1] <= detail['repTimes'][1][0] + 1e-9, 'reps do not overlap'
+    ov = fc.overlay_doc(r, detail, CFG)
+    assert ov['total'] == 3 and ov['cue'] == r['cue'] and ov['label'] == 'curl' and ov['held'] is False
+    assert ov['joint'] == [12, 14, 16] and [12, 14] in ov['bones'] and [24, 26] in ov['bones'], 'the right side (near)'
+    assert json.loads(json.dumps(ov)) == ov
+    t0, t1 = ov['reps'][1]['t0'], ov['reps'][1]['t1']
+    assert fc.rep_at(ov, 0.0) == (0, None, None)
+    assert fc.rep_at(ov, (t0 + t1) / 2) == (1, 2, ov['reps'][0]['score'])
+    assert fc.rep_at(ov, 1e9) == (3, None, ov['reps'][2]['score'])
+
+
+def test_a_held_lifts_overlay_has_no_cue():
+    detail = {}
+    r = fc.analyse(pose(linear_set(reps=2)), 'curl', CFG, None, True, detail=detail)
+    ov = fc.overlay_doc(r, detail, CFG)
+    assert ov['cue'] is None and ov['held'] is True
+
+
+def test_an_unreadable_result_leaves_the_detail_empty():
+    detail = {}
+    fc.analyse(pose([REST] * 90), 'curl', CFG, detail=detail)
+    assert detail == {}
+
+
+ID = 'fc-20261229T150501-a1b2c3'
+
+
+@pytest.mark.parametrize('video,ok', [
+    ('form-replay/%s.mp4' % ID, True),
+    ('form-replay/fc-20261229T150501-ffffff.mp4', False),   # another job's replay
+    ('videos/%s.mp4' % ID, False),
+    ('form-replay/%s.replay.mp4' % ID, False),
+    ('form-replay/../private/form-videos/%s.mp4' % ID, False),
+])
+def test_an_entry_names_only_its_own_replay(video, ok):
+    e = {'id': ID, 'type': 'form-check', 'date': '2026-12-29', 'exercise': 'EZ Bar Curl', **run(linear_set()), 'video': video}
+    assert (fc.entry_problems(e, CFG) == []) is ok, fc.entry_problems(e, CFG)
+
+
+def test_an_unreadable_result_carries_no_replay():
+    e = {'id': ID, 'type': 'form-check', 'date': '2026-12-29', 'exercise': 'EZ Bar Curl', 'state': 'unreadable',
+         'why': 'no reps found', 'video': 'form-replay/%s.mp4' % ID}
+    assert any('video' in p for p in fc.entry_problems(e, CFG))
+
+
+def test_the_replay_url_names_one_file_in_the_job_folder(tmp_path):
+    assert fc.replay_url(ID) == 'form-replay/%s.mp4' % ID
+    assert fc.replay_file(str(tmp_path), fc.replay_url(ID)) == str(tmp_path / (ID + '.replay.mp4'))
+    for bad in ('form-replay/x.mp4', 'form-replay/%s.mov' % ID, 'form-replay/%s.mp4/x' % ID, '', None):
+        assert fc.replay_file(str(tmp_path), bad) is None

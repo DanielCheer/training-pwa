@@ -36,7 +36,8 @@ CFG_NUM = {   # FORM_CHECK key -> (low, high) inclusive; every key is required
     'minVisibility': (0.05, 0.99), 'minTrackedFrac': (0.1, 1.0), 'minTrackedFrames': (10, 10000),
     'maxGapS': (0.0, 2.0), 'smoothS': (0.0, 1.0), 'settleS': (0.0, 2.0), 'maxDriftFrac': (0.02, 1.0), 'minRepRomDeg': (5, 150),
     'zoneFrac': (0.05, 0.45), 'bandFrac': (0.01, 0.2), 'partialMinFrac': (0.3, 0.95), 'maxReps': (1, 200),
-    'cueBelow': (0.0, 1.0), 'timeoutS': (30, 7200), 'listMax': (1, 500)}
+    'cueBelow': (0.0, 1.0), 'timeoutS': (30, 7200), 'listMax': (1, 500),
+    'replayMaxSide': (240, 1920), 'replayCrf': (16, 40)}   # v205: the annotated replay's size and H.264 quality
 RESULT_KEYS = {'state', 'why', 'pattern', 'side', 'frames', 'held', 'reps', 'partials', 'cut', 'score', 'cue', 'cueKey',
                'fade', 'cm', 'video', 'tookS'}
 
@@ -67,7 +68,8 @@ def check_form_cfg(shared):
     for k, (lo, hi) in CFG_NUM.items():
         if not (_num(fc.get(k)) and lo <= fc[k] <= hi):
             raise FormConfigError('FORM_CHECK.%s must be a number %s..%s' % (k, lo, hi))
-    for k in ('keepDays', 'maxSeconds', 'sampleFps', 'maxSide', 'minTrackedFrames', 'maxReps', 'timeoutS', 'listMax'):
+    for k in ('keepDays', 'maxSeconds', 'sampleFps', 'maxSide', 'minTrackedFrames', 'maxReps', 'timeoutS', 'listMax',
+              'replayMaxSide', 'replayCrf'):
         if not float(fc[k]).is_integer():
             raise FormConfigError('FORM_CHECK.%s must be a whole number' % k)
     hr = fc.get('heightCmRange')
@@ -188,7 +190,7 @@ def joint_series(pose, pattern, fcfg):
     # drift: a frame whose shoulder is far from where the lifter's shoulder usually is is someone else, or a slip
     kept = [r for r in rows if r]
     if kept:
-        mx, my = _median([r['shoulder'][0] for r in kept]), _median([r['shoulder'][1] for r in kept])
+        mx, my = median([r['shoulder'][0] for r in kept]), median([r['shoulder'][1] for r in kept])
         lim = fcfg['maxDriftFrac'] * max(w, h)
         for i, r in enumerate(rows):
             if r and _dist(r['shoulder'], (mx, my)) > lim:
@@ -215,7 +217,8 @@ def _dist(p, q):
     return math.hypot(p[0] - q[0], p[1] - q[1])
 
 
-def _median(xs):
+def median(xs):
+    """The median of a non-empty list (the middle value, or the mean of the two middle ones)."""
     s = sorted(xs); n = len(s)
     return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
 
@@ -250,7 +253,7 @@ def angle_series(times, values, max_gap_s, smooth_s):
             i += 1
     if smooth_s <= 0 or n < 2:
         return out
-    dt = _median([times[k + 1] - times[k] for k in range(n - 1)]) or 1.0
+    dt = median([times[k + 1] - times[k] for k in range(n - 1)]) or 1.0
     half = int(round(smooth_s / dt / 2))
     if half < 1:
         return out
@@ -465,7 +468,7 @@ def pick_cue(metrics, pattern, cues, cue_below, held):
             worst, worst_s = c, s
     if worst_s >= cue_below:
         return cues['ok'], 'ok'
-    got = _median([m[CHECKS[worst][0]] for m in metrics])
+    got = median([m[CHECKS[worst][0]] for m in metrics])
     fmt = (lambda v: ('%.1f' % v)) if CHECKS[worst][2] == 's' else (lambda v: '%d' % round(v))
     return cues[worst].replace('{got}', fmt(got)).replace('{want}', fmt(pattern['checks'][worst])), worst
 
@@ -489,8 +492,10 @@ def unavailable(why):
     return {'state': 'unavailable', 'why': 'form check unavailable: ' + why}
 
 
-def analyse(pose, pattern_key, cfg, height_cm=None, held=False):
-    """One set video's body points -> its result (state done | unreadable). Never a score from too little."""
+def analyse(pose, pattern_key, cfg, height_cm=None, held=False, detail=None):
+    """One set video's body points -> its result (state done | unreadable). Never a score from too little.
+    v205: `detail` (a dict, optional) receives what the replay is drawn from and the entry does not carry: the side and
+    each measured rep's start and end time (s)."""
     fcfg, pattern = cfg['check'], cfg['patterns'][pattern_key]
     if not (isinstance(pose, dict) and isinstance(pose.get('frames'), list) and _num(pose.get('width')) and _num(pose.get('height'))):
         return unreadable('the pose engine returned no frames')
@@ -528,6 +533,8 @@ def analyse(pose, pattern_key, cfg, height_cm=None, held=False):
             m.pop('upperArmDeg')
     score = score_reps(metrics, pattern, cfg['score'])
     cue, cue_key = pick_cue(metrics, pattern, cfg['cues'], fcfg['cueBelow'], held)
+    if isinstance(detail, dict):
+        detail.update(side=side, repTimes=[[round(times[r['startIdx']], 3), round(times[r['endIdx']], 3)] for r in reps])
     return {'state': 'done', 'pattern': pattern_key, 'side': side, 'frames': frames, 'held': bool(held),
             'reps': metrics, 'partials': partials, 'cut': cut, 'score': score, 'cue': cue, 'cueKey': cue_key,
             'fade': fade(metrics), 'cm': cm_ok}
@@ -548,8 +555,9 @@ def result_problems(r, cfg):
         p.append('unknown field(s) %s' % ', '.join(sorted(extra)))
     if 'tookS' in r and not (_num(r['tookS']) and 0 <= r['tookS'] <= 86400):
         p.append('tookS must be seconds')
-    if 'video' in r and not (isinstance(r['video'], str) and re.match(r'^form-replay/fc-\d{8}T\d{6}-[0-9a-f]{6}\.mp4$', r['video'])):
-        p.append('video must be form-replay/<id>.mp4')
+    if 'video' in r and not (isinstance(r['video'], str) and REPLAY_URL_RX.match(r['video'])
+                             and ('id' not in r or r['video'] == replay_url(r['id'])) and st == 'done'):
+        p.append('video must be form-replay/<its own id>.mp4, on a done result')
     if st != 'done':
         if not (isinstance(r.get('why'), str) and 5 <= len(r['why']) <= 240):
             p.append('why must say why (5-240 characters)')
@@ -643,12 +651,54 @@ def entry_problems(e, cfg):
         p.append('slot must be a card slot like main2')
     if e.get('state') == 'pending':
         p.append('pending is the phone\'s own state, never sent')
+    if 'video' in e and e.get('video') != replay_url(e.get('id')):
+        p.append('video must be form-replay/<its own id>.mp4')
     return p + result_problems({k: v for k, v in e.items() if k not in ('id', 'type', 'date', 'exercise', 'slot', 'at')}, cfg)
 
 
 # ---------- engine + retention ----------
 
 JOB_DIR_REL = 'private/form-videos'   # uploads, their job files, body points (gitignored, never served)
+
+# ---------- v205: the annotated replay ----------
+# The worker draws the body points, the rep counter and the cue onto the uploaded video (form-pose.py render) as
+# <job id>.replay.mp4 in the job folder; serve.py serves exactly that file, and nothing else in the folder, at
+# GET /form-replay/<job id>.mp4 (range-aware, no-store). Retention deletes it with the job.
+REPLAY_URL_RX = re.compile(r'^form-replay/(fc-\d{8}T\d{6}-[0-9a-f]{6})\.mp4$')
+BONES = (('shoulder', 'elbow'), ('elbow', 'wrist'), ('shoulder', 'hip'), ('hip', 'knee'), ('knee', 'ankle'))
+
+
+def replay_url(job_id):
+    """The app-relative URL of a job's replay (the entry's `video`)."""
+    return 'form-replay/%s.mp4' % job_id
+
+
+def replay_file(job_dir, rel):
+    """The replay file a form-replay/ URL names, or None when the URL is not exactly one job's replay."""
+    m = REPLAY_URL_RX.match(rel or '')
+    return os.path.join(job_dir, m.group(1) + '.replay.mp4') if m else None
+
+
+def overlay_doc(result, detail, cfg):
+    """What form-pose.py render draws, from a done result and analyse()'s detail: the side's landmark indices and
+    bones, each measured rep's time span and score, the set's count and score, the cue (none on a held lift), and the
+    pattern's label. Pure, so the drawing rules are tested without OpenCV."""
+    side = 0 if detail['side'] == 'left' else 1
+    pattern = cfg['patterns'][result['pattern']]
+    pts = {n: POINTS[n][side] for n in POINTS}
+    reps = [{'n': m['n'], 't0': t[0], 't1': t[1], 'score': m['score']} for m, t in zip(result['reps'], detail['repTimes'])]
+    return {'v': 1, 'side': detail['side'], 'points': pts, 'bones': [[pts[a], pts[b]] for a, b in BONES],
+            'joint': [pts[n] for n in pattern['joint']], 'reps': reps, 'total': len(reps), 'cut': result['cut'],
+            'score': result['score'], 'cue': result['cue'] if not result['held'] else None, 'held': result['held'],
+            'label': pattern['label']}
+
+
+def rep_at(overlay, t):
+    """The replay's panel at time t: (reps finished, the rep in progress or None, the last finished rep's score or
+    None)."""
+    done = [r for r in overlay['reps'] if r['t1'] <= t]
+    now = next((r for r in overlay['reps'] if r['t0'] <= t < r['t1']), None)
+    return len(done), (now['n'] if now else None), (done[-1]['score'] if done else None)
 
 
 def job_video(job_dir, job_id):

@@ -293,7 +293,11 @@ python tools/form-model-fetch.py              # the pose model (~9 MB) into mode
 Another Python for the engine: `private/server.json` `"form": {"python": "<path>"}`. `serve.py` needs one restart
 after v204 (the form upload route). Nothing is scheduled: `serve.py` starts `form-check.py` after each form upload.
 
-Uploads go to `private/form-videos/` (never served; the server names the file by its job id), with the job file and the body points;
+v205: the annotated replay needs ffmpeg (on PATH here: 8.1; else `private/server.json` `"form": {"ffmpeg": "<path>"}`);
+without it the check still answers, with no replay. `serve.py` needs one more restart after v205 (the
+`/form-replay/` route).
+
+Uploads go to `private/form-videos/` (never served; the server names the file by its job id; v205: only its replay is served), with the job file and the body points;
 every run of the worker first deletes each job's files `FORM_CHECK.keepDays` (14) days after its upload. A check
 took ~6 s for a 10.6 s clip at 720p, 30 fps on this PC's CPU, start-up included (below-normal priority; the GPU is
 never used, so it does not compete with the draft model or the studio renders). A result that cannot be measured

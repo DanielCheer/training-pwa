@@ -29,7 +29,8 @@ function formCheckProblem(x,fromInbox){
  if(x.slot!==undefined&&!FORM_SLOT_RX.test(x.slot))return 'slot';
  if(!FORM_STATES.includes(x.state)||(fromInbox&&x.state==='pending'))return 'state';
  if(x.state==='pending')return null;
- if(x.state!=='done')return typeof x.why=='string'&&x.why.length>=5&&x.why.length<=240&&x.reps===undefined&&x.score===undefined?null:'why';
+ if(x.state!=='done')return typeof x.why=='string'&&x.why.length>=5&&x.why.length<=240&&x.reps===undefined&&x.score===undefined&&x.video===undefined?null:'why';
+ if(x.video!==undefined&&x.video!==formReplayUrl(x.id))return 'video'; // v205: only its own replay
  if(!Object.prototype.hasOwnProperty.call(FORM_PATTERNS,x.pattern))return 'pattern';
  const num=(v,lo,hi)=>typeof v=='number'&&isFinite(v)&&v>=lo&&v<=hi,whole=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
  if(!Array.isArray(x.reps)||!x.reps.length||x.reps.length>FORM_CHECK.maxReps)return 'reps';
@@ -45,6 +46,9 @@ function formCheckProblem(x,fromInbox){
  if(x.fade!=null&&!(whole(x.fade.romPct,-1000,10000)&&whole(x.fade.liftPct,-1000,10000)))return 'fade';
  return null}
 
+/* v205: a check's annotated replay on the PC (serve.py GET form-replay/<id>.mp4), kept FORM_CHECK.keepDays. */
+function formReplayUrl(id){return 'form-replay/'+id+'.mp4'}
+function formReplayKept(x){const t=Date.parse(x.at);return !!x.video&&isFinite(t)&&Date.now()-t<FORM_CHECK.keepDays*864e5}
 function loadFormChecks(){return readList(FORM_KEY).filter(x=>!formCheckProblem(x,false))}
 /* Store one record: replaces the record with its id, newest first by id (the id carries the upload time), capped. */
 function storeFormCheck(rec){const list=inboxList(FORM_KEY);if(!list)return false;
@@ -119,6 +123,8 @@ function formCheckBody(x){
  const rows=x.reps.map(m=>[m.n,formSec(m.liftS),formSec(m.pauseS),formSec(m.lowerS),m.romDeg,m.torsoDeg].concat(arm?[m.upperArmDeg]:[],cm?[m.cm!==undefined?m.cm:'—',m.mps!==undefined?m.mps.toFixed(2):'—']:[],[m.score]));
  const tbl=`<div class="fctblw"><table class="fctbl"><caption class="vh">Each rep of the ${escHtml(P.label)}</caption><thead><tr>${th.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${escHtml(String(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
  const cue=x.held?`<div class="small fccue">On hold — numbers only, no cue.</div>`:`<div class="small fccue"><b>${x.cueKey==='ok'?'Good':'Fix'}:</b> ${escHtml(x.cue)}</div>`;
+ // v205: the replay with the bones, rep counter and cue drawn on it, while the PC keeps it
+ const play=formReplayKept(x)?`<button class="btn sec fcplay" onclick="playReel('${escAttr(x.video)}')">▶ Watch the replay</button>`:'';
  const lines=[formRepsVsLog(x),
   x.cut?`${x.cut} more rep${x.cut>1?'s were':' was'} partly out of view (counted, not measured).`:'',
   x.partials?`${x.partials} partial rep${x.partials>1?'s':''} (turned back before the top).`:'',
@@ -126,7 +132,7 @@ function formCheckBody(x){
   formFramesLine(x.frames,P),
   typeof x.tookS=='number'?`Checked in ${Math.round(x.tookS)} s on the PC.`:''].filter(Boolean);
  return head+`<div class="small"><b>${x.reps.length} rep${x.reps.length>1?'s':''} · score ${x.score}/100</b> (tempo and range against the ${escHtml(P.label)} checklist)</div>`
-  +cue+tbl+lines.map(l=>`<div class="small fcline">${escHtml(l)}</div>`).join('')
+  +cue+play+tbl+lines.map(l=>`<div class="small fcline">${escHtml(l)}</div>`).join('')
   +`<div class="small fclim">${escHtml(FORM_CHECK.limits)}</div>`}
 /* What the PC says about a pending upload (form-state.json): running it now, an error, or nothing heard yet. */
 function formPendingWords(id){const s=_formState,j=s&&s.jobs&&s.jobs[id];
