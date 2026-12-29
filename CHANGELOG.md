@@ -2,6 +2,16 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v201
+
+- The 3D form demos, part 2: **"3D form" on the exercise cards** (online). A card whose exercise maps to an installed demo shows a "3D form" button right after its diagram; tapping it loads the vendored player into one canvas in the card — the male body doing the movement with the worked muscles in the accent colour, drag to turn it, **Pause / Play** and **Half speed / Normal speed**, and a credit line from `FORM3D.credits`. The button becomes "Hide 3D". The diagram and the video link stay.
+- **What maps is data**: optional `FORM3D_BY_NAME` (`{exerciseName: catalogueId}`) in the program file, read once as `PROGRAM_FORM3D`; sanityCheck refuses a name that is no `LD_BY_NAME` exercise and a value that is no catalogue id. The demo program maps 19 exercises; the owner's program maps 55 of its 92 exercises to 54 ids (hand-checked against the catalogue at the pin; the rest — Spanish squat, the sports, the stability-ball series, banded drills, rebound and Bosch jumps, loaded pigeon and the like — have no model and keep their cards exactly as before).
+- **What is installed is the PC's**: `vendor/form3d/data/index.json`, fetched once a session (`form3dIndex`); a failed fetch or a wrong-shaped index (another body, a path that climbs, a non-id) means "not installed" until the next launch. A card already on screen gets its button in place when the index arrives.
+- **One player at a time**, disposed (and its WebGL context released) when another opens, its card closes, the cards re-render, the app leaves the Workout page or goes to the background; it re-opens on return if its card is still open. Any failure (no WebGL, the import, a download) leaves one muted line "3D demo unavailable: <reason>"; a later tap can try again.
+- `tools/form3d-fetch.py` pins a file the demo program needs publicly even when the owner's ids pinned it first, so a clone without `private/` can fetch the demo.
+- Fetched: 61 ids (54 owner + 19 demo, 12 shared), 207 files, 27.0 MB at commit `61230a8e997d`.
+- Tests: harness P86 (25 checks; fails on v200: `form3dBtnHtml` undefined), private section 61 (the owner's map against the pinned catalogue and the index), pytest +1 (demo files pinned publicly). Snapshots unchanged on both data sets (the harness has no index). Evidence: `docs/verification/v200-v203.md`.
+
 ## v200 (serve.py restart: the `vendor/form3d/` tree)
 
 - The 3D form demos, part 1 (plan v194-game-3d Part B, owner's go-ahead 12/29 with every default): the code, the fetch tool, serving and the licences. No card shows a demo yet (v201).

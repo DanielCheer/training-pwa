@@ -221,7 +221,7 @@ class Pack:
         """{catalogueId: is it needed by the demo program} for every id the served program (and the phone) maps."""
         demo_ids = set(program_map(program_path(self.app_dir, demo=True)).values())
         ids = set(program_map(program_path(self.app_dir)).values()) | set(custom_map(self.app_dir).values())
-        return {i: i in demo_ids for i in sorted(ids | demo_ids)}
+        return {i: i in demo_ids for i in sorted(ids | demo_ids, key=lambda i: (i not in demo_ids, i))}   # the demo's first
 
     def run(self):
         rx = id_pattern()
@@ -255,6 +255,11 @@ class Pack:
         index = {'commit': self.up.commit, 'sex': SEX, 'exercises': exercises,
                  'shared': [[p, size(p)] for p in SHARED_ASSETS if p != 'data/catalog.json'],
                  'code': [[p, self.pin['code'][p]['size']] for p in code]}
+        if self.update_pin:   # a file the demo program needs is pinned publicly, even when an owner-only id pinned it first
+            for p in sorted(self.demo_paths):
+                if p in self.priv['files'] and p not in self.pin['files']:
+                    self.pin['files'][p] = self.priv['files'].pop(p)
+                    self.admitted.append(p)
         if not self.check_only:
             write_json(os.path.join(self.data, 'index.json'), index)
             if self.admitted:

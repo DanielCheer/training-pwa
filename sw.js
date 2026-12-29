@@ -10,7 +10,7 @@
    join the shell).
    BUMP `VERSION` on every deploy or clients keep serving the old shell. */
 
-const VERSION = 'dj-train-v200'; // release history: CHANGELOG.md
+const VERSION = 'dj-train-v201'; // release history: CHANGELOG.md
 const SHELL = [
   './',
   './index.html',
@@ -26,6 +26,7 @@ const SHELL = [
   './app/plan.js',
   './app/game.js',
   './app/gamecard.js',
+  './app/form3d.js',
   './app/food.js',
   './app/nutrition.js',
   './app/money.js',

@@ -95,7 +95,7 @@ function exRow(e,idx){
   <div class="exn"><div class="n">${escHtml(e.n)}</div><div class="r" style="color:${PHASES[viewPhase]&&PHASES[viewPhase].heavy?'var(--or)':'var(--cy)'}">${rx}</div>${e._swapFor?swappedLine(id,e):''}${targetLine(e.n,sec)}${lastLine(id)}${machineBaseLine(e.n)}</div>
   ${_reorderOn[day+sec]?moveBtnsHtml(id,e.n):''}${swap?`<button type="button" class="swapbtn" aria-label="Swap ${escAttr(e.n)} for another exercise" onclick="event.stopPropagation();toggleSwap('${id}')">⇄</button>`:''}${rm?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from the custom workout" onclick="event.stopPropagation();removeCustomExercise('${id}')">✕</button>`:''}${drop?`<button type="button" class="swapbtn" aria-label="Remove ${escAttr(e.n)} from today" onclick="event.stopPropagation();removeExercise('${id}')">✕</button>`:''}<div class="car">▼</div></div>${swap?`<div class="swp" id="swap-${id}">${_swapOpen[id]?swapPickerHtml(id):''}</div>`:''}
  <div class="exb">
-  ${diaKey(e)?dia(diaKey(e)):""}
+  ${diaKey(e)?dia(diaKey(e)):""}${form3dBtnHtml(e.n,id)}
   ${e.v?llink(e.v):vlink(e.n)}
   <div class="exlog">
    <div class="exlogt">Log sets</div>
@@ -146,7 +146,7 @@ function renderContent(){
   h=(list.length?ord.map(i=>exRow(list[i],i)).join(""):`<div class="card small" style="text-align:center">No exercises in this custom workout yet${today?' — add the first one below.':'.'}</div>`)+(today?customAddHtml():'')}
  else h=ord.map(i=>exRow(list[i],i)).join(""); // v190: an empty section has no tab (segTabs), so renderDay never opens one
  if(sd&&sd.notes)h+=sectionNotesHtml(day,sec);
- $("content").innerHTML=h;bindDias();renderReorderBar();renderAddBar();initCardDrag()}
+ $("content").innerHTML=h;form3dGone();bindDias();renderReorderBar();renderAddBar();initCardDrag()} // v201: the cards were replaced: a 3D demo in one is disposed
 /* ── Reorder (v143; storage in app/schedule.js) ─────────────────────────────
    Two ways, one path (moveCard): long-press a card's header (~350 ms, still) and drag it; or "⇅ Reorder",
    which puts ▲/▼ on each card of the section ("Move Bench up") plus "Reset order" when a custom order exists.
@@ -219,7 +219,7 @@ ${PROFILE.cardio.activities.map(a=>`  <button class="btn sec grow" onclick="addC
  <div class="small">${PROFILE.cardioRules}</div>
 </div>`}
 
-function tog(id){const el=$("ex-"+id);if(el){el.classList.toggle("open");startDiaLoop()}}
+function tog(id){const el=$("ex-"+id);if(el){el.classList.toggle("open");startDiaLoop();if(!el.classList.contains("open"))form3dCardClosed(id)}} // v201: a closed card's 3D demo is disposed
 /* Surgical update, not a full renderContent() — a full re-render would wipe unsaved text
    sitting in any other exercise's log textarea just because you checked a different box. */
 function chk(id){if(dayRoll()){renderAfterRoll();if(id.indexOf(day)!==0)return} // v166: a tap on yesterday's card after the day roll (v182: WORKOUT_DAY_ROLL_HOUR): the tab moved to today (card ids start with their tab's day key), that card is gone
@@ -329,7 +329,7 @@ function swapSearch(id,all){const q=$("swq-"+id),el=$("swl-"+id);if(!el||!_swapO
  const v=q?q.value:'';el.innerHTML=(all||v.trim())?swapListHtml(id,all?'':v):''}
 function toggleSwap(id){if(_swapOpen[id])delete _swapOpen[id];else _swapOpen[id]=true;const el=$("swap-"+id);if(el)el.innerHTML=_swapOpen[id]?swapPickerHtml(id):''}
 function rerenderCard(id){const e=exAt(id),el=$("ex-"+id);if(!e||!el)return;const idx=cardIdx(id);
- const open=el.classList.contains('open');el.outerHTML=exRow(e,idx);const n=$("ex-"+id);if(open&&n)n.classList.add('open');bindDias()}
+ const open=el.classList.contains('open');el.outerHTML=exRow(e,idx);const n=$("ex-"+id);if(open&&n)n.classList.add('open');form3dGone();bindDias()}
 function pickSwap(id,list,i){
  const as=addPickSec(id);
  if(as){const n=((_swapOpts[id]||{})[list]||[])[i];if(n){if(as===CUSTOM_SEC)addCustomExercise(n);else addDayExercise(n,as)}return} // v146/v147: an add picker (custom workout, or a section of the day) reuses this list

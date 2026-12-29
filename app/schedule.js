@@ -31,12 +31,15 @@ const DATA_CONTRACT=['PROFILE','SERVER','SEED','GOAL','GOAL_STR','START','SEASON
    the raw name, so no caller needs a guard. BASE_BY_NAME {exerciseName: lb} = a plate-loaded exercise's starting
    weight when it differs from its load type's `base` (a machine whose lever weighs 15 lb), checked in sanityCheck.
    v196: STD_BY_NAME {exerciseName: strength class} = the STRENGTH_CLASSES key (app/config.js) a lift is ranked by on
-   the Ranks card (app/game.js regionRanks); a custom exercise names its own in `std`. */
-const DATA_OPTIONAL={BASE_BY_NAME:{},STD_BY_NAME:{}};
+   the Ranks card (app/game.js regionRanks); a custom exercise names its own in `std`.
+   v201: FORM3D_BY_NAME {exerciseName: catalogue id} = the 3D form demo an exercise card offers (app/form3d.js), once
+   tools/form3d-fetch.py has installed it; checked in sanityCheck. */
+const DATA_OPTIONAL={BASE_BY_NAME:{},STD_BY_NAME:{},FORM3D_BY_NAME:{}};
 function dataOptional(n){let v;try{v=(0,eval)('typeof '+n)==='undefined'?undefined:(0,eval)(n)}catch(e){v=undefined}
  return v===undefined?DATA_OPTIONAL[n]:v}
 const PROGRAM_BASES=dataOptional('BASE_BY_NAME');
 const PROGRAM_STDS=dataOptional('STD_BY_NAME');
+const PROGRAM_FORM3D=dataOptional('FORM3D_BY_NAME');
 
 /* v186: the programme's shape, DERIVED here from the data (PHW, each phase's `role`, HOLD_AT_ROLE) — a data file
    declares none of it. The Build phase is the one with role 'build' (it was a regex on the display name, so renaming
@@ -560,6 +563,12 @@ function liveCount(list){return (list||[]).filter(e=>!(e&&e._rm)).length}
  else Object.entries(PROGRAM_STDS).forEach(([n,k])=>{const t=LD_BY_NAME[n],w='STD_BY_NAME "'+n+'"';
   if(!t){cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');return}
   const why=stdProblem(k,t);if(why)cfgFail(w+': '+why+'.')});
+ // v201: FORM3D_BY_NAME — each entry a program exercise (LD_BY_NAME), its value a catalogue id (SHARED.FORM3D_ID_PATTERN);
+ // whether the id is in the pinned catalogue is the PC's check (tools/form3d-fetch.py refuses it, the private harness pins it)
+ if(!PROGRAM_FORM3D||typeof PROGRAM_FORM3D!='object'||Array.isArray(PROGRAM_FORM3D))cfgFail('FORM3D_BY_NAME must be an object {exerciseName: catalogue id}, or left out.');
+ else Object.entries(PROGRAM_FORM3D).forEach(([n,id])=>{const w='FORM3D_BY_NAME "'+n+'"';
+  if(!LD_BY_NAME[n])cfgFail(w+' is not a program exercise (no LD_BY_NAME entry) — renamed?');
+  if(!(typeof id=='string'&&FORM3D_ID_RX.test(id)))cfgFail(w+': '+JSON.stringify(id)+' is not a catalogue id (lower-case words joined by "-").')});
  // v176: every program exercise has a load type, so LD_BY_NAME (+ the custom exercises) IS the library a set is checked
  // against, on the phone and by inbox.py (which reads LD_BY_NAME from the program file)
  [...programLibrary().keys()].forEach(n=>{if(!LD_BY_NAME[n])cfgFail('The program exercise "'+n+'" has no load type in LD_BY_NAME — a set logged under it would be refused.')});
@@ -676,6 +685,7 @@ function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
  document.querySelectorAll(".pg").forEach(e=>e.classList.remove("on"));$("pg-"+p).classList.add("on");
  document.querySelectorAll("nav button").forEach(b=>{b.classList.remove("on");b.removeAttribute('aria-current')});btn=btn||navButton(p);if(btn){btn.classList.add("on");btn.setAttribute('aria-current','page')}
  if(p==='money'){openMoney();openCar()} // v128: re-read the budget sheet each time the tab opens (server caches 60 s); v150: + car-state.json
+ if(p!=='plan')closeForm3d(); // v201: the 3D demo lives on the Workout page only
  if(p==='home'){renderWorkoutStats();renderGameCards()} // v195: and the game cards; refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
  window.scrollTo(0,_scroll['pg-'+p]||0)}
 

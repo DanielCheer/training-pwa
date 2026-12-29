@@ -43,6 +43,18 @@ const STD_BY_NAME={
  "Barbell Hip Thrust":"hipThrust","Leg Extension":"legExt","Lying Hamstring Curl":"legCurl","Skull Crusher":"triExt",
  "Cable Pushdown":"pushdown","Cable Crunch":"abCable"
 };
+/* v201 (optional): the 3D form demo each exercise card offers — keyed by exact exercise name (a LD_BY_NAME exercise), each
+   value a catalogue id of the pinned 3D library (vendor/form3d/pin.json; sanityCheck checks the shape, the private
+   harness checks each id is in the catalogue). tools/form3d-fetch.py downloads exactly these. An exercise left out
+   shows its diagram and video link only, as before. Hand-checked against the catalogue, never matched at runtime. */
+const FORM3D_BY_NAME={
+ "Barbell Bench Press":"barbell-bench-press","Barbell Row":"barbell-bent-over-row","Barbell Back Squat":"barbell-squat",
+ "Romanian Deadlift":"barbell-romanian-deadlift","Barbell Hip Thrust":"barbell-hip-thrust","Trap Bar Deadlift":"trap-bar-deadlift",
+ "Skull Crusher":"ez-bar-skullcrusher","Seated DB Shoulder Press":"dumbbell-seated-overhead-press","Incline DB Press":"dumbbell-incline-bench-press",
+ "Bulgarian Split Squat":"dumbbell-bulgarian-split-squat","Cable Pushdown":"cable-bar-pushdown","Leg Extension":"machine-leg-extension",
+ "Lying Hamstring Curl":"lying-leg-curl","Cable Crunch":"kneeling-cable-crunch","Medicine Ball Chest Pass":"medicine-ball-throw",
+ "Box Jump":"box-jump","Pull-up":"pull-ups","Hollow Hold":"hollow-body-hold","Bird Dog":"bird-dog"
+};
 
 /* Body-map regions (RG in app/diagrams.js) → the exercise `t` tags that work them. The exercise-swap
    picker (v137) offers the exercises that hit the same primary region; tags alone don't match synonyms. Every

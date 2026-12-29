@@ -121,6 +121,17 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .hsec-t{font-size:12.5px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--tx)}
 .hsec-s{font-size:12px;color:var(--mu);font-weight:700}
 .hsec-h{font-size:21px;font-weight:800;letter-spacing:-.3px;margin:4px 0 12px}
+/* v201: the 3D form demo on an exercise card — the button after the diagram, one canvas when open. The canvas is
+   transparent over the paper of the card (tokens); the muscles' colour is read from --or by app/form3d.js. touch-action:
+   the canvas is for turning the model (the player's orbit controls); the page still scrolls everywhere else. */
+.f3d{margin:8px 0}
+.f3dbtn{min-height:44px}
+.f3dmsg{color:var(--mu);margin-top:4px}
+.f3dmsg:empty{display:none}
+.f3dv{margin-top:8px;background:var(--card2);border:1px solid var(--bd);border-radius:var(--r-md);padding:8px;max-width:360px}
+.f3dcv{display:block;width:100%;max-width:340px;aspect-ratio:1/1;margin:0 auto;touch-action:none}
+.f3dctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.f3dcr{color:var(--mu);margin-top:6px;font-size:11.5px}
 /* v200: Home's Licences line (the 3D demos' credits) — a quiet line under the sections, its texts on request */
 details.lic{margin:4px 2px 16px}
 details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:var(--mu);cursor:pointer}

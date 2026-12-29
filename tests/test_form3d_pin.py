@@ -176,6 +176,19 @@ def test_update_pin_admits_only_upstreams_git_blob_and_the_demo_pin_stays_public
     assert up.calls == []
 
 
+def test_a_file_the_demo_needs_is_pinned_publicly_even_if_an_owner_id_pinned_it_first(app):
+    (app / 'private' / 'data').mkdir(parents=True)
+    (app / 'private' / 'data' / 'program.js').write_text('const FORM3D_BY_NAME={\n "Mine":"owner-lift"\n};\n', encoding='utf-8')
+    (app / 'data' / 'program.js').write_text('const FORM3D_BY_NAME={};\n', encoding='utf-8')
+    pack(app, FakeUpstream(UPSTREAM), update_pin=True).run()      # the owner's id pins the shared body privately
+    (app / 'data' / 'program.js').write_text('const FORM3D_BY_NAME={\n "Demo Bench":"demo-lift"\n};\n', encoding='utf-8')
+    pack(app, FakeUpstream(UPSTREAM), update_pin=True).run()
+    pub = json.loads((app / 'vendor' / 'form3d' / 'pin.json').read_text(encoding='utf-8'))['files']
+    priv = json.loads((app / 'private' / 'form3d-pin.json').read_text(encoding='utf-8'))['files']
+    assert 'data/rigs/body-grip-male.bin' in pub and 'data/rigs/body-grip-male.bin' not in priv, 'a clone without private/ can fetch the demo'
+    assert 'data/clips/owner-lift-male.bin' in priv and 'data/clips/owner-lift-male.bin' not in pub
+
+
 def test_a_tampered_download_is_refused_and_never_written(app):
     up = FakeUpstream(UPSTREAM)
     up.served = {'data/clips/demo-lift-male.bin': UPSTREAM['data/clips/demo-lift-male.bin'] + b'x'}

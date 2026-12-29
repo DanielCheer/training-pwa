@@ -85,6 +85,7 @@ function showLicence(i){const c=FORM3D.credits[i],pre=$("lict-"+i),b=$("licb-"+i
   .then(t=>{pre.textContent=t;return t})
   .catch(e=>{pre.textContent='Could not load the licence text ('+String(e&&e.message||e)+'). It ships as '+FORM3D.base+c.file+'.';return null})}
 renderLicences();
+form3dIndex(); // v201: which 3D demos the PC installed (once per session; cards on screen get their button when it lands)
 migrateSetLoadFields();retireSheetKeys(); // v176: once, before the first render reads the log
 renderBW();
 renderWorkoutStats();
