@@ -45,3 +45,19 @@ def test_sw_never_writes_a_response_into_the_cache_and_matches_no_substrings():
     assert '.put(' not in code, 'the shell changes only through the install of a new VERSION'
     assert '.includes(' not in code, 'no substring URL matching (v165 replaced the nine includes() checks)'
     assert 'addAll(' in code and "cache: 'reload'" in code
+
+
+def test_the_3d_cache_is_named_from_the_pinned_commit():
+    """v202: sw.js keeps one more cache, the offline 3D demos, named from the pinned upstream commit, so a new pin
+    starts a new cache and activate removes the old one (the cache can never hold two commits' files)."""
+    import json
+    src = (REPO / 'sw.js').read_text(encoding='utf-8')
+    m = re.search(r"^const FORM3D_CACHE = '([^']+)';", src, flags=re.M)
+    assert m, 'sw.js declares FORM3D_CACHE'
+    commit = json.loads((REPO / 'vendor' / 'form3d' / 'pin.json').read_text(encoding='utf-8'))['commit']
+    assert m.group(1) == 'dj-form3d-' + commit[:12], 'FORM3D_CACHE must follow vendor/form3d/pin.json commit %s' % commit[:12]
+    app = (REPO / 'app' / 'form3d.js').read_text(encoding='utf-8')
+    assert "'dj-form3d-'+String(ix.commit).slice(0,12)" in app, 'the page names the cache the same way (from index.json\'s commit)'
+    code = re.sub(r'/\*.*?\*/|//[^\n]*', '', src, flags=re.S)
+    assert 'k !== VERSION && k !== FORM3D_CACHE' in code, 'activate keeps exactly the shell version and the 3D cache'
+

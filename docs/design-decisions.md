@@ -261,5 +261,12 @@ this repository's history.
 
 **Cost.** ~2.2 MB of unminified three.js (0.188 ships no minified build, and minifying would need a tool we don't
 install) on the first demo opened; a fresh clone has no demos until the fetch runs; re-vendoring is a documented
-four-step procedure (`vendor/form3d/README.md`).
+five-step procedure (`vendor/form3d/README.md`).
+
+**Offline (v202).** The service worker gains one cache, `FORM3D_CACHE`, named from the pinned commit, and still writes
+no cache itself: the page fills it only when the owner taps "Download this week's demos", with exactly that week's
+files (anything else in it is removed). So the 3D pack is opt-in, the cache is bounded by one week (at most the
+installed pack), a new pin starts a new cache that activate swaps for the old, and the shell's per-version atomicity
+(v165) is untouched. `vendor/form3d/` is answered from that cache first; `data/index.json` network-first, falling back
+to the saved copy that lists only the demos saved, so with no signal only demos that will open show a button.
 

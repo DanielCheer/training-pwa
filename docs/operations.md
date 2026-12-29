@@ -268,6 +268,11 @@ pin`, `not the git blob`) is never written. New pin lines go to `vendor/form3d/p
 `private/form3d-pin.json` (the rest); review them. `serve.py` needs a restart once after v200 (the `vendor/form3d/`
 tree rule); the pack itself needs none.
 
+Offline (v202): on the phone, Home › 3D demos offline › "Download this week's demos" saves the week's demos (its day
+tabs, and every gym session where the session picker is on) into one Cache Storage cache named from the pinned
+commit; the cache holds that week only (each download removes the rest; at most the whole installed pack, ~28 MB for
+the owner's map at 12/29). Tap it again after changing the week's sessions or after the PC fetched new demos.
+
 ## Dependencies (R1)
 
 - The runtime is the standard library. Pillow is optional, imported only when `draft-food.py` drafts a photo

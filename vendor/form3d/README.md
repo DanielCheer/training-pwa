@@ -41,6 +41,10 @@ repository never lists which exercises the owner does. Review the new pin lines 
    upstream's git blob at the commit) and three's tarball (checked against the sha512 in upstream's lock).
 3. `node tools/form3d-vendor.mjs <that dir>` — converts with Node's built-in type stripping (no install), rewrites the
    imports, writes the files and their hashes into `pin.json` `code`.
-4. `python tools/form3d-fetch.py --update-pin`, review the diff, run the suites.
+4. `python tools/form3d-fetch.py --update-pin`, review the diff.
+5. Set `FORM3D_CACHE` in `sw.js` to `dj-form3d-` + the commit's first 12 characters (v202;
+   `tests/test_sw_registry.py` fails until it matches), bump `VERSION`, run the suites. The phones' saved offline demos
+   belong to the old commit's cache, which the new worker's activate deletes: the owner taps "Download this week's
+   demos" again.
 
 Never edit the files in `player/` or `three/` by hand: `tests/test_form3d_pin.py` pins each one to `pin.json`.

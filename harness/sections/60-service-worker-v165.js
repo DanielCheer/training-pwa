@@ -65,4 +65,24 @@ ok(!offState.intercepted,'offline, a state file is still not intercepted (the ap
 // activate deletes other versions
 const D=world(true);D.stores['dj-train-old']=new Map([['x',1]]);await D.install();let ap;D.handlers.activate({waitUntil:x=>{ap=x}});await ap;
 ok(Object.keys(D.stores).join()===D.VERSION,'activate deletes every other version\'s cache');
+// v202: the 3D demos' cache (written by the page on "Download this week's demos", never by the worker)
+const F=world(true);
+const FC=(src.match(/^const FORM3D_CACHE = '([^']+)';/m)||[])[1];
+ok(/^dj-form3d-[0-9a-f]{12}$/.test(FC||''),'sw.js names one 3D cache from the pinned commit ('+FC+')');
+await F.install();const clip=SCOPE+'vendor/form3d/data/clips/barbell-bench-press-male.bin',idx=SCOPE+'vendor/form3d/data/index.json';
+F.fetches.length=0;
+const net=await F.get('vendor/form3d/data/clips/barbell-bench-press-male.bin');
+ok(net.intercepted&&String(net.res.body).indexOf('net ')===0&&F.puts.length===0&&!F.stores[FC],'a demo file not saved comes from the network and is stored nowhere (the worker never writes)');
+F.stores[FC]=new Map([[clip,'saved clip'],[idx,'saved index']]);F.stores['dj-form3d-000000000000']=new Map([[clip,'old pin']]);F.stores['dj-train-old']=new Map();
+F.fetches.length=0;const hit=await F.get('vendor/form3d/data/clips/barbell-bench-press-male.bin?x=1');
+ok(hit.intercepted&&hit.res==='saved clip'&&F.fetches.length===0,'a saved demo file is answered from the 3D cache first, no network (query ignored)');
+const idxOn=await F.get('vendor/form3d/data/index.json');
+ok(idxOn.intercepted&&String(idxOn.res.body).indexOf('net ')===0,'online, index.json comes from the network (what the PC installed now)');
+F.online=false;
+const idxOff=await F.get('vendor/form3d/data/index.json'),missOff=await F.get('vendor/form3d/data/clips/lat-pulldown-male.bin'),stateOff=await F.get('shared-log.json');
+ok(idxOff.res==='saved index','offline, index.json is the saved copy (only the demos saved show a button)');
+ok(missOff.intercepted&&missOff.res.status===503,'offline, a demo file not saved is an explicit 503 (the card shows "3D demo unavailable")');
+ok(!stateOff.intercepted&&F.puts.length===0&&![...F.stores[F.VERSION].keys()].some(u=>u.indexOf('/vendor/form3d/')>=0),'state files are still not intercepted; no 3D file ever lands in the shell cache');
+let fp;F.handlers.activate({waitUntil:x=>{fp=x}});await fp;
+ok(Object.keys(F.stores).sort().join()===[F.VERSION,FC].sort().join(),'activate keeps exactly two caches: this version\'s shell and the pinned commit\'s 3D cache (an old pin\'s 3D cache is deleted)');
 };

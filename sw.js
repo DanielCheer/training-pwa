@@ -8,9 +8,15 @@
    videos, the POSTs - goes straight to the network: nothing outside the shell can be served stale, so there is no
    separate network-only list to keep in step (tests/test_sw_registry.py checks the server's state files never
    join the shell).
-   BUMP `VERSION` on every deploy or clients keep serving the old shell. */
+   BUMP `VERSION` on every deploy or clients keep serving the old shell.
+   v202: one more cache, FORM3D_CACHE, for the 3D form demos the owner saved for offline use ("Download this week's
+   demos" on Home, app/form3d.js). The PAGE writes it, only on that tap; this worker never writes any cache. Requests
+   under vendor/form3d/ are answered from it first, else the network (unstored) - except data/index.json, which is
+   network-first (what the PC installed now) and falls back to the saved copy (what the phone saved) with no signal.
+   The name carries the pinned upstream commit (vendor/form3d/pin.json, checked by tests/test_sw_registry.py), so a
+   new pin starts an empty cache and activate deletes the old one with the old shell. */
 
-const VERSION = 'dj-train-v201'; // release history: CHANGELOG.md
+const VERSION = 'dj-train-v202'; // release history: CHANGELOG.md
 const SHELL = [
   './',
   './index.html',
@@ -43,12 +49,22 @@ const SHELL = [
   './icons/apple-touch-icon.png'
 ];
 
+const FORM3D_CACHE = 'dj-form3d-61230a8e997d'; // the pinned upstream commit's first 12 characters
+const FORM3D_SCOPE = new URL('./vendor/form3d/', self.registration.scope).href;
+const FORM3D_INDEX = FORM3D_SCOPE + 'data/index.json';
+
 const SHELL_URLS = new Set(SHELL.map((p) => new URL(p, self.registration.scope).href));
 /* A request's shell URL (query and hash dropped: a navigation may carry ?source=…), or null if it is not shell. */
 function shellUrl(req) {
   const u = new URL(req.url);
   u.search = ''; u.hash = '';
   return SHELL_URLS.has(u.href) ? u.href : null;
+}
+/* A request's URL under vendor/form3d/ (query and hash dropped), or null. A prefix of the scope's own URL. */
+function form3dUrl(req) {
+  const u = new URL(req.url);
+  u.search = ''; u.hash = '';
+  return u.href.startsWith(FORM3D_SCOPE) ? u.href : null;
 }
 
 self.addEventListener('install', (e) => {
@@ -63,7 +79,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))
+        keys.filter((k) => k !== VERSION && k !== FORM3D_CACHE).map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );
@@ -85,6 +101,14 @@ self.addEventListener('fetch', (e) => {
     // evicted) comes from the network without being stored - the next VERSION's install repairs the set
     e.respondWith(caches.match(shell, { cacheName: VERSION })
       .then((hit) => hit || fetch(e.request).catch(() => offlineMiss(e.request))));
+    return;
+  }
+  const f3d = form3dUrl(e.request);
+  if (f3d) {
+    const saved = () => caches.match(f3d, { cacheName: FORM3D_CACHE });
+    e.respondWith(f3d === FORM3D_INDEX
+      ? fetch(e.request).catch(() => saved().then((hit) => hit || offlineMiss(e.request)))
+      : saved().then((hit) => hit || fetch(e.request).catch(() => offlineMiss(e.request))));
     return;
   }
   if (e.request.mode === 'navigate') {

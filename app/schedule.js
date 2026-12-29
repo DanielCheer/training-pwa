@@ -686,7 +686,7 @@ function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
  document.querySelectorAll("nav button").forEach(b=>{b.classList.remove("on");b.removeAttribute('aria-current')});btn=btn||navButton(p);if(btn){btn.classList.add("on");btn.setAttribute('aria-current','page')}
  if(p==='money'){openMoney();openCar()} // v128: re-read the budget sheet each time the tab opens (server caches 60 s); v150: + car-state.json
  if(p!=='plan')closeForm3d(); // v201: the 3D demo lives on the Workout page only
- if(p==='home'){renderWorkoutStats();renderGameCards()} // v195: and the game cards; refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
+ if(p==='home'){renderWorkoutStats();renderGameCards();renderForm3dOffline()} // v195: and the game cards; refresh the workout history here (moved off the set-logging hot path) — it was rebuilding an invisible tab on every "+ Set"
  window.scrollTo(0,_scroll['pg-'+p]||0)}
 
 function renderPhaseRow(){$("phrow").innerHTML=PHASES.map((p,i)=>`<button class="${i==viewPhase?'on':''}" onclick="setPhase(${i})">${p.n.split(" · ")[0]}</button>`).join("");

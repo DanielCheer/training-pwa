@@ -2,6 +2,14 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v202
+
+- The 3D form demos, part 3: **offline**. Home › **3D demos offline** (shown only when the PC installed demos) says how many of this week's exercises have a demo and how many MB they take, and **Download this week's demos** saves them on the phone for the gym's bad signal: a progress line in MB, each file checked against its size, a file already saved not downloaded again, each failed file named with the exercises that need it (the rest are saved), a full phone stopping with "out of space … what is saved is kept", and then the storage line ("This app now uses N MB of the phone's storage").
+- **The week is data**: the exercises `dayObj` resolves for the week's day tabs (picks, swaps and the day's own changes included) plus, in an epoch with the session picker, every gym session; the ids from `FORM3D_BY_NAME`. No list in the code. The owner's week of 12/28: 38 demos, 162 files, 22.2 MB.
+- **Service worker**: one more cache, `FORM3D_CACHE` = `dj-form3d-` + the pinned commit's first 12 characters (a pytest pins it to `vendor/form3d/pin.json`). The worker still writes no cache: the page fills it on that tap, with exactly the week's files (anything else in it is removed), so the cache never holds more than a week (at most the installed pack). `vendor/form3d/` is answered from it first, else the network unstored; `data/index.json` is network-first and falls back to a saved copy that lists only the demos saved, so with no signal only demos that will open show a button. `activate` keeps exactly the shell's VERSION and `FORM3D_CACHE`; a new pin's cache replaces the old. The shell is unchanged.
+- Docs: design decision (offline), operations, architecture, `vendor/form3d/README.md` (re-vendor step 5: the cache name).
+- Tests: harness P87 (16 checks; fails on v201: no `downloadWeekDemos`), P60 +8 (the 3D cache; fails on v201), pytest `test_the_3d_cache_is_named_from_the_pinned_commit`, private section 61 pins the owner's weekly pack under the plan's ~40 MB; private 38 maps the new Home line out of its v119 skeleton (backup in `private/snapshots/backup-v202/`). Snapshots unchanged on both data sets. Evidence: `docs/verification/v200-v203.md`.
+
 ## v201
 
 - The 3D form demos, part 2: **"3D form" on the exercise cards** (online). A card whose exercise maps to an installed demo shows a "3D form" button right after its diagram; tapping it loads the vendored player into one canvas in the card — the male body doing the movement with the worked muscles in the accent colour, drag to turn it, **Pause / Play** and **Half speed / Normal speed**, and a credit line from `FORM3D.credits`. The button becomes "Hide 3D". The diagram and the video link stay.

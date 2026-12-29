@@ -30,7 +30,7 @@ function form3dIndexOk(ix){
  if(!files(ix.shared||[])||!files(ix.code||[]))return null;
  return ix}
 /* Take an index (the fetched JSON): validated, then the cards already on screen get their buttons. */
-function form3dUseIndex(ix){_f3dIndex=form3dIndexOk(ix);if(_f3dIndex)form3dDecorate();return !!_f3dIndex}
+function form3dUseIndex(ix){_f3dIndex=form3dIndexOk(ix);if(_f3dIndex)form3dDecorate();renderForm3dOffline();return !!_f3dIndex}
 function form3dIndex(){
  if(!_f3dIndexP)_f3dIndexP=fetch(FORM3D.base+'data/index.json',{cache:'no-cache'})
   .then(r=>r.ok?r.json():null).catch(()=>null).then(ix=>form3dUseIndex(ix));
@@ -91,3 +91,76 @@ function form3dHidden(){if(_f3d){_f3dResume=_f3d.cardId;closeForm3d()}}
 function form3dVisible(){const id=_f3dResume;_f3dResume=null;const card=id&&$("ex-"+id);
  if(card&&card.isConnected!==false&&card.classList&&card.classList.contains('open')&&$("f3d-"+id))return openForm3d(id);return Promise.resolve(false)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')form3dHidden();else if(document.visibilityState==='visible')form3dVisible()});
+
+/* ── v202: the offline pack ("Download this week's demos", Home) ──────────────────────────────────────────────────
+   The phone keeps a week's demos for the gym's bad signal. Nothing is cached until the owner taps the button. The
+   files go into ONE Cache Storage cache named from the pinned upstream commit (form3dCacheName: index.json carries
+   the commit; sw.js's FORM3D_CACHE is the same name, pinned to vendor/form3d/pin.json by tests/test_sw_registry.py).
+   The service worker answers vendor/form3d/ from that cache first and never writes into any cache itself; its
+   activate keeps only the shell's VERSION and FORM3D_CACHE, so a new pin's cache replaces the old one. A download
+   leaves exactly this week's files in the cache (others are removed), so the cache never holds more than one week
+   of demos (at most the whole installed pack). Last, it stores a copy of index.json listing only the exercises it
+   saved: with no signal the service worker serves that copy, so only demos that will open offline show a button. */
+let _f3dDl=null;
+function form3dCacheName(ix){return 'dj-form3d-'+String(ix.commit).slice(0,12)}
+const form3dMB=b=>(b/1e6).toFixed(1);
+/* The names on this week's day tabs (every section, after picks, swaps and the day's own changes); in a week whose
+   epoch lets the owner pick the gym session, every session too (a pick can change at the gym). Data-driven: the week
+   is whatever dayObj resolves; no list here. */
+function form3dWeekNames(){const names=new Set(),add=D=>{if(D&&D.secs)Object.values(D.secs).forEach(l=>{if(Array.isArray(l))l.forEach(e=>{if(e&&typeof e.n=='string')names.add(e.n)})})};
+ DAYS.forEach(d=>add(dayObj(d.k)));
+ if(DAYS.some(d=>epochFor(tabDate(d.k)).sessionPicker))GYM_SESSIONS.forEach(add);
+ return [...names]}
+/* -> {ids: {id: [exercise names]}, files: [[path, bytes, [names needing it]]], bytes} for this week, from the index. */
+function form3dWeekPack(ix){ix=ix||_f3dIndex;const ids={},need=new Map();
+ const want=(p,b,who)=>{const x=need.get(p);if(x){if(who&&!x[2].includes(who))x[2].push(who)}else need.set(p,[p,b,who?[who]:[]])};
+ form3dWeekNames().forEach(n=>{const e=form3dEntry(n);if(e)(ids[e.id]=ids[e.id]||[]).push(n)});
+ if(!Object.keys(ids).length)return {ids,files:[],bytes:0};
+ (ix.code||[]).forEach(f=>want(f[0],f[1]));(ix.shared||[]).forEach(f=>want(f[0],f[1]));
+ Object.keys(ids).sort().forEach(id=>ix.exercises[id].files.forEach(f=>want(f[0],f[1],ids[id][0])));
+ const files=[...need.values()];return {ids,files,bytes:files.reduce((s,f)=>s+f[1],0)}}
+function form3dOfflineHtml(){const p=form3dWeekPack(),n=Object.keys(p.ids).length;
+ return n?`<div class="small">Keeps this week's ${n} 3D demo${n==1?'':'s'} on the phone (${form3dMB(p.bytes)} MB) so they open with no signal. Do it on Wi-Fi.</div>
+ <button type="button" class="btn sec" id="f3dDl" onclick="downloadWeekDemos()">Download this week's demos</button>`:`<div class="small">No exercise this week has a 3D demo.</div>`}
+function renderForm3dOffline(){const box=$("demos3d"),el=$("demos3dBody");if(!box||!el)return;
+ box.hidden=!_f3dIndex;if(_f3dIndex)el.innerHTML=form3dOfflineHtml()}
+function form3dStatus(html){const s=$("demos3dStatus");if(s)s.innerHTML=html}
+/* The phone's storage line: what this site uses of what the browser allows it. */
+function form3dStorageLine(){const st=navigator.storage;if(!st||typeof st.estimate!='function')return Promise.resolve('');
+ return st.estimate().then(e=>e&&typeof e.usage=='number'?'This app now uses '+form3dMB(e.usage)+' MB of the phone\'s storage'+(e.quota?' (of '+form3dMB(e.quota)+' MB allowed).':'.'):'').catch(()=>'')}
+/* Save this week's demos (one tap at a time; a second tap while it runs gets the same run). Each file is checked
+   against the size index.json gives it; a file already saved is not downloaded again. A full phone (QuotaExceededError)
+   stops the run with a message; any other file that fails is named, with the exercises that need it, and the rest go
+   on. -> a promise of {saved: [ids], failed: [[path, reason, names]], stopped: reason|null, bytes}. */
+function downloadWeekDemos(){if(!_f3dDl)_f3dDl=form3dDownload().finally(()=>{_f3dDl=null});return _f3dDl}
+async function form3dDownload(){const ix=_f3dIndex,out={saved:[],failed:[],stopped:null,bytes:0},b=$("f3dDl");
+ if(!ix){form3dStatus('No 3D demos are installed on the PC.');out.stopped='not installed';return out}
+ if(typeof caches=='undefined'||!caches||typeof caches.open!='function'){form3dStatus('This browser cannot keep files for offline use.');out.stopped='no Cache Storage';return out}
+ const p=form3dWeekPack(ix);if(!p.files.length){form3dStatus('No exercise this week has a 3D demo.');return out}
+ if(b)b.disabled=true;
+ const url=f=>new URL(FORM3D.base+f,document.baseURI).href,bad=new Set();let done=0,c;
+ try{c=await caches.open(form3dCacheName(ix));
+  for(const [path,bytes,names] of p.files){
+   form3dStatus('Saving… '+form3dMB(done)+' of '+form3dMB(p.bytes)+' MB');
+   try{if(!(await c.match(url(path)))){
+     const r=await fetch(url(path),{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);
+     const blob=await r.blob();if(blob.size!==bytes)throw new Error(blob.size+' bytes, expected '+bytes);
+     await c.put(url(path),new Response(blob,{headers:{'Content-Type':r.headers.get('Content-Type')||'application/octet-stream'}}))}
+    done+=bytes}
+   catch(e){if(e&&e.name==='QuotaExceededError'){out.stopped='full';break}
+    out.failed.push([path,String(e&&e.message||e),names]);names.forEach(n=>bad.add(n));if(!names.length)Object.values(p.ids).forEach(l=>bad.add(l[0]))}}
+  const keep=new Set(p.files.map(f=>url(f[0])));
+  if(!out.stopped){
+   out.saved=Object.keys(p.ids).filter(id=>!bad.has(p.ids[id][0])).sort();
+   const sub={commit:ix.commit,sex:ix.sex,exercises:{},shared:ix.shared,code:ix.code};out.saved.forEach(id=>{sub.exercises[id]=ix.exercises[id]});
+   const iu=url('data/index.json');keep.add(iu);
+   await c.put(iu,new Response(JSON.stringify(sub),{headers:{'Content-Type':'application/json'}}));
+   for(const k of await c.keys())if(!keep.has(k.url))await c.delete(k)}}
+ catch(e){if(e&&e.name==='QuotaExceededError')out.stopped='full';else{out.stopped=String(e&&e.message||e)}}
+ out.bytes=done;if(b)b.disabled=false;
+ const store=await form3dStorageLine();
+ let msg=out.stopped==='full'?'The phone is out of space for offline demos: '+form3dMB(done)+' of '+form3dMB(p.bytes)+' MB saved. Free some space, then tap again (what is saved is kept).'
+  :out.stopped?'Could not save the demos: '+escHtml(out.stopped)+'.'
+  :'Saved '+out.saved.length+' of '+Object.keys(p.ids).length+' demos for this week ('+form3dMB(done)+' MB): they open with no signal.';
+ if(out.failed.length)msg+='<ul class="f3dfail">'+out.failed.map(f=>'<li>'+escHtml(f[2].length?f[2].join(', '):'every demo')+': '+escHtml(f[1])+' ('+escHtml(f[0])+')</li>').join('')+'</ul>';
+ form3dStatus(msg+(store?'<div>'+escHtml(store)+'</div>':''));return out}
