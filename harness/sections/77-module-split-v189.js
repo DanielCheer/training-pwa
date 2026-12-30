@@ -39,6 +39,6 @@ for(const [txt,want,what] of [['const SERVER={push:true,phots:true};','SERVER.ph
 }
 {const n=run(MOD,2026,11,26,{hour:20,probe:'serverHas("nosuch")',patch:s=>s.replace(SRV,'const SERVER={push:true};')});
  ok(n.probe===false&&n.errors.some(e=>e.includes('CONFIG ERROR')&&e.includes('serverHas("nosuch")')),'asking serverHas() about a non-feature is a CONFIG ERROR and false');}
-{const n=run(MOD,2026,11,26,{hour:20,probe:'SERVER_FEATURES.length',patch:s=>s.replace(SRV,'const SERVER={'+['push','inbox','autofill','drafts','photos','money','summary','car','form'].map(k=>k+':true').join(',')+'};')});
- ok(n.probe===9&&!n.errors.length,'every listed feature is accepted ('+n.errors.slice(0,1).join('')+')');}
+{const n=run(MOD,2026,11,26,{hour:20,probe:'SERVER_FEATURES.length',patch:s=>s.replace(SRV,'const SERVER={'+['push','inbox','autofill','drafts','photos','money','summary','car','form','statements'].map(k=>k+':true').join(',')+'};')});
+ ok(n.probe===10&&!n.errors.length,'every listed feature is accepted ('+n.errors.slice(0,1).join('')+')');}
 };

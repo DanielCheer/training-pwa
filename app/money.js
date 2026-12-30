@@ -76,5 +76,5 @@ function moneyHTML(st,err,busy,today){
  <div class="card"><div class="stitle" style="color:var(--accent)">This month by category</div>${cats}</div>`}
 
 function renderMoney(){const el=$("moneyBody");if(!el)return;el.innerHTML=moneyHTML(loadMoneyState(),_moneyErr,_moneyBusy,localDayKey());renderCar()} // v149: the Car card rides the same summary (app/car.js)
-function openMoney(){renderMoney();fetchMoney()}
+function openMoney(){renderMoney();fetchMoney();fetchStatements()} // v210: no-op unless SERVER.statements
 {const b=$("navMoney");if(b&&serverHas('money'))b.style.display='';moveLens()}

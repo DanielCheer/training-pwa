@@ -14,7 +14,7 @@ script derives its paths from its own location, so the folder can live anywhere.
     manifest.json
     food-defaults.md        shorthand → numbers for the meal estimator (required by autofill)
     server.json             {"allowedOrigins": ["https://<machine>.<your-tailnet-domain>:<port>"], "snapshotDays": 90,
-                             "inboxRetentionDays": 14}
+                             "inboxRetentionDays": 14, "statements": {"feed": "<absolute path>"}}
     snapshots/              v155: device-logs-<YYYY-MM-DD>.json, the last push of each PC day (never served)
     device-pin.json         v156: server state (which install the mirror is pinned to); never hand-edited
     summary-brief.md        the owner's rules for the post-workout summary (required by workout-summary.py)
@@ -345,6 +345,15 @@ the `KEY` property and the URL stay. Then, after `serve.py`'s 60 s cache:
   [{'tab': 'Gas Log', 'id': 'dry-1', 'date': '<today>', 'total': 1.0, 'litres': 1.0}], dry_run=True), indent=1))"` →
   `ok: true, v: 2, dryRun: true`, the row `added` with its `cells`; the sheet is unchanged (no `Id` header, no row,
   no Odometer tab).
+
+## Statement totals (v210, optional)
+
+A separate program on the PC writes the feed file (its own folder and documentation; not in this repository). To connect it:
+
+1. `private/server.json`: `"statements": {"feed": "<absolute path of statements.json>"}`. Read per request, no restart for this key; the
+   route itself needs one restart of `serve.py` (through the keeper) after v210.
+2. `statements:true` in `SERVER` in `private/data/profile.js` (needs `money:true`).
+3. Check on the phone: Money tab. A problem is named there (`not-configured`, `no-feed`, `bad-feed` with the place in the file).
 
 ## Testing the agents against a scratch copy
 

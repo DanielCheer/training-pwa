@@ -11,6 +11,7 @@ repository and demo carry none of it.
 | Training and food history, body measurements, meal photos | the phone's localStorage and IndexedDB; mirrored to `device-logs.json` and `food-photos/` on the PC |
 | The budget sheet web-app URL + key (anyone holding both can read the month summary and append Expenses / Gas Log rows) | `private/budget.json` on the PC only, never sent to the phone or logged |
 | The month's finances (income, spending, debts) | the budget Google Sheet; the phone caches the last summary under `money-state`, outside the `dj-` device push |
+| Monthly statement totals per category (v210) | one feed file written by a separate program on the PC; the phone caches it under `money-statements`, outside the `dj-` device push. The statements, payments, merchants and account details behind it stay in that program's own folder and are never read by anything here |
 | Gas-fill and odometer photos and their read numbers (v150) | the phone's IndexedDB until the entry is done; `private/car-photos/` on the PC (EXIF, GPS included, stripped on the phone by the downscale); the numbers in `car-state.json` (no URL, no key) and in the budget sheet's Gas Log |
 | The PC's disk, GPU and the owner's Claude usage | the agents |
 | The cleanliness of the public repository | git history |
@@ -147,6 +148,14 @@ catches tool and mode changes, not a widened file scope (the `--scope` probe doe
 `escAttr`) before it reaches `innerHTML`. Profile strings in `data/profile.js` may contain inline HTML by
 design; they are the owner's own file. The app uses inline `onclick` handlers, so a strict
 Content-Security-Policy is not possible today (a known gap).
+
+**7b. Statement totals leaking into places that are read or published (v210).** The feed's shape is a closed list
+(`statements_common.py`): an unknown key, a category name that is not on the feed's own list or a string over its cap is a `500`, so a
+payment or a merchant cannot ride along. Errors name a place in the file, never a value. The route takes no query, so the access log
+holds only its path; it is `no-store`, behind the same host-name check as every route, and there is no write route. The phone's copy is
+not under a `dj-` key, so it never reaches `device-logs.json`, `.prev` or the snapshots that agents read (`tests/test_statements.py`,
+harness P93). As with the budget summary, the device pin does not guard reads: anything that reaches the app through the owner's tailnet
+can read these totals. The names of the owner's banks are in the private pattern list, so the commit hook and the audit refuse them.
 
 **8. Leaking secrets and personal data into the repository.** No secrets are in the code: the budget sheet's URL
 and key live in `private/budget.json` (v185: the phone holds no credential), the Origin allowlist and the estimator defaults live in `private/`. The private

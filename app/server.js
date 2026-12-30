@@ -3,7 +3,7 @@
    an http(s) origin: file:// has no server behind it. Computed once.
    v189 (A13): the features are one list, SERVER_FEATURES. A SERVER key that is not on it is a config error (a typo
    used to switch a feature off silently), and so is asking serverHas() about one. */
-const SERVER_FEATURES=['push','inbox','autofill','drafts','photos','money','summary','car','form']; // v204: form = the video form check (form-check.py)
+const SERVER_FEATURES=['push','inbox','autofill','drafts','photos','money','summary','car','form','statements']; // v204: form = the video form check (form-check.py); v210: statements = the statement totals feed (serve.py)
 if(SERVER!==null&&(typeof SERVER!='object'||Array.isArray(SERVER)))cfgFail('SERVER must be null or an object of feature flags.');
 else if(SERVER)Object.keys(SERVER).forEach(k=>{if(!SERVER_FEATURES.includes(k))cfgFail('SERVER.'+k+' is not a server feature ('+SERVER_FEATURES.join(', ')+').');
  else if(typeof SERVER[k]!='boolean')cfgFail('SERVER.'+k+' must be true or false.')});

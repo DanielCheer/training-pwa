@@ -8,7 +8,7 @@
    only on confirm). A restore from the PC (applyRestore, app/sync.js) lifts every quarantine: it replaces the keys.
    Three readers, by what the key holds:
    - readList(k) / readObj(k): the owner's data (logs, records, settings he made). [] / {} when absent.
-   - readCache(k): a copy of a PC state file or a value derived on every write (draft-state, af-state, money-state,
+   - readCache(k): a copy of a PC state file or a value derived on every write (draft-state, af-state, money-state, money-statements,
      car-state, ws-state, inbox-sync, dj-workout-ctx, v197 dj-game-seen). null when absent or unreadable, never quarantined: the next
      fetch or write replaces it, and nothing the owner typed is in it.
    keysWithPrefix(p) is the one key scan (a snapshot array, so a caller may remove keys while it walks it). */

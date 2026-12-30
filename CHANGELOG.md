@@ -2,6 +2,13 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v210
+
+- **Needs a serve.py restart.** The PC can hand the app monthly totals from your own statement downloads: `GET statements.json` reads one feed file a separate program writes, checks it against a closed list of keys (totals per month and category, nothing else) and refuses anything that does not fit, naming the place but never the value. No file, no setup and a broken file are three different messages, never an empty screen.
+- The app fetches it when the Money tab opens and keeps the last good copy; it never travels back with the phone's own data. The screen for it comes with v211.
+- New server feature `statements` (off unless switched on; the demo has none).
+- Tests: new `tests/test_statements.py` (the route, every error, 29 malformed feeds, and that nothing of the feed reaches the mirror, a snapshot, the inbox or a log) and harness P93 (the six failures on the phone; the copy is not in the device push, and would be under a `dj-` key). Evidence: `docs/verification/v209-v211.md`.
+
 ## v209
 
 - `local_model.py`: the client that asks the PC's local model without getting in the way of other GPU work (check the card first, everything on the GPU or no answer, unload at the end) moved out of `draft-food.py`, so other programs on the PC can use the same rule. **Nothing changes for meals**: the drafts send the same bytes as before.

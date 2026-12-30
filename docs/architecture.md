@@ -84,6 +84,7 @@ design (the harness runs the files the same way and turns a violation into a fai
 | `app/formcheck.js` | v204: the video form check on the cards. `formCheckBtnHtml` puts "Check my form" (a video picker) under the set list when the exercise maps to a pattern (`PROGRAM_FORMS`, from `FORM_BY_NAME`) and `SERVER.form` is on — every other card is unchanged; `formCheckPick` uploads straight to `upload-video` with the exercise, date, slot, pattern, hold flag and `PROFILE.heightCm` and stores a `pending` record; `inboxFormCheck` (the `form-check` handler) replaces it by id; `formCheckBody` renders the result (reps table, score, cue, what was left out, the limits line), `unreadable` / `unavailable` with their reason; v205 "▶ Watch the replay" (`playReel`) while the PC keeps it |
 | `app/food.js` | bodyweight, cardio, food picker, meal capture (pending meals, queued photos: `flushPhotoQueue` uploads them oldest-first; v164: a call during a flush makes it take another pass, so a photo queued meanwhile is never left behind), drafts, the status strip, Meal History |
 | `app/nutrition.js` | v189: a day's food in layers (`dayFoodTotals`), the target tags, the day verdict (moved from `app/plan.js`) |
+| `app/statements.js` | v210: the statement totals feed on the phone (`fetchStatements`, the kept copy `money-statements`, one error text per server state) |
 | `app/car.js` | v149: the Car card on the Money tab (`carHTML`), from the budget summary's `car` block. v150: log a gas fill or an odometer reading by photo (staging, who paid, the EXIF date, the photo queue's `car` records), the pending entries with the PC's answer from `car-state.json`, the confirm / type-it form, the Money tab's dot |
 | `app/summary.js` | v144: the workout context the PC reads (`writeWorkoutCtx`), the `workout-summary` entries and their Home card, the summary's status line |
 | `app/sync.js` | the shared-log inbox merge and the device push; `renderAfterInbox(t)` (v179) is the one place a merge's result picks its re-renders |
@@ -175,7 +176,7 @@ write. A stored value that does not parse, or is not the shape its reader expect
 empty and saved over: its raw string is copied once to `dj-corrupt-<key>-<ms>` (a `dj-` key, so it reaches the PC
 with the next push), a banner names the key, and `lsSet` refuses every write to it until it holds something else (a
 restore, or the banner's "Start it fresh", which needs the copy saved and a confirm). Caches of PC state files
-(`af-state`, `draft-state`, `money-state`, `car-state`, `ws-state`, `inbox-sync`) and the derived `dj-workout-ctx`
+(`af-state`, `draft-state`, `money-state`, `money-statements`, `car-state`, `ws-state`, `inbox-sync`) and the derived `dj-workout-ctx`
 and `dj-game-seen` (v197) are read with `readCache`: unreadable is `null`, and the next fetch or write replaces them.
 
 The **food day** rolls at `FOOD_DAY_ROLL_HOUR` (4 AM), so a meal eaten after midnight counts toward the
@@ -197,7 +198,7 @@ answered from that cache only and never written back (before v165 every response
 cache, so an interrupted background refresh could pair files from two versions). A shell file missing from the cache
 comes from the network unstored. Only the shell (and page navigations) is intercepted: the files the PC writes
 (`serve.STATE_FILES`: `shared-log.json`, `autofill-state.json`, `draft-state.json`,
-`summary-state.json`, `money.json`, `car-state.json`), media (`serve.LIVE_DIRS`: `food-photos/`, `videos/`) and every
+`summary-state.json`, `money.json`, `statements.json`, `car-state.json`), media (`serve.LIVE_DIRS`: `food-photos/`, `videos/`) and every
 POST go straight to the network. An offline navigation (query strings included) falls back to the cached
 `index.html`; any other miss is an explicit 503. A new version reloads by itself right after launch, or shows a "New version ready" toast when the
 user is mid-edit. `tests/test_shell_consistency.py` keeps `SHELL`, the `index.html` tags and the server
@@ -218,6 +219,7 @@ app fetches to be in `serve.STATE_FILES`; harness P60 runs the worker's handlers
 | `inbox.py` | v158: the **only writer of `shared-log.json`**: `add` (locked, shape-checked against what `app/sync.js` applies, `at`-stamped, prunes only acknowledged entries) for the scripts and chat sessions, `validate` (read-only report) |
 | `pin_common.py` | v156: the device pin's state file (`private/device-pin.json`) and its rule, shared by `serve.py` and `tools/device-pin.py`; v159 the restore grant (`restore_code`, `restore_decision`) |
 | `worker_common.py` | v188: the **worker registry** (`WORKERS`: one line per background worker) and `WorkerPaths` (script, state file, lock, poke, off switch, log — one naming rule), the one log maker, `spawn_if_work`, `wake_draft`, and the ports / draft model (`private/server.json` `"ports"`, `"draftModel"`). `serve.py` takes its worker paths, its `STATE_FILES` and its spawns from it; each worker takes its own paths from it |
+| `statements_common.py` | v210: the **statement totals feed**: where it is (`private/server.json` `"statements"`), its closed shape and its sums (`check_feed`). It reads a file a separate program writes; it holds no money data and never writes |
 | `local_model.py` | v209: the **GPU-safe local model client** (`LocalModel`), moved out of `draft-food.py` so any program on the PC that asks the local model obeys one rule: `gate` (the configured card must have the free VRAM), every layer on the GPU, `placement` (an answer computed partly on the CPU is thrown away), `unload` after the last question. `load_client` reads the owner's port, model and card from `private/server.json`; it logs counts and reasons, never a question or an answer |
 | `food_common.py` | the helpers they share: `run_claude` (v160: every headless call is built by `claude_command` with the sandbox - no MCP server, user settings ignored, `dontAsk`, Read only inside the call's photo folder - and its init event is checked, fail closed; `CLAUDE_TOOLS` lists each call's tools; `tools/check-claude-sandbox.py` probes them live), `append_inbox` (v158: called only through `inbox.py`; `file_lock`, the retention setting, the acknowledged-ids prune) and `counted_meals` (v144, shared with the summary), atomic writes, run locks, the pending-meal scan, the "needs a draft" rule, the photo-name rule, nutrient keys from `app/config.js`, the draft-GPU config (`load_draft_gpu`) and nvidia-smi parsing |
 
@@ -249,6 +251,11 @@ The data paths, end to end:
 - **Drafts.** The fallback: while Claude is off or backed off, `draft-food.py` writes an approximate estimate to `draft-state.json`;
   the Today card, Meal History and the verdict count it provisionally (≈, named) until the final count replaces
   it; then the meal shows how far off the estimate was. The CSV's macros count finals only.
+
+- **Statement totals (v210).** A separate program on the PC, outside this repository, turns the owner's statement downloads into
+  monthly totals per category and writes one feed file. `serve.py` reads and checks that file on `GET /statements.json`; the app
+  keeps the last good copy under `money-statements` (not a `dj-` key, so it never comes back with a push). Nothing flows the other
+  way: there is no write route.
 
 - **Car log (v150).** ⛽ Log a fill on the Money tab stages the photos (date from EXIF, who paid required),
   pushes one `dj-car-log` entry and uploads the photos to `private/car-photos/`. Once they have all landed,

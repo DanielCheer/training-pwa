@@ -368,6 +368,29 @@ become a formula; `autofill-food.py` also refuses a meal name like that (`food_c
   'ambiguous'`). `dryRun: true` runs every plan and returns the `cells` each added row would get, writing nothing (no
   Id header, no tab, no row): the write-free live check of the POST path.
 
+## 8b. Statement totals: `GET /statements.json` (v210, optional)
+
+Monthly totals per category from the owner's own statement downloads. A separate program on the PC, outside this repository, reads
+the downloads and writes **one feed file**; this side only reads it. Neither side imports the other's code: the contract is the shape
+below, versioned by `v`.
+
+- `private/server.json` `"statements": {"feed": "<absolute path of statements.json>"}`. The file is read and checked on every request
+  (`statements_common.py`), sent whole as `{ok: true, feed}` with `Cache-Control: no-store`. No query, no POST.
+- Errors, never an empty feed: no block = 404 `not-configured`; a malformed block = 500 `config-error`; no file = 503 `no-feed`; an
+  unreadable file, another `v`, a key that is not in the shape, a wrong type or a month that does not add up = 500 `bad-feed` with the
+  place (`months[3].income: …`), never the value.
+- The shape (`v: 1`, amounts in cents):
+  `{v, generatedAt, currency, needsYou, categoryNames: [name], months: [{month, status: "complete"|"partial", accountsMissing, income,
+  spending, net, savingsRate|null, savedIn, savedOut, fixed, variable, uncategorised: {amount, count, in}, categories: [{name, amount,
+  count, fixed}]}], typical: {months, categories: [{name, median, suggested}]} | null, plan: {goal, target, saved, needPerMonth|null,
+  typicalSurplus|null, gap|null, reachedMonth|null} | null, otherCurrencies: [{currency, in, out}]}`.
+  The categories plus `uncategorised.amount` are `spending`; `income - spending` is `net`; `uncategorised.in` is money that came in and
+  is not placed yet (in no total). A category name must be in `categoryNames` and is at most 40 characters.
+- The phone keeps the last good copy under `money-statements` (not a `dj-` key: harness P93).
+- **What an agent may read.** Not this feed, neither the file nor the route, and nothing in the folder it comes from: it is the owner's
+  own screen, and a category with one payment in it is that payment. The other program writes a second file for agents, with small
+  categories folded together; that one is the source for any review.
+
 ## 9. Post-workout summary: `workout-summary.py` (v144, optional)
 
 After a workout, headless Claude writes a short summary of the session **and the food around it**, shown at the

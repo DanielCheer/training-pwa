@@ -16,6 +16,8 @@
 # v138: after a push or a meal-photo upload with a meal to count, Claude counts it (autofill-food.py
 # --trigger=meal, or a poke to the run in flight); the local draft (draft-food.py) is the fallback while
 # that is off (private/server.json autofill.perMeal), the claude CLI is missing, or a failed count backed off.
+# v210: GET /statements.json = the statement totals feed a separate program on this PC writes (statements_common reads
+# and checks it; totals per month and category only). No query, no cache, no POST.
 # v204: POST /upload-video with ex, date, pattern, held (+ slot, h) is a FORM CHECK: the video goes to
 # private/form-videos/<job id>.<ext> (never served) with its job file, and form-check.py is started (or poked).
 # v159: POST /restore -> the mirror's keys, once, to the install a PC-side grant names (tools/device-pin.py
@@ -116,6 +118,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common   # the same "does this meal need a draft" rule draft-food.py uses
 import summary_common  # v144: when a workout is due its summary (the same rule workout-summary.py checks)
 import budget_common  # v128: the budget sheet web app client (Money tab)
+import statements_common  # v210: the statement totals feed (Money tab)
 import car_common     # v150: the car photo name and "what needs doing" rules (shared with car-log.py)
 import pin_common     # v156: which browser install may replace the mirror (private/device-pin.json)
 import worker_common  # v188: the worker registry (paths, state files, logs, spawns), the ports
@@ -211,7 +214,7 @@ UPLOAD_PAGE = b"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#E8EDF3">
 <title>Send files to the PC</title><style>
-/* v173: the app's palette (styles.css :root, the light values until v218); tests/test_upload_page.py keeps every colour here a
+/* v173: the app's palette (styles.css :root, the light values until v221); tests/test_upload_page.py keeps every colour here a
    value of a styles.css token */
 *,*::before,*::after{touch-action:pan-x pan-y}
 body{background:#E8EDF3;color:#0F131A;font-family:-apple-system,system-ui,sans-serif;padding:24px 16px;max-width:520px;margin:0 auto}
@@ -298,7 +301,7 @@ function fail(job,why){
 # service worker never intercepts them, so they are always fresh (tests/test_sw_registry.py: never in sw.js SHELL,
 # and every state file the app fetches is listed here). LIVE_DIRS = photo / video folders, also never cached.
 SHELL_FILES  = {'', 'index.html', 'manifest.json', 'styles.css'}
-STATE_FILES  = {'shared-log.json', 'money.json'} | worker_common.state_files()   # v188: every registered worker's state file
+STATE_FILES  = {'shared-log.json', 'money.json', 'statements.json'} | worker_common.state_files()   # v188: every registered worker's state file
 # (v185: server-synced.json, the retired Sheet sync's channel, is gone)
 PAGE_FILES   = {'sw.js', 'upload'}   # the worker script itself (the browser fetches it past the worker) and the upload page
 PUBLIC_FILES = SHELL_FILES | STATE_FILES | PAGE_FILES
@@ -421,6 +424,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._serve_video(form_common.replay_file(FORM_DIR, rel), 'video/mp4'); return
         if rel == 'money.json':
             self._serve_money(); return
+        if rel == 'statements.json':
+            self._serve_statements(); return
         if rel in OVERLAYABLE:
             # The file behind an overlayable path depends on whether the overlay is on, so the
             # stdlib's mtime-based 304 can confirm a cached copy of the OTHER file (seen: a demo
@@ -462,7 +467,7 @@ class Handler(SimpleHTTPRequestHandler):
                     or rel.startswith('app/') or rel.startswith('data/') or rel.endswith('.css')
                     or rel.startswith(FORM3D_DIR)):   # v200: the 3D tree (see FORM3D_DIR)
                 self.send_header('Cache-Control', 'no-cache, must-revalidate')
-            elif rel in ('money.json', os.path.basename(WP['car'].state)):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
+            elif rel in ('money.json', 'statements.json', os.path.basename(WP['car'].state)):   # finances: never kept in a browser/HTTP cache (the app keeps its own copy)
                 self.send_header('Cache-Control', 'no-store')
             elif rel.startswith(FORM_REPLAY):   # v205: a video of the owner - never kept in a browser / HTTP cache
                 self.send_header('Cache-Control', 'no-store')
@@ -676,6 +681,22 @@ class Handler(SimpleHTTPRequestHandler):
         out = {'ok': True, 'fetchedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now)), 'summary': summary}
         with LOCK:
             _money_cache[month] = (now, out)
+        self._json(200, out)
+
+    def _serve_statements(self):
+        """v210: the statement totals feed, whole. 404 not-configured / 500 config-error / 503 no-feed / 500 bad-feed (with the
+        place in the file, never a value): each one an error reply, never an empty feed."""
+        try:
+            path = statements_common.feed_path(APP_DIR)
+            if path is None:
+                self._json(404, {'ok': False, 'state': 'not-configured'}); return
+            out = {'ok': True, 'feed': statements_common.load_feed(path)}
+        except statements_common.ConfigError as e:
+            self._json(500, {'ok': False, 'state': 'config-error', 'error': str(e)}); return
+        except statements_common.NoFeed:
+            self._json(503, {'ok': False, 'state': 'no-feed'}); return
+        except statements_common.BadFeed as e:
+            self._json(500, {'ok': False, 'state': 'bad-feed', 'error': str(e)}); return
         self._json(200, out)
 
     def _json(self, code, obj, close=False):
