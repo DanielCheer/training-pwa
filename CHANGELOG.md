@@ -2,6 +2,13 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v211
+
+- Money tab: a second view, **Statements**, behind a switch at the top. For one month at a time: what you spent, income, savings rate, spending by category beside the sheet's budget ("over" in words), fixed and variable, a typical month with a suggested budget, and the savings plan. It opens on the newest finished month; an unfinished one says "partial" and is left out of every average.
+- **One spending figure per view.** The sheet stays the owner of budgets, debts and the month in progress; statements own what was spent in a finished month. The sheet's own total shows up only in one sentence that says how far the two are apart. A category without a budget in the sheet is named, not hidden.
+- "This month" (the budget sheet and the car) is unchanged. With the PC off, the last copy stays with its age and the reason; a figure nobody has is a dash, never $0.00. The switch only exists where the PC's statement feed is switched on; the demo has none.
+- Tests: harness P93 grew the view and the switch, and P91 checks its cards and inks in every theme; both fail on v210. Evidence: `docs/verification/v209-v211.md`.
+
 ## v210
 
 - **Needs a serve.py restart.** The PC can hand the app monthly totals from your own statement downloads: `GET statements.json` reads one feed file a separate program writes, checks it against a closed list of keys (totals per month and category, nothing else) and refuses anything that does not fit, naming the place but never the value. No file, no setup and a broken file are three different messages, never an empty screen.

@@ -8,6 +8,7 @@
      and every (ink, surface) pair the app really renders is >= 4.5:1 in every mode, accent and glass setting.
    Also app/theme.js: the owner's dj-ui choices reach <html> as data-theme / data-glass / data-accent, anything unknown
    is the default, and Increase Contrast or Reduce Transparency means Solid. */
+const {VIEW,SHEET}=require('./93-statements-v210.js');// the statements view's fixture
 const {loadTheme,rulesOf,declsOf,split}=require('../theme.js'),{parse,nodes,cascade}=require('../dom.js');
 module.exports=({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P91. Surfaces: the ground, cards and wells (v207) ===');
@@ -32,6 +33,8 @@ const probe=`(function(){var $=function(id){return document.getElementById(id)},
  startCustom();H('custom workout bar','customBar');H('custom workout','content');cancelCustom();
  var money={month:'2026-10',income:1000,spent:1200,leftOver:-200,categories:[{name:'Food out',budget:200,actual:250},{name:'Fees',budget:null,actual:3}],eatingOut:{category:'Food out',budget:200,actual:250,daysPerWeek:2,perDay:25,days:['tue','sun'],occasional:['sat'],entries:[{date:'2026-10-02',amount:20},{date:'2026-10-06',amount:30}]},debts:[],expenseCategories:[],errors:['x']};
  R.push({where:'money',id:'moneyBody',html:moneyHTML({fetchedAt:new Date().toISOString(),summary:money},'offline',false,'2026-10-26')});
+ var ST={fetchedAt:new Date().toISOString(),feed:${JSON.stringify(VIEW)}};
+ R.push({where:'statements',id:'statementsBody',html:statementsHTML(ST,{summary:${JSON.stringify(SHEET)}},'offline',false,'2026-12-29',null)},{where:'statements, nothing kept',id:'statementsBody',html:statementsHTML(null,null,'offline',false,'2026-12-29',null)});
  R.push({where:'staged photos',id:'mealStage',html:stageHtml('x')});
  var fe=JSON.parse(localStorage.getItem('dj-foodlog-'+todayKey()))[0];_foodEdit=fe.id;renderFoodLog();H('meal edit form','logList');_foodEdit=null;
  endDay();H('day review','dayReview');H('workout recap','recapSlot');

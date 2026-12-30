@@ -151,13 +151,15 @@
   <div id="recapSlot"></div>
 </div>
 
-<!-- ══════════ MONEY (v128: read-only view of the budget sheet; v149: the Car card above it; v150: log a fill / odometer by photo; shown only when SERVER.money) ══════════ -->
+<!-- ══════════ MONEY (v128: read-only view of the budget sheet; v149: the Car card above it; v150: log a fill / odometer by photo; v211: the Statements view behind the switch; shown only when SERVER.money) ══════════ -->
 <div class="pg" id="pg-money">
   <div class="eyebrow">Budget sheet</div>
   <h1 style="margin-bottom:12px">Money</h1>
+  <div class="seg" id="moneySeg" role="group" aria-label="What to show" style="display:none"></div>
   <div id="carBody"><div id="carCapture"></div><div id="carPending"></div><div id="carCard"></div></div>
   <input type="file" id="carPhotoInput" aria-label="Car photos" accept="image/*" multiple style="display:none" onchange="onCarPhotoPicked(this)">
   <div id="moneyBody"></div>
+  <div id="statementsBody" style="display:none"></div>
 </div>
 
 <!-- ══════════ MEALS (page id stays pg-log) ══════════ -->
