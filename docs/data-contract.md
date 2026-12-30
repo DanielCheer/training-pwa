@@ -178,6 +178,25 @@ All keys start with `dj-` (`LS_NS`). It is a contract with the companion server 
 mirrors every `dj-` key; `food_common.py` reads them), so it stays `dj-` for every profile. v174: a key whose value
 does not parse is kept as it is and copied to `dj-corrupt-<key>-<ms>`; the PC side ignores that prefix.
 
+## How the app looks: `dj-ui` (v207; written since v213)
+
+One JSON object, written only by `setUiPref` (`app/theme.js`) from the Settings sheet:
+
+```json
+{"theme": "auto", "glass": "regular", "accent": "deep"}
+```
+
+| Field | Values (default first) | On `<html>` |
+|---|---|---|
+| `theme` | `auto` (follow the phone), `light`, `dark` | `data-theme` |
+| `glass` | `regular`, `clear`, `solid` | `data-glass`; always `solid` while the phone has Increase Contrast or Reduce Transparency on, whatever is stored |
+| `accent` | `deep`, `bright`, `ice` | `data-accent` |
+
+The lists are `UI_PREFS` and `UI_DEFAULT`; the sheet shows whatever they hold. An absent key, a value not in its list, or a
+`dj-ui` that does not parse reads as the default (`readCache`, never quarantined: a bad look must not stop the page from
+painting), and the next pick writes a whole valid object. A write goes through `lsSet`; one that fails changes nothing on
+the page and the sheet says so. It is a `dj-` key, so the push mirrors it and a restore brings it back. Nothing on the PC reads it.
+
 ## Device push payload
 
 `POST /push-logs` body: `{v, pushedAt, seq, device?, day, sec, phase, done, ls}`, where `ls` is every `dj-`

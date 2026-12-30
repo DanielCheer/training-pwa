@@ -186,7 +186,7 @@ I didn't type.
 
 [MIT](LICENSE)
 
-The 3D form demos (v200+) use third-party MIT code and assets, credited in the app (Home › Licences) with their full
+The 3D form demos (v200+) use third-party MIT code and assets, credited in the app (Settings › Licences) with their full
 texts in `vendor/form3d/`: [TalktoFit 3D Exercises](https://github.com/cihataykas/talktofit-3d-exercises) (players,
 exercises and body models, © 2026 Mustafa Cihat Aykaş), [gym3d](https://github.com/devteamdrew/gym3d) (gym machines and
 benches, © 2026 devteamdrew) and [three.js](https://threejs.org) (© 2010–2026 three.js authors). The asset pack is not

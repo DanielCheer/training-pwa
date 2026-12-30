@@ -619,7 +619,7 @@ function capacityLines(line){const out=[];
  return out.join('')}
 function inboxSyncLine(line){const s=loadInboxSync();
  return s&&s.error?line(true,'PC → phone: inbox not read '+(s.at?agoTxt(s.at):'')+' — '+escHtml(String(s.error).slice(0,120))):''}
-function renderSyncStatus(){
+function renderSyncStatus(){renderSettingsSync(); // v213: the Settings sheet shows the same times
  const el=$("syncStatus");if(!el)return;
  if(!SERVER){el.innerHTML=`<div class="small" style="line-height:1.6;padding-top:8px;border-top:1px solid var(--bd);color:var(--mu)">Static demo: companion-server features off — meals stay pending (no auto-fill or drafts) and nothing syncs off this device.</div>`;return}
  const last=localStorage.getItem('dj-push-last'),st=loadAutofillState();

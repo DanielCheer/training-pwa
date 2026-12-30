@@ -1,10 +1,10 @@
 /* Public harness section — v208: real glass (a tint over a backdrop blur) on the few things that float over the page: the
-   tab bar, the rest timer, the toasts, the lightbox's close button. What it holds:
+   tab bar, the rest timer, the top button, the toasts, the Settings sheet (section 94), the lightbox's close button. What it holds:
      1. contrast over anything: the tint composited over black and over white bounds every backdrop (blur and saturate
         cannot leave that range), so --tx >= 4.5:1 on regular glass and on the lens over it, every ink on thick glass,
         --on-scrim on clear — in every mode, accent and glass setting;
      2. a backdrop blur appears in the three glass rules only, each with Safari's prefixed twin, equal and literal;
-     3. text on regular glass is --tx, or --on-accent on a solid fill; the glass is on the four floating things only;
+     3. text on regular glass is --tx, or --on-accent on a solid fill; the glass is on the floating things only;
      4. the ways out: Solid (the setting, Increase Contrast and Reduce Transparency, one token block) and a browser without
         backdrop-filter leave opaque bars and no live filter;
      5. nothing animates a blur, a filter, or a glass element's opacity; the lens slides only without Reduce Motion;
@@ -28,11 +28,11 @@ const live=blur.filter(b=>b.v!=='none'),off=blur.filter(b=>b.v==='none');
 ok(live.length===6&&['.glass','.glass-thick','.glass-clear'].every(s=>live.filter(b=>b.sel===s).length===2)&&live.every(b=>b.p!=='filter'&&b.d['backdrop-filter']===b.d['-webkit-backdrop-filter']&&/^blur\(\d+px\)( saturate\(\d+%\))?$/.test(b.v)),'a backdrop blur is in .glass, .glass-thick and .glass-clear only, each with its -webkit- twin, equal and literal (no var())'+(live.length===6?'':' — '+live.map(b=>b.sel+' '+b.p).join(' | ')));
 // 3. what is glass, and the text on it
 const body=html.slice(html.indexOf('<body>')+6,html.indexOf('</body>')),tree=parse(body),C=cascade(css),all=nodes(tree),is=k=>all.filter(n=>n.cls.has(k)).map(n=>n.attrs.id||n.tag).join();
-ok(is('glass')==='tmr,nav'&&is('glass-thick')==='gameToast'&&all.filter(n=>n.cls.has('glass-clear')).map(n=>n.attrs['aria-label']).join()==='Close','glass in the markup: the timer and the tab bar (regular), the game toast (thick), the lightbox\'s close button (clear)');
-{const js=fs.readdirSync(path.join(DIR,'app')).map(f=>[f,fs.readFileSync(path.join(DIR,'app',f),'utf8')]).flatMap(([f,s])=>[...s.matchAll(/glass(?:-thick|-clear)?(?=[ '"`])/g)].filter(m=>/class(?:Name)?\s*=\s*[^;]*$/.test(s.slice(Math.max(0,m.index-80),m.index))).map(m=>f+' '+m[0]));
+ok(is('glass')==='topbar,tmr,nav'&&is('glass-thick')==='gameToast,settings'&&all.filter(n=>n.cls.has('glass-clear')).map(n=>n.attrs['aria-label']).join()==='Close','glass in the markup: the top button (v213), the timer and the tab bar (regular), the game toast and the Settings sheet (thick), the lightbox\'s close button (clear)');
+{const js=fs.readdirSync(path.join(DIR,'app')).map(f=>[f,fs.readFileSync(path.join(DIR,'app',f),'utf8').replace(/\/\*[\s\S]*?\*\//g,'')]).flatMap(([f,s])=>[...s.matchAll(/glass(?:-thick|-clear)?(?=[ '"`])/g)].filter(m=>/class(?:Name)?\s*=\s*["'`][^"'`;]*$/.test(s.slice(Math.max(0,m.index-80),m.index))).map(m=>f+' '+m[0]));
  ok(js.join()==='main.js glass-thick','a script makes one more: the update toast (thick)'+(js.length===1?'':' — '+js.join(' | ')));}
 {const bad=[];for(const n of all)for(let p=n;p;p=p.parent)if(p.cls.has('glass')){const ink=C.ink(n);if(ink!=='tx')bad.push('--'+ink+' on <'+n.tag+(n.attrs.id?' id='+n.attrs.id:'')+'>');break}
- const on=rules.filter(r=>r.sels.some(s=>/^(nav|#tmr|\.glass)(?![\w-])/.test(s))&&'color' in declsOf(r.body)).map(r=>[r.sels.join(','),declsOf(r.body)]).filter(([,d])=>d.color!=='var(--tx)'&&!(d.color==='var(--on-accent)'&&/^var\(--accent-fill\)$/.test(d.background||'')));
+ const on=rules.filter(r=>r.sels.some(s=>/^(nav|#tmr|\.topbar|\.glass)(?![\w-])/.test(s))&&'color' in declsOf(r.body)).map(r=>[r.sels.join(','),declsOf(r.body)]).filter(([,d])=>d.color!=='var(--tx)'&&!(d.color==='var(--on-accent)'&&/^var\(--accent-fill\)$/.test(d.background||'')));
  ok(!bad.length&&!on.length,'text on the bars is --tx, or --on-accent on a solid accent fill'+(bad.length||on.length?' — '+[...bad,...on.map(x=>x[0])].slice(0,5).join(' | '):''));}
 {const wrap=all.filter(n=>n.cls.has('glass')||n.cls.has('glass-thick')).filter(n=>{for(let p=n.parent;p&&p.tag!=='#root';p=p.parent)if(p.cls.has('pg')||p.cls.has('card')||p.cls.has('ex'))return true;return false});
  ok(!wrap.length,'no glass inside a page, a card or an exercise: nothing that scrolls has a blur');}
@@ -44,10 +44,10 @@ ok(is('glass')==='tmr,nav'&&is('glass-thick')==='gameToast'&&all.filter(n=>n.cls
  const sup=T.blocks.filter(b=>b.at.some(a=>/^@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)$/.test(a)));
  ok(sup.length===1&&sup[0].tokens.glass==='var(--raised)'&&sup[0].tokens['glass-thick']==='var(--raised)','a browser without backdrop-filter gets opaque bars');}
 // 5. motion
-{const bad=rules.flatMap(r=>{const d=declsOf(r.body);return ['transition','animation','transition-property'].filter(p=>p in d&&/filter|\ball\b/.test(d[p])).map(p=>r.sels.join(',')+' '+p)}),lens=rules.filter(r=>r.sels.includes('nav .lens')&&/transition/.test(r.body)),op=rules.filter(r=>r.sels.some(s=>/^(nav|#tmr|\.glass[\w-]*)$/.test(s))&&/transition|animation|opacity/.test(r.body)).map(r=>r.sels.join());
+{const bad=rules.flatMap(r=>{const d=declsOf(r.body);return ['transition','animation','transition-property'].filter(p=>p in d&&/filter|\ball\b/.test(d[p])).map(p=>r.sels.join(',')+' '+p)}),lens=rules.filter(r=>r.sels.includes('nav .lens')&&/transition/.test(r.body)),op=rules.filter(r=>r.sels.some(s=>/^(nav|#tmr|\.topbar|\.glass[\w-]*)$/.test(s))&&/transition|animation|opacity/.test(r.body)).map(r=>r.sels.join());
  ok(!bad.length&&!op.length&&lens.length===1&&/^transition:transform /.test(lens[0].body.trim())&&lens[0].at.join()==='@media (prefers-reduced-motion:no-preference)','nothing animates a blur, a filter or a bar; the lens slides by transform, and only without Reduce Motion'+(bad.length||op.length?' — '+[...bad,...op].join(' | '):''));}
-{const nav=declsOf(rules.filter(r=>r.sels.includes('nav')).map(r=>r.body).join(';')),tmr=declsOf(rules.filter(r=>r.sels.includes('#tmr')).map(r=>r.body).join(';'));
- ok([nav,tmr].every(d=>d.position==='fixed'&&d.transform==='translateZ(0)'&&d['will-change']==='transform')&&!/position:sticky/.test(css),'the bar and the timer are fixed, each on its own GPU layer (v75); nothing is sticky');}
+{const nav=declsOf(rules.filter(r=>r.sels.includes('nav')).map(r=>r.body).join(';')),tmr=declsOf(rules.filter(r=>r.sels.includes('#tmr')).map(r=>r.body).join(';')),top=declsOf(rules.filter(r=>r.sels.includes('.topbar')).map(r=>r.body).join(';'));
+ ok([nav,tmr,top].every(d=>d.position==='fixed'&&d.transform==='translateZ(0)'&&d['will-change']==='transform')&&!/position:sticky/.test(css),'the bar, the timer and the top button are fixed, each on its own GPU layer (v75); nothing is sticky');}
 // 6. the lens
 {const probe=`(function(){var tab=function(p,shown,on){return {dataset:{page:p},style:{display:shown?'':'none'},classList:{contains:function(){return on}}}};
   var at={},lens={style:{setProperty:function(k,v){at[k]=v}}},R=[];document.querySelector=function(q){return q==='nav .lens'?lens:null};

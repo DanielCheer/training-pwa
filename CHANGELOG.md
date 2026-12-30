@@ -2,6 +2,20 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v213
+
+- **Settings.** A gear button at the top right of every tab opens a sheet from the bottom of the screen: **Theme** (Auto, Light, Dark), **Glass** (Clear, Regular, Solid) and **Blue** (Deep, Bright, Ice, each with a swatch and its name). A pick shows at once and stays after a restart. The defaults are unchanged: Auto, Regular, Deep.
+- If the iPhone has Increase Contrast or Reduce Transparency on, the app is Solid whatever is picked. The Glass row now says so and names the setting; your pick is kept for when it is off.
+- The colour around the app (the status bar's `theme-color`) follows a forced Light or Dark instead of the phone.
+- **Sync now**: the sheet says when the PC last got this phone's data and has a button that does it now, with the result in words.
+- A pick that cannot be saved (full storage) changes nothing and says so in the sheet.
+- Every tab opens with its title. On Home the title moved out of the first card; the Workout tab has one now.
+- "3D demos offline" and "Licences" moved from the end of Home into Settings.
+- New `app/sheet.js`: the reusable sheet (a native `<dialog>`). Close, a tap outside, a swipe down and Escape close it, and the focus returns to the button. New `app/settings.js`.
+- At most three things on screen blur what is behind them: the tab bar, the timer and the new button. A toast takes the button's place in that count; an open sheet, or a photo or video, hides all three.
+- Design decision: "Settings: one gear on every tab, one sheet".
+- Tests: new harness P94 (the button on every tab; each of the nine choices applied, stored and there after a relaunch; bad stored values; Solid forced by the phone; a failed write; sync; the sheet; contrast on it, layer by layer); it fails on v212, and so do the updated P11, P85 and P92. Snapshots unchanged. Evidence: `docs/verification/v213-v213.md`.
+
 ## v212
 
 - **More glass.** Cards are now half see-through (they were 72% white), with a bright rim toward the light, a dimmer one opposite, a faint sheen and a soft glow inside the edge. Behind them the ground has colour everywhere: five soft discs over one wash, in stronger blue, coral and sand. Light and dark.

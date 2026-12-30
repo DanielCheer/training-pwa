@@ -236,9 +236,11 @@ const EPIS={fmt:{src:FMT_EPI,g:'__FMTCAP',key:'fmt'},t8:{src:T8_EPI,g:'__T8CAP',
 const PRIV_EPIS=path.join(PRIV,'harness','epilogues.js');
 if(OVERLAY&&fs.existsSync(PRIV_EPIS))Object.assign(EPIS,require(PRIV_EPIS));
 
-function makeEl(id){return{id,innerHTML:'',textContent:'',value:'',dataset:{},
+/* v213: a stub element keeps its attributes, and opens and closes like a <dialog> (close fires onclose; no focus, no layout). */
+function makeEl(id){const at={};return{id,innerHTML:'',textContent:'',value:'',dataset:{},open:false,
+ showModal(){if(this.open)throw new Error('InvalidStateError: already open');this.open=true},close(){if(!this.open)return;this.open=false;if(this.onclose)this.onclose()},getBoundingClientRect(){return{top:0,left:0,right:0,bottom:0}},
  style:{},classList:{_s:new Set(),add(){for(var i=0;i<arguments.length;i++)this._s.add(arguments[i])},remove(){for(var i=0;i<arguments.length;i++)this._s.delete(arguments[i])},toggle(c,f){if(f===undefined){this._s.has(c)?this._s.delete(c):this._s.add(c)}else{f?this._s.add(c):this._s.delete(c)}},contains(c){return this._s.has(c)}},
- appendChild(){},insertBefore(){},removeChild(){},remove(){},insertAdjacentHTML(){},setAttribute(){},removeAttribute(){},getAttribute(){return null},
+ appendChild(){},insertBefore(){},removeChild(){},remove(){},insertAdjacentHTML(){},setAttribute(k,v){at[k]=String(v)},removeAttribute(k){delete at[k]},getAttribute(k){return k in at?at[k]:null},
  querySelector(){return null},querySelectorAll(){return[]},addEventListener(){},focus(){},click(){},href:'',download:''};}
 
 function run(src,pinY,pinM,pinD,opts){
@@ -253,11 +255,11 @@ function run(src,pinY,pinM,pinD,opts){
  const localStorage={getItem(k){return store.has(k)?store.get(k):null},setItem(k,v){store.set(k,String(v))},removeItem(k){store.delete(k)},key(i){return[...store.keys()][i]},get length(){return store.size}};
  const errors=[];
  const elMap={};
- const document={getElementById(id){return elMap[id]||(elMap[id]=makeEl(id))},querySelector(){return null},querySelectorAll(){return[]},createElement(t){return makeEl('_'+t)},createElementNS(ns,t){return makeEl('_'+t)},addEventListener(){},get body(){return elMap.__body||(elMap.__body=makeEl('__body'))},get documentElement(){return elMap.__html||(elMap.__html=makeEl('__html'))}};
+ const document={getElementById(id){return elMap[id]||(elMap[id]=makeEl(id))},querySelector(){return null},querySelectorAll(q){return opts.query&&opts.query(q)||[]},createElement(t){return makeEl('_'+t)},createElementNS(ns,t){return makeEl('_'+t)},addEventListener(){},get body(){return elMap.__body||(elMap.__body=makeEl('__body'))},get documentElement(){return elMap.__html||(elMap.__html=makeEl('__html'))}};
  const sandbox={
   document,localStorage,Date:PinnedDate,
   console:{log(){},warn(){},error(){errors.push([...arguments].join(' '))},info(){}},
-  matchMedia(){return{matches:true,addListener(){},addEventListener(){}}},
+  matchMedia(q){return{matches:opts.media?!!opts.media(q):true,addListener(){},addEventListener(){}}}, // v213: opts.media(query) answers a media query (default: every one matches, Reduce Motion included); opts.query(selector) gives document.querySelectorAll its elements
   getComputedStyle(){return{color:'',getPropertyValue(){return ''}}}, // no stylesheet in the sandbox: every token reads as undefined
   navigator:{},location:{protocol:'file:'},
   alert(){},prompt(){return null},confirm(){return false},

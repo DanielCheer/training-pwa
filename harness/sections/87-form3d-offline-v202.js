@@ -1,4 +1,4 @@
-/* Public harness section — v202: "Download this week's demos" (Home › 3D demos offline). Checked with a fake Cache
+/* Public harness section — v202: "Download this week's demos" (Settings › 3D demos offline; Home before v213). Checked with a fake Cache
    Storage and a fake network: the block is hidden with nothing installed (the harness has no server, so snapshots are
    unchanged); the week's ids come from the week as dayObj resolves it — the day tabs, plus every gym session in an
    epoch with the session picker — re-derived here independently, and change when the data changes (no list in the

@@ -335,8 +335,8 @@ because the paper look had no dark form; this one does.
 
 ## Real glass only on what floats (v208)
 
-**Decision.** A backdrop blur is on the tab bar, the rest timer, the toasts and the media viewer's close button, and nowhere
-else: three CSS classes hold every `backdrop-filter` in the app, and the harness fails on a fourth. Text on the bars is the
+**Decision.** A backdrop blur is on the tab bar, the rest timer, the toasts, the media viewer's close button and (v213) the
+top button and the Settings sheet, and nowhere else: three CSS classes hold every `backdrop-filter` in the app, and the harness fails on a fourth. Text on the bars is the
 strongest ink only; the selected tab is a fill (the lens), weight and a filled icon. The tint has an opacity floor
 (52% white, 74% slate since v212): whatever scrolls under a bar lies between black and white, so those two bound the contrast, and
 below 49% / 63% the labels could not be read over the worst of them. No refraction: Safari cannot bend what is behind an
@@ -376,3 +376,25 @@ stricter: a card is tested with and without its highlights, over the four ground
 blend of them. The light accent text is the thinnest place, which is why the light card stops at 50% and 40%.
 
 **If it stutters on the phone**, in this order, each one token: `--card-glow` off in light, `--card-sheen` off, then v208's list.
+
+## Settings: one gear on every tab, one sheet (v213)
+
+**Context.** The app had followed the phone since v207, with an override nobody could reach. The owner asked how to switch to
+the light version.
+
+**Decision.** One glass button, a gear, at the top right of every tab, in the same place. It is fixed: it stays while the page
+scrolls, and at rest it sits beside the page's title. It opens a sheet that rises from the bottom, so every choice is under
+the thumb; a tap outside, a swipe down, Close and Escape all close it. A choice applies at once with the page visible above the sheet,
+so there is no Save button.
+- The sheet is a native `<dialog>`: the focus trap, Escape and the inert page come with it. It is the app's one modal
+  pattern (`app/sheet.js`); the pickers move to it later. The media lightbox keeps its own.
+- The rows are read from the lists in `app/theme.js`. A new value is one word there and its token block.
+- The look on screen is always the stored one. A pick that cannot be saved changes nothing and says so, so the app never shows
+  something the next launch would not.
+- When the phone's Increase Contrast or Reduce Transparency forces Solid, the Glass row names the setting. The pick stays
+  selectable and is kept: a greyed-out row would not explain itself.
+- The offline 3D demos and the licences moved in from the end of Home: they are settings and small print, not training.
+
+**What it costs.** A third permanent blur (the tab bar, the timer, this button), which is the whole budget. So a toast takes
+the button's, and a sheet or the lightbox hides all three while it is open. The Workout tab gains a title line,
+about 60 px, so the button does not lie on the phase row.

@@ -312,7 +312,7 @@ function gameConfigProblems(G){const out=[],num=(v,p)=>{if(!(typeof v=='number'&
    FORM3D.base (vendor/form3d/, committed); the asset pack (clips, bodies, skin, equipment) is fetched by
    tools/form3d-fetch.py into FORM3D.base + 'data/' (gitignored) and never committed. sex: the body the pack holds (the
    owner's decision 12/29: male only; tools/form3d-fetch.py SEX must agree, pinned by tests/test_form3d_pin.py).
-   credits: what Home's Licences line shows, each with the MIT text that ships with the files (FORM3D.base + file). The
+   credits: what the Licences line in Settings shows, each with the MIT text that ships with the files (FORM3D.base + file). The
    upstream's name is attribution only: its name and logo are not part of its licence, so the app never brands with
    them. FORM3D_ID_RX (SHARED: inbox.py and the fetch tool read the same pattern) = what a catalogue id looks like. */
 const FORM3D={base:'vendor/form3d/',sex:'male',

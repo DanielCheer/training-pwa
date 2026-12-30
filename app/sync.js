@@ -475,6 +475,10 @@ let pushBytes=null; // the last push body's size in bytes (null until this sessi
 function pushFailed(status){lsSet(PUSH_FAIL_KEY,JSON.stringify({at:new Date().toISOString(),status}));renderSyncStatus();return false}
 function loadPushFail(){const s=readCache(PUSH_FAIL_KEY);return isPlainObj(s)&&Number.isInteger(s.status)?s:null}
 function schedulePush(){if(pushBlocked)return;clearTimeout(pushTO);pushTO=setTimeout(()=>pushDeviceLogs(),4000)}
+/* The whole sync, one half after the other: Claude's inbox in, queued meal + car photos up, then the snapshot out (so the
+   PC sees the uploaded photos' paths). The foreground sync and Settings' "Sync now" (v213) both run it. -> {ok: the PC
+   has this phone's data, photos: meal and car photos still queued}. */
+function syncPhone(){return syncSharedLog().then(()=>flushPhotoQueue()).then(q=>pushDeviceLogs().then(ok=>({ok,photos:q.remaining+q.carRemaining})))}
 /* v132: push now (a new meal — the PC can only draft what it has), and if that fails retry after each
    PUSH_RETRY_S delay; the `online` event and the next foreground sync cover anything longer. A newer call
    supersedes an older retry chain (each push sends the whole snapshot, so only the latest matters). */

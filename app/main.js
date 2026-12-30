@@ -72,7 +72,7 @@ function homeSecToggled(el){const k=el&&el.dataset&&el.dataset.sec;if(!HOME_SECS
  const o=loadHomeOpen(),v=!!el.open;if(o[k]===v)return; // applyHomeOpen's own toggles write nothing new
  o[k]=v;lsSet('dj-home-open',JSON.stringify(Object.fromEntries(HOME_SECS.filter(s=>typeof o[s]=='boolean').map(s=>[s,o[s]]))))}
 applyHomeOpen();
-/* v200: Home's Licences line — each credit from FORM3D.credits in words (always, offline too), and its licence text
+/* v200: the Licences line (v213: in Settings) — each credit from FORM3D.credits in words (always, offline too), and its licence text
    loaded on request from the file that ships with it (FORM3D.base + file). The text is escaped, never markup. */
 function licencesHtml(){return FORM3D.credits.map((c,i)=>`<div class="licrow"><div><b>${escHtml(c.name)}</b> — ${escHtml(c.what)}</div>
  <div class="small">${escHtml(c.licence)} licence · © ${escHtml(c.year)} ${escHtml(c.holder)}</div>
@@ -96,9 +96,8 @@ renderMealDayPicker(); // v151: before the first renderFoodLog (its Log button n
 renderFoodLog();renderMealHistory();renderDayReview();renderCardio();renderShakeChips();
 {const el=$("rollHourTxt");if(el)el.textContent=fmtHour(FOOD_DAY_ROLL_HOUR)}
 if(HAS_SERVER){
- /* foreground sync: Claude's inbox in, queued meal + car photos up, then the snapshot out (so the PC
-    sees the uploaded photo paths), plus the auto-fill status for the strip */
- const fgSync=()=>{syncSharedLog().then(()=>flushPhotoQueue()).then(()=>pushDeviceLogs());
+ /* foreground sync: both halves (syncPhone, app/sync.js), plus the auto-fill status for the strip */
+ const fgSync=()=>{syncPhone();
   fetchAutofillState().then(()=>renderFoodLog());
   fetchMoney(); // v128: no-op unless SERVER.money
   fetchCarState().then(()=>awaitCar()); // v150: no-op unless SERVER.car

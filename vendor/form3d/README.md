@@ -16,7 +16,7 @@ Upstream: [cihataykas/talktofit-3d-exercises](https://github.com/cihataykas/talk
 © 2026 Mustafa Cihat Aykaş (players, exercises, body models). The gym machines, benches and cable towers
 (`data/equipment/gym-*`) are from [devteamdrew/gym3d](https://github.com/devteamdrew/gym3d), MIT, © 2026 devteamdrew.
 three.js is MIT, © 2010–2026 three.js authors. The upstream project's name and logo are not part of its licence: the app
-credits it in words (Home › Licences, and a line under each demo) and never uses its name or logo as branding.
+credits it in words (Settings › Licences, and a line under each demo) and never uses its name or logo as branding.
 
 **Why the assets are not committed.** The pack is ~35 MB of third-party binaries; upstream's `PROVENANCE.md` says the
 body models were generated with an AI model generator and an open upstream issue (#12) questions their provenance. The

@@ -22,12 +22,17 @@
 </head>
 <body>
 
+<!-- v213: the top button, the same place on every tab (outside the pages): opens the Settings sheet at the end of this file -->
+<div id="topbar" class="topbar glass"><button type="button" aria-label="Settings" aria-haspopup="dialog" onclick="openSettings(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 5L10.6 2.5L13.4 2.5L13.7 5L15.7 5.8L17.7 4.3L19.7 6.3L18.2 8.3L19 10.3L21.5 10.6L21.5 13.4L19 13.7L18.2 15.7L19.7 17.7L17.7 19.7L15.7 18.2L13.7 19L13.4 21.5L10.6 21.5L10.3 19L8.3 18.2L6.3 19.7L4.3 17.7L5.8 15.7L5 13.7L2.5 13.4L2.5 10.6L5 10.3L5.8 8.3L4.3 6.3L6.3 4.3L8.3 5.8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+
 <!-- ══════════ HOME (v141: Home + Why + Fuel in one page; the reference sections are collapsed) ══════════ -->
 <div class="pg on" id="pg-home">
-  <div class="card hero">
+  <div class="pgh">
     <div class="eyebrow" id="heroEyebrow"></div>
     <h1 id="heroTitle"></h1>
-    <div class="sub" style="margin-top:3px"><span id="heroDates"></span> · <span id="cd" style="color:var(--or);font-weight:700"></span></div>
+  </div>
+  <div class="card hero">
+    <div class="sub"><span id="heroDates"></span> · <span id="cd" style="color:var(--or);font-weight:700"></span></div>
     <div class="tl" id="tl"></div>
     <div class="tlx" id="tlx"></div>
   </div>
@@ -110,21 +115,13 @@
     <h2 class="hsec-h">Why every piece exists</h2>
     <div id="whycontent"></div>
   </details>
-  <!-- v202: the 3D demos for offline use (shown only when the PC installed some; not a Home section: never remembered open) -->
-  <details class="lic" id="demos3d" hidden>
-    <summary>3D demos offline</summary>
-    <div id="demos3dBody"></div>
-    <div class="small" id="demos3dStatus" role="status"></div>
-  </details>
-  <!-- v200: the credits for the 3D form demos, with their licence texts (not a Home section: never remembered open) -->
-  <details class="lic" id="licences">
-    <summary>Licences</summary>
-    <div id="licenceList"></div>
-  </details>
 </div>
 
 <!-- ══════════ WORKOUT (page id stays pg-plan) ══════════ -->
 <div class="pg" id="pg-plan">
+  <div class="pgh">
+    <h1>Workout</h1>
+  </div>
   <div class="row ph" id="phrow"></div>
   <div class="pban" id="pban"></div>
   <div class="row" id="dayrow"></div>
@@ -153,8 +150,10 @@
 
 <!-- ══════════ MONEY (v128: read-only view of the budget sheet; v149: the Car card above it; v150: log a fill / odometer by photo; v211: the Statements view behind the switch; shown only when SERVER.money) ══════════ -->
 <div class="pg" id="pg-money">
-  <div class="eyebrow">Budget sheet</div>
-  <h1 style="margin-bottom:12px">Money</h1>
+  <div class="pgh">
+    <div class="eyebrow">Budget sheet</div>
+    <h1>Money</h1>
+  </div>
   <div class="seg" id="moneySeg" role="group" aria-label="What to show" style="display:none"></div>
   <div id="carBody"><div id="carCapture"></div><div id="carPending"></div><div id="carCard"></div></div>
   <input type="file" id="carPhotoInput" aria-label="Car photos" accept="image/*" multiple style="display:none" onchange="onCarPhotoPicked(this)">
@@ -164,8 +163,10 @@
 
 <!-- ══════════ MEALS (page id stays pg-log) ══════════ -->
 <div class="pg" id="pg-log">
-  <div class="eyebrow">Macro Tracking</div>
-  <h1 style="margin-bottom:12px">Food Log</h1>
+  <div class="pgh">
+    <div class="eyebrow">Macro Tracking</div>
+    <h1>Food Log</h1>
+  </div>
 
   <div class="card">
     <div class="stitle" style="color:var(--accent)">Log a Meal</div>
@@ -219,6 +220,27 @@
 <!-- v197: the game's moments (a PR, a new weight, a level, a rank) — one live region, empty (and not shown) until a moment -->
 <div id="gameToast" class="toast gtoast glass-thick" role="status" aria-live="polite"></div>
 
+<!-- v213: Settings (app/settings.js) in the sheet component (app/sheet.js). It must stay outside the pages: a hidden page hides what is in it -->
+<dialog id="settings" class="sheet glass-thick" aria-labelledby="settingsTitle">
+  <div class="sheet-h"><h2 id="settingsTitle">Settings</h2><button type="button" class="iconbtn" aria-label="Close" onclick="closeSheet('settings')">✕</button></div>
+  <div class="sheet-b">
+  <div id="settingsLook"></div>
+  <div class="eferr" id="settingsMsg" role="alert"></div>
+  <div class="setrow"><h3 class="setl">Sync</h3><div id="settingsSync"></div></div>
+  <!-- v202: the 3D demos for offline use (shown only when the PC installed some) -->
+  <details class="lic" id="demos3d" hidden>
+    <summary>3D demos offline</summary>
+    <div id="demos3dBody"></div>
+    <div class="small" id="demos3dStatus" role="status"></div>
+  </details>
+  <!-- v200: the credits for the 3D form demos, with their licence texts -->
+  <details class="lic" id="licences">
+    <summary>Licences</summary>
+    <div id="licenceList"></div>
+  </details>
+  </div>
+</dialog>
+
 <nav class="glass" aria-label="Main">
   <span class="lens" aria-hidden="true"></span>
   <button class="on" data-page="home" aria-current="page" onclick="nav('home',this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</button>
@@ -233,6 +255,7 @@
 <script src="data/overrides.js"></script>
 <script src="data/seed.js"></script>
 <script src="app/server.js"></script>
+<script src="app/sheet.js"></script>
 <script src="app/diagrams.js"></script>
 <script src="app/body.js"></script>
 <script src="app/schedule.js"></script>
@@ -248,6 +271,7 @@
 <script src="app/car.js"></script>
 <script src="app/summary.js"></script>
 <script src="app/sync.js"></script>
+<script src="app/settings.js"></script>
 <script src="app/main.js"></script>
 </body>
 </html>

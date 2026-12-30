@@ -34,8 +34,8 @@ ok(/<button id="tmr"[^>]*aria-label="[^"]+"/.test(html)&&/aria-label="Close"[^>]
 // controls) any rule gives the selector
 const rules=[...css.replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m=>({sel:m[1].split(',').map(x=>x.trim()),d:m[2]}));
 const px=(sel,props)=>Math.max(0,...rules.filter(r=>r.sel.includes(sel)).flatMap(r=>props.map(p=>{const m=r.d.match(new RegExp('(?:^|;)\\s*'+p+'\\s*:\\s*([0-9.]+)px'));return m?+m[1]:0})));
-const TALL=['.btn','.iconbtn','.efok','.efno','.stage-add','.stage-x','.shakechip','.swapbtn','.mvbtn','.logentry .del','.linkbtn','.bwm','.pprevb','.toast button','.exlog .savebtn','.uxchk','.wul','.swopt','.inp','.mealday','.wuk','.wsold>summary'];
-const WIDE=['.iconbtn','.stage-x','.swapbtn','.mvbtn','.logentry .del','.toast .toastx'];
+const TALL=['.btn','.iconbtn','.efok','.efno','.stage-add','.stage-x','.shakechip','.swapbtn','.mvbtn','.logentry .del','.linkbtn','.bwm','.pprevb','.toast button','.exlog .savebtn','.uxchk','.wul','.swopt','.topbar button','.seg button','.inp','.mealday','.wuk','.wsold>summary'];
+const WIDE=['.iconbtn','.topbar button','.stage-x','.swapbtn','.mvbtn','.logentry .del','.toast .toastx'];
 const short=TALL.filter(c=>px(c,['min-height','height'])<44).map(c=>c+' '+px(c,['min-height','height'])+'px');
 const narrow=WIDE.filter(c=>px(c,['min-width','width'])<44).map(c=>c+' '+px(c,['min-width','width'])+'px');
 ok(!short.length&&!narrow.length,'v170: '+TALL.length+' interactive classes are >= 44 px tall, '+WIDE.length+' icon controls >= 44 px wide'+(short.length||narrow.length?' — '+[...short,...narrow].join(', '):''));

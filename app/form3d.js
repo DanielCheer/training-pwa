@@ -111,9 +111,11 @@ function form3dGone(){if(_f3d&&_f3d.canvas&&_f3d.canvas.isConnected===false)clos
 function form3dHidden(){if(_f3d){_f3dResume=_f3d.cardId;closeForm3d()}}
 function form3dVisible(){const id=_f3dResume;_f3dResume=null;const card=id&&$("ex-"+id);
  if(card&&card.isConnected!==false&&card.classList&&card.classList.contains('open')&&$("f3d-"+id))return openForm3d(id);return Promise.resolve(false)}
+/* v213: Light / Dark was switched in Settings. The player got the muscles' colour (--or) as a number when it opened. */
+function form3dRepaint(){form3dHidden();return form3dVisible()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')form3dHidden();else if(document.visibilityState==='visible')form3dVisible()});
 
-/* ── v202: the offline pack ("Download this week's demos", Home) ──────────────────────────────────────────────────
+/* ── v202: the offline pack ("Download this week's demos", Settings) ──────────────────────────────────────────────────
    The phone keeps a week's demos for the gym's bad signal. Nothing is cached until the owner taps the button. The
    files go into ONE Cache Storage cache named from the pinned upstream commit (form3dCacheName: index.json carries
    the commit; sw.js's FORM3D_CACHE is the same name, pinned to vendor/form3d/pin.json by tests/test_sw_registry.py).

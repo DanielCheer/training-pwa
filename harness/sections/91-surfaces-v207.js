@@ -73,8 +73,8 @@ for(const v of n.probe){const host=nodes(shell).find(x=>x.attrs.id===v.id);if(!h
  const at=p=>Object.entries(p.attrs).map(([k,x])=>' '+k+'="'+x.replace(/"/g,'&quot;')+'"').join('');
  views.push({where:v.where,tree:styled(parse(chain.map(p=>'<'+p.tag+at(p)+'>').join('')+v.html+chain.slice().reverse().map(p=>'</'+p.tag+'>').join('')))})}
 const say=(v,x)=>v.where+': <'+x.tag+(x.attrs.id?' id='+x.attrs.id:'')+(x.attrs.class?' class="'+x.attrs.class+'"':'')+'> '+x.text.trim().slice(0,24);
-const inSvg=x=>{for(let p=x;p;p=p.parent)if(p.tag==='svg'||p.tag==='head')return true;return false},FLOAT=new Set(['nav','lightbox','gameToast','tmr']);
-const floating=x=>{for(let p=x;p;p=p.parent)if(p.tag==='nav'||FLOAT.has(p.attrs.id))return true;return false};// layers above the page (section 92)
+const inSvg=x=>{for(let p=x;p;p=p.parent)if(p.tag==='svg'||p.tag==='head')return true;return false},FLOAT=new Set(['nav','lightbox','gameToast','tmr','topbar','settings']);
+const floating=x=>{for(let p=x;p;p=p.parent)if(p.tag==='nav'||FLOAT.has(p.attrs.id))return true;return false};// layers above the page (sections 92, 94)
 const bad11=[],bad12=[],pairs=new Map();let texts=0,cards=0,wells=0;
 for(const v of views)for(const x of nodes(v.tree)){if(inSvg(x)||floating(x))continue;
  const paint=C.paint(x),under=C.under(x),on=under?C.paint(under):null;
@@ -102,7 +102,7 @@ ok(!bad12.length,'rule 12: every card stands on the ground, every well in a card
 {const t=nodes(parse('<div class="card"><div class="ex"><div class="exlog">a</div></div></div><div class="mini">b</div><span style="color:var(--accent)">c</span>'));
  ok(C.paint(t[1])==='card'&&C.paint(C.under(t[1]))==='card'&&C.paint(t[2])==='well'&&C.paint(t[3])==='well'&&!C.under(t[3])&&C.ink(t[4])==='accent'&&!C.under(t[4]),'checker self-test: the cascade sees a nested card, a well on the ground and an accent word on the ground')}
 // app/theme.js
-{const go=(seed,on)=>{const m=run(MOD,2026,9,26,{seed:[['dj-seeded','x'],...seed],patch:s=>s.replace('.map(q=>matchMedia(q))','.map(q=>({matches:'+JSON.stringify(on||'')+'.length>0&&q.includes('+JSON.stringify(on||'')+'),addEventListener(){}}))'),probe:'JSON.stringify([document.documentElement.dataset.theme,document.documentElement.dataset.glass,document.documentElement.dataset.accent])'});return m.fatal?m.fatal.split('\n')[0]:JSON.parse(m.probe).join()};
+{const go=(seed,on)=>{const m=run(MOD,2026,9,26,{seed:[['dj-seeded','x'],...seed],media:q=>!!on&&q.includes(on),probe:'JSON.stringify([document.documentElement.dataset.theme,document.documentElement.dataset.glass,document.documentElement.dataset.accent])'});return m.fatal?m.fatal.split('\n')[0]:JSON.parse(m.probe).join()};
  const none=go([]),set=go([['dj-ui','{"theme":"dark","glass":"solid","accent":"ice"}']]),odd=go([['dj-ui','{"theme":"sepia","glass":1,"accent":"toString"}']]),torn=go([['dj-ui','{bad']]),list=go([['dj-ui','[1]']]),more=go([],'contrast'),less=go([['dj-ui','{"accent":"bright"}']],'reduced-transparency'),clear=go([['dj-ui','{"glass":"clear"}']]),clearMore=go([['dj-ui','{"glass":"clear"}']],'contrast');
  ok(none==='auto,regular,deep','dj-ui absent: follow the phone, Regular glass, Deep ('+none+')');
  ok(set==='dark,solid,ice','the owner\'s choices reach <html> ('+set+')');

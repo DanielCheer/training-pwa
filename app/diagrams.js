@@ -256,9 +256,9 @@ function llink(src){return `<div class="vbtn" onclick="event.stopPropagation();p
    exact reload the v63 checkmark-persistence was compensating for). Photos reuse it. preload=none
    + clearing src on close frees the 30-100MB decode buffer; serve.py already serves byte ranges
    and sw.js already bypasses /videos/, so no server/SW change is needed. */
-function openLightbox(){$("lightbox").style.display="flex"}
+function openLightbox(){$("lightbox").style.display="flex";coverPage(true)}
 function closeLightbox(ev){if(ev&&ev.target&&ev.target.id!=='lightbox'&&ev.target.tagName!=='BUTTON')return; // only the backdrop or the ✕ closes; clicks on the media don't
- const v=$("lbVideo"),im=$("lbImg");$("lightbox").style.display="none";
+ const v=$("lbVideo"),im=$("lbImg");$("lightbox").style.display="none";coverPage(false);
  try{v.pause()}catch(e){}v.removeAttribute('src');try{v.load()}catch(e){}v.style.display="none";
  im.removeAttribute('src');im.style.display="none"}
 function playReel(src){const v=$("lbVideo"),im=$("lbImg");im.style.display="none";im.removeAttribute('src');v.src=src;v.style.display="";openLightbox();if(v.play){const p=v.play();if(p&&p.catch)p.catch(()=>{})}}

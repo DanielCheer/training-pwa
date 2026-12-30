@@ -1,15 +1,15 @@
-/* Public harness section — v200: Home's Licences line for the 3D form demos. Checked: the line lists the three credits
+/* Public harness section — v200: the Licences line for the 3D form demos (v213: at the end of the Settings sheet, before that of Home). Checked: the line lists the three credits
    from FORM3D.credits in words (name, what, MIT, holder), each with a button that loads its licence text from the file
    that ships with it (FORM3D.base + file) into a <pre> as text, never markup; an unreachable file says so and names
-   the file; a second tap hides it; the markup is a plain <details> under the Home sections, not one of HOME_SECS (its
+   the file; a second tap hides it; the markup is a plain <details>, not one of HOME_SECS (its
    open state is not remembered). The credits name the upstream for attribution only (the button and line never use
    it as a brand). */
 module.exports=async({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P85. Licences for the 3D form demos (v200) ===');
 const J=JSON.stringify,settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r))};
 const html=fs.readFileSync(path.join(DIR,'index.html'),'utf8');
-const home=html.slice(html.indexOf('id="pg-home"'),html.indexOf('id="pg-plan"'));
-ok(/<details class="lic" id="licences">\s*<summary>Licences<\/summary>\s*<div id="licenceList"><\/div>\s*<\/details>\s*<\/div>\s*$/.test(home.slice(0,home.lastIndexOf('<!--'))),'Home ends with the Licences line: a plain <details> (not a Home section), its list filled from config');
+const home=html.slice(html.indexOf('id="pg-home"'),html.indexOf('id="pg-plan"')),sheet=html.slice(html.indexOf('<dialog id="settings"'),html.indexOf('</dialog>'));
+ok(/<details class="lic" id="licences">\s*<summary>Licences<\/summary>\s*<div id="licenceList"><\/div>\s*<\/details>\s*<\/div>\s*$/.test(sheet)&&!/id="licences"|id="demos3d"/.test(home),'v213: the Settings sheet ends with the Licences line, a plain <details>, its list filled from config; Home has neither it nor the offline demos');
 const probe=`(function(){var R={};
  R.credits=FORM3D.credits.map(function(c){return [c.name,c.holder,c.licence,c.file]});
  R.list=document.getElementById('licenceList').innerHTML;

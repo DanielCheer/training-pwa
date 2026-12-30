@@ -37,7 +37,8 @@
   --info-tint:light-dark(#E7EBEF,#2D3644); --info-line:light-dark(#B4C0CC,#4E5D72);
   /* the accent, Deep (the default; Bright and Ice below). --accent = the accent AS TEXT or icon; --accent-fill = buttons,
      bars, the done circle, under --on-accent */
-  --accent:light-dark(#0A56C8,#8CBDFF); --accent-fill:light-dark(#0A56C8,#8CBDFF); --accent-press:light-dark(#0846A6,#6FA8F2); --on-accent:light-dark(#FFFFFF,#0B1020);
+  --accent:light-dark(#0A56C8,#8CBDFF); --accent-fill:var(--sw-deep); --accent-press:light-dark(#0846A6,#6FA8F2); --on-accent:light-dark(#FFFFFF,#0B1020);
+  --sw-deep:light-dark(#0A56C8,#8CBDFF); --sw-bright:light-dark(#0A63E6,#6CAEFF); --sw-ice:light-dark(#1273C4,#9AD4FF); /* the three fills by name: each accent's --accent-fill, and its swatch in Settings (v213) */
   --accent-tint:light-dark(#E2EBF8,#2A374A); --accent-line:light-dark(#A2BFEA,#475E7F);
   --focus:var(--accent);
   /* movement diagrams: ink lines on the raised surface, the moving part in the accent */
@@ -61,21 +62,22 @@
   /* type: the system font stack only, nothing bundled */
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
   /* shape */
-  --r-xs:6px; --r-sm:10px; --r-md:14px; --r-card:24px; --r-pill:999px;
+  --r-xs:6px; --r-sm:10px; --r-md:14px; --r-card:24px; --r-sheet:32px; --r-pill:999px;
   /* the floating tab bar: its height and its distance from the screen's bottom edge (over the home indicator). Everything
      that sits above it is placed from these two: the timer, the toasts, the end of the page */
   --bar-h:64px; --bar-bottom:max(10px,calc(env(safe-area-inset-bottom) - 12px)); --tmr-h:46px;
+  --top-h:48px; /* v213: the top button, and the height of the page title it sits beside */
 }
 /* the owner's override of the phone's light / dark setting ("auto" sets no rule) */
 :root[data-theme="light"]{color-scheme:light}
 :root[data-theme="dark"]{color-scheme:dark}
 /* the two other blues. In light, their text ink is darker than their fill (the fill alone is under 4.5:1 as text on a card) */
 :root[data-accent="bright"]{
-  --accent:light-dark(#0A56D0,#74B0FF); --accent-fill:light-dark(#0A63E6,#6CAEFF); --accent-press:light-dark(#0850BC,#5198EE); --on-accent:light-dark(#FFFFFF,#04142B);
+  --accent:light-dark(#0A56D0,#74B0FF); --accent-fill:var(--sw-bright); --accent-press:light-dark(#0850BC,#5198EE); --on-accent:light-dark(#FFFFFF,#04142B);
   --accent-tint:light-dark(#E2EBF9,#26344A); --accent-line:light-dark(#A2BFED,#3D587F);
 }
 :root[data-accent="ice"]{
-  --accent:light-dark(#0D62AA,#9AD4FF); --accent-fill:light-dark(#1273C4,#9AD4FF); --accent-press:light-dark(#0D5E9F,#74BDEE); --on-accent:light-dark(#FFFFFF,#04202E);
+  --accent:light-dark(#0D62AA,#9AD4FF); --accent-fill:var(--sw-ice); --accent-press:light-dark(#0D5E9F,#74BDEE); --on-accent:light-dark(#FFFFFF,#04202E);
   --accent-tint:light-dark(#E2ECF5,#2D3B4A); --accent-line:light-dark(#A3C3DF,#4D687F);
 }
 /* Clear: the same glass, thinner. Tokens only. The light card is near its floor: Ice text on it is 4.58:1, and at .34 it fails */
@@ -124,9 +126,14 @@ html::after{bottom:0;height:calc(var(--bar-bottom) + 34px);background:linear-gra
 /* Form controls are 16px everywhere: iOS Safari auto-zooms the page when a control under 16px gets
    focus, and a page left zoomed pans sideways. Sizes live here only, never inline on a control. */
 input,select,textarea{font-size:16px}
-.pg{display:none;padding:calc(22px + env(safe-area-inset-top)) 14px 20px}/* 22 px: at rest the first card is clear of the top fade */
+.pg{display:none;padding:calc(22px + env(safe-area-inset-top)) 14px 20px}/* 22 px: at rest the title is clear of the top fade */
 .pg.on{display:block}
 h1{font-size:30px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+/* v213 the top of every tab: a large title that scrolls with the page, and one fixed glass button beside it at rest */
+.pgh{min-height:var(--top-h);padding-right:calc(var(--top-h) + 12px);margin-bottom:12px;display:flex;flex-direction:column;justify-content:center}
+.topbar{position:fixed;top:calc(22px + env(safe-area-inset-top));right:max(14px,calc(50% - 246px));z-index:50;border-radius:var(--r-pill);transform:translateZ(0);will-change:transform}/* on its own GPU layer like the tab bar (v75) */
+.topbar button{width:calc(var(--top-h) - 2px);height:calc(var(--top-h) - 2px);min-width:44px;min-height:44px;background:none;border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center}
+.topbar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--mu)}/* often straight on the ground: --mu, never the accent */
 .sub{font-size:13.5px;color:var(--mu);line-height:1.45}
 /* v207 surfaces. CARD GLASS: everything that stands on the ground — a see-through fill, a hairline, a rim that is bright at the
@@ -134,8 +141,8 @@ h1{font-size:30px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
    ground beside it, under the next card and under ground text, past what the contrast is proven against). `background` stays its own declaration, before the image: harness/dom.js
    reads its token. A panel that can stand on the page or inside a card (.exlog, .swbox) is a card on the page and a
    WELL inside one, so two see-through cards never stack (section 62 rule 12 walks the rendered tree). */
-.card,.pban,.ex,.exlog,.swbox,.custbar,.row,.seg,.lictext,details.hsec>summary{background:var(--card);background-image:linear-gradient(135deg,var(--card-sheen),transparent 34%,transparent 70%,var(--card-sheen));border:1px solid var(--card-line);box-shadow:inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo),inset 0 0 14px var(--card-glow)}
-.card .exlog,.ex .exlog,.ex .swbox,.stage,.mini,.li,.f3dv{background:var(--well);border:1px solid var(--bd);box-shadow:none}
+.card,.pban,.ex,.exlog,.swbox,.custbar,.row,.seg,details.hsec>summary{background:var(--card);background-image:linear-gradient(135deg,var(--card-sheen),transparent 34%,transparent 70%,var(--card-sheen));border:1px solid var(--card-line);box-shadow:inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo),inset 0 0 14px var(--card-glow)}
+.card .exlog,.ex .exlog,.ex .swbox,.stage,.mini,.li,.f3dv,.lictext{background:var(--well);border:1px solid var(--bd);box-shadow:none}
 .card .exlog,.ex .exlog,.ex .swbox{border-radius:var(--r-md)}
 .card{border-radius:var(--r-card);padding:17px;margin-bottom:12px}
 .stitle{font-size:11.5px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;margin-bottom:12px}
@@ -182,12 +189,38 @@ textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize
    things that float over the page, at most three at once in normal use, never on a card or anything that scrolls, never
    animated (no transition or animation on a blur or on a glass element's opacity). */
 .glass{background:var(--glass);background-image:linear-gradient(135deg,var(--card-sheen),transparent 34%,transparent 70%,var(--card-sheen));-webkit-backdrop-filter:blur(18px) saturate(190%);backdrop-filter:blur(18px) saturate(190%)}/* regular: the bars. Text on it is --tx only */
-.glass-thick{background:var(--glass-thick);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}/* thick: toasts (and sheets, v213), any ink */
+.glass-thick{background:var(--glass-thick);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}/* thick: toasts and sheets, any ink */
 .glass-clear{background:var(--glass-clear);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--on-scrim);border:1px solid var(--scrim-line)}/* clear: only over a photo, a video or the 3D canvas; the same in both modes */
 .glass,.glass-thick{color:var(--tx);border:1px solid var(--glass-line);box-shadow:inset 1px 1px 0 var(--glass-hi),inset -1px -1px 0 var(--card-lo),0 8px 28px var(--glass-shadow)}
 :root[data-glass="solid"] .glass,:root[data-glass="solid"] .glass-thick,:root[data-glass="solid"] .glass-clear{-webkit-backdrop-filter:none;backdrop-filter:none}
 .lens{background:var(--lens);box-shadow:inset 1px 1px 0 var(--glass-hi),inset -1px -1px 0 var(--card-lo),0 2px 8px var(--glass-shadow)}
 
+/* v213 at most three blurred surfaces: the bar, the timer and the top button. A toast takes the top button's place in that
+   count, and of two toasts one is blurred; a sheet or the lightbox hides all three (body.covered, app/sheet.js)
+   and stops the page behind from scrolling. What loses its blur is thick glass, which needs none to be read */
+body:has(.toast:not(:empty)) .topbar,.gtoast:not(:empty)~.toast{background:var(--glass-thick);-webkit-backdrop-filter:none;backdrop-filter:none}
+body.covered{overflow:hidden}
+body.covered nav,body.covered #tmr,body.covered .topbar{visibility:hidden}/* the bar's own layer would show through the sheet, unblurred */
+/* v213 the sheet (app/sheet.js): thick glass, inset from the screen's edges, over a dimmed page. The head stays, the body scrolls */
+.sheet{position:fixed;inset:auto 8px 8px;width:auto;height:auto;max-width:504px;max-height:calc(100dvh - env(safe-area-inset-top) - 40px);margin:0 auto;padding:0;border-radius:var(--r-sheet);overflow:hidden}
+.sheet[open]{display:flex;flex-direction:column}
+.sheet::backdrop{background:color-mix(in srgb,var(--scrim) 38%,transparent)}
+.sheet-h{position:relative;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:20px 14px 8px 20px;touch-action:none}/* the head is the swipe handle, so it never scrolls */
+.sheet-h::before{content:"";position:absolute;top:8px;left:calc(50% - 18px);width:36px;height:5px;border-radius:var(--r-pill);background:var(--bd-strong)}
+.sheet-h h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.sheet-h .iconbtn{border-radius:var(--r-pill)}
+.sheet-b{overflow-y:auto;overscroll-behavior:contain;padding:4px 20px calc(16px + max(0px,calc(env(safe-area-inset-bottom) - 8px)))}
+/* a picker row in a sheet: a groove in the glass (no card: a card only sits on the ground), the picked one a lighter pane
+   with the accent edge, weight and aria-pressed, as everywhere (.seg button.on) */
+.sheet .seg{background:var(--track);border-color:var(--bd);box-shadow:none;margin-bottom:0}
+.sheet .seg button{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px}
+.setrow{margin-bottom:18px}
+.setrow .small{margin-top:6px}
+.setrow .btn{margin-top:8px}
+.setrow .callout{margin:8px 0 0}
+.sheet .eferr{margin:-8px 0 16px}
+.setl{font-size:14px;font-weight:700;color:var(--tx);margin-bottom:6px}
+.swatch{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 1px var(--bd-strong)}
 /* the tab bar: a floating glass capsule. translateZ + will-change keep it on its own GPU layer, so iOS momentum scroll
    cannot leave it floating mid-screen (v75) */
 nav{position:fixed;left:12px;right:12px;bottom:var(--bar-bottom);height:var(--bar-h);max-width:496px;margin:0 auto;display:flex;padding:4px;border-radius:calc(var(--bar-h) / 2);z-index:50;transform:translateZ(0);will-change:transform}
@@ -243,8 +276,8 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .f3dnow:empty{display:none}
 .ux3opt{display:block;width:100%;text-align:left;margin-top:4px}
 .f3dcr{color:var(--mu);margin-top:6px;font-size:11.5px}
-/* v200: Home's Licences line (the 3D demos' credits) — a quiet line under the sections, its texts on request */
-details.lic{margin:4px 2px 16px}
+/* v200: the Licences line (the 3D demos' credits; v213: in Settings), its texts on request */
+details.lic{border-top:1px solid var(--bd)}
 details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:var(--mu);cursor:pointer}
 .licrow{padding:8px 0;border-top:1px solid var(--bd);font-size:13px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 #demos3d .btn{margin:8px 0}
@@ -552,6 +585,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 .recap-tot b{color:var(--accent)}
 .recap-recs{margin-top:6px;display:flex;flex-direction:column;gap:3px}
 @media (prefers-reduced-motion:no-preference){
+ .sheet[open]{animation:sheetin .32s cubic-bezier(.2,.9,.3,1)}
  nav .lens{transition:transform .26s cubic-bezier(.2,.9,.3,1.15)}
  .xpfill.xp-grow{animation:xpgrow .6s ease-out}
  .lvl-up .lvl-ring circle{animation:lvlring .9s ease-out}
@@ -560,6 +594,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
  .rkname.rk-stamp{animation:rkstamp .25s ease-out}
  .gtoast{animation:gtin .25s ease-out}
 }
+@keyframes sheetin{from{transform:translateY(calc(100% + 16px))}}
 @keyframes xpgrow{from{width:var(--xp-from)}}
 @keyframes lvlring{from{stroke-dashoffset:170}to{stroke-dashoffset:0}}
 @keyframes lvlpop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}

@@ -16,7 +16,7 @@
    The name carries the pinned upstream commit (vendor/form3d/pin.json, checked by tests/test_sw_registry.py), so a
    new pin starts an empty cache and activate deletes the old one with the old shell. */
 
-const VERSION = 'dj-train-v212'; // release history: CHANGELOG.md
+const VERSION = 'dj-train-v213'; // release history: CHANGELOG.md
 const SHELL = [
   './',
   './index.html',
@@ -27,6 +27,7 @@ const SHELL = [
   './app/theme.js',
   './app/util.js',
   './app/server.js',
+  './app/sheet.js',
   './app/diagrams.js',
   './app/body.js',
   './app/schedule.js',
@@ -42,6 +43,7 @@ const SHELL = [
   './app/car.js',
   './app/summary.js',
   './app/sync.js',
+  './app/settings.js',
   './app/main.js',
   './data/profile.js',
   './data/program.js',
