@@ -162,7 +162,7 @@ textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize
    things that float over the page, at most three at once in normal use, never on a card or anything that scrolls, never
    animated (no transition or animation on a blur or on a glass element's opacity). */
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}/* regular: the bars. Text on it is --tx only */
-.glass-thick{background:var(--glass-thick);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}/* thick: toasts (and sheets, v209), any ink */
+.glass-thick{background:var(--glass-thick);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}/* thick: toasts (and sheets, v212), any ink */
 .glass-clear{background:var(--glass-clear);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--on-scrim);border:1px solid var(--scrim-line)}/* clear: only over a photo, a video or the 3D canvas; the same in both modes */
 .glass,.glass-thick{color:var(--tx);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-lo),0 8px 28px var(--glass-shadow)}
 :root[data-glass="solid"] .glass,:root[data-glass="solid"] .glass-thick,:root[data-glass="solid"] .glass-clear{-webkit-backdrop-filter:none;backdrop-filter:none}

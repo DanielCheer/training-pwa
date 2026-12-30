@@ -29,7 +29,7 @@ EXPECTED+='|vendor/form3d/(player/[a-z]+\.js|three/(three\.core|three\.module|Or
 # v204: the video form check - its scripts, the engine's exact pins and the model's pin (the venv, the model and the
 # uploads are gitignored and forbidden)
 EXPECTED+='|form-(check|pose)\.py|form_common\.py|requirements-form\.txt|tools/form-(model-fetch|selftest)\.py|tools/form-model-pin\.json'
-EXPECTED+='|(serve|server-keeper|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common|pin_common|worker_common|inbox)\.py|budget-apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt|constraints\.txt)$'
+EXPECTED+='|(serve|server-keeper|autofill-food|draft-food|workout-summary|car-log|food_common|summary_common|budget_common|car_common|pin_common|worker_common|local_model|inbox)\.py|budget-apps-script\.gs|pytest\.ini|requirements(-dev)?\.txt|constraints\.txt)$'
 FORBIDDEN='(^|/)private/|device-logs|shared-log\.json|server-synced\.json|autofill-state|draft-state|summary-state|car-state|car-photos|food-photos/|videos/|exports/'
 FORBIDDEN+='|\.log$|\.lock$|food-defaults|index\.orig\.html|(^|/)\.env|\.db$|\.key$|\.pem$|server\.json$|upload-budget'
 FORBIDDEN+='|^vendor/form3d/data/'

@@ -2,6 +2,12 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v209
+
+- `local_model.py`: the client that asks the PC's local model without getting in the way of other GPU work (check the card first, everything on the GPU or no answer, unload at the end) moved out of `draft-food.py`, so other programs on the PC can use the same rule. **Nothing changes for meals**: the drafts send the same bytes as before.
+- The planned glass versions that are not built yet moved up by three (the Settings sheet is v212 now); notes that name them are updated.
+- Tests: new `tests/test_local_model.py` pins every request of a meal draft byte for byte (it passes on v208's `draft-food.py` too) and covers the GPU rule, the failure reasons and the config; `tests/test_draft_requests.py` and `tests/test_server_keeper_gpu.py` pass unmodified. Evidence: `docs/verification/v209-v211.md`.
+
 ## v208
 
 - Glass redesign, step 3: **the floating glass tab bar**. A capsule 12 px in from the sides, above the home indicator, with the page showing through it; the selected tab is a bright lens with a filled icon and heavier text (never a colour), and the lens slides to the tab you tap (not under Reduce Motion). The rest timer is glass at rest and a solid accent button while it runs; the toasts and the photo viewer's close button are glass too.
@@ -16,7 +22,7 @@ Release notes for each `sw.js` VERSION.
 - Glass redesign, step 2: **the new look**. See-through cards over a soft coloured ground (three out-of-focus plates: blue, coral, sand), in **light and dark, following the phone**. The beige theme, the serif titles and the bronze accent are gone.
 - **The ground** is one fixed element on its own layer: CSS gradients of four token colours, no image, no filter, no blur, never repainted while the page scrolls.
 - **Cards have no blur either**: a see-through white (light) or slate (dark) fill at 72%, a bright hairline and top edge. A panel inside a card (the set log, the swap picker, stat boxes, a history day) is a *well*, a lighter second fill; logged sets, meals and weigh-ins are rows under a hairline instead of boxes in boxes. Inputs, buttons, warnings and call-outs stay solid.
-- **Three blues** exist as token sets (Deep, the default; Bright; Ice) and a **Solid** theme (opaque cards on a plain ground); Increase Contrast switches to Solid with strong borders by itself. The switches come with the Settings sheet (v209); until then the app reads `dj-ui` (`app/theme.js`, new, in `<head>` so the first paint is already right) and finds the defaults.
+- **Three blues** exist as token sets (Deep, the default; Bright; Ice) and a **Solid** theme (opaque cards on a plain ground); Increase Contrast switches to Solid with strong borders by itself. The switches come with the Settings sheet (v212); until then the app reads `dj-ui` (`app/theme.js`, new, in `<head>` so the first paint is already right) and finds the defaults.
 - The body map and the strength-rank ramp are mixed from the live accent (`color-mix`), so they follow it. The share card and the 3D muscle colour take the mode in force.
 - Fixed on the way: the Money tab's "couldn't read the budget sheet" line stood outside every card (caution ink straight on the page); it is in the first card now. A removed exercise's row is struck through and muted, not faded. The section notes' three-line hint is no longer cut off.
 - The upload page takes the new light palette (values only; it shows after the next serve.py restart, which this version does not need).

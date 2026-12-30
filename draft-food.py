@@ -24,7 +24,8 @@
 # before loading, the card must have draftGpu.minFreeMiB free (else skip `gpu-busy`); every request asks
 # for all layers on the GPU (num_gpu); and after the answer, /api/ps must show the whole model in VRAM
 # (else the answer is discarded, the model unloaded, skip `gpu-partial`). Both are transient: the run
-# retries after GPU_RETRY_S, then the next push retries. Never a silent CPU fallback.
+# retries after GPU_RETRY_S, then the next push retries. Never a silent CPU fallback. v209: that rule and the
+# requests live in local_model.py (LocalModel), shared by every program that asks the local model.
 #
 # Memory: every request names its own keep_alive (KEEP_ALIVE_CHAT, long enough for the next meal of the
 # same batch) and after the last meal of a run the model is unloaded explicitly (keep_alive 0), so the
@@ -34,11 +35,12 @@
 # Env overrides (tests/tuning): DRAFT_HOST, DRAFT_MODEL. Pause with a draft.off file (the keeper then
 # also stops (re)starting the draft Ollama instance, giving its memory back).
 
-import base64, io, json, os, sys, time, urllib.request, urllib.error
+import base64, io, json, os, sys, time, urllib.error
 from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_common
+import local_model     # v209: the GPU-safe model client (the gate, full offload, the unload)
 import worker_common   # v188: the worker registry and paths; the draft port and model (private/server.json)
 from food_common import (MACROS, now_iso, atomic_write, read_json, RunLock, load_nutrients, valid_num,
                          pending_food_entries, draft_inputs, draft_work, config_path, defaults_path, load_defaults,
@@ -64,20 +66,14 @@ except worker_common.WorkerConfigError as _ex:
 DRAFT_HOST        = os.environ.get('DRAFT_HOST', 'http://127.0.0.1:%d' % _PORT)
 DRAFT_MODEL       = os.environ.get('DRAFT_MODEL', _MODEL)
 DRAFT_MAX_SIDE    = 896     # px; a 1600 px photo is ~12k vision tokens and overflows the context
-DRAFT_NUM_CTX     = 8192
-DRAFT_NUM_PREDICT = 900
-DRAFT_HTTP_TIMEOUT_S = 300  # covers a cold 17 GB load (Ollama's own load timeout is 5 min)
+DRAFT_HTTP_TIMEOUT_S = local_model.HTTP_TIMEOUT_S
 ITEMS_TOL   = (50, 0.10)    # sum of items may differ from the total by max(50 kcal, 10%)
 ATWATER_TOL = 0.25          # 4p+4c+9f may differ from kcal by 25% (fibre, alcohol, rounding)
 LOCK_STALE_S = DRAFT_HTTP_TIMEOUT_S + 120   # refreshed after every meal, so a long batch never looks stale
-KEEP_ALIVE_CHAT = '2m'      # per meal: long enough for the next meal of the same batch, short when idle
-UNLOAD_TIMEOUT_S = 30
-API_TIMEOUT_S = 10          # /api/ps and /api/show: metadata, answered at once by a live server
-OUTPUT_LAYER = 1            # llama.cpp counts the output layer on top of the model's blocks: all = blocks + 1
-GPU_BUSY = ('gpu-busy', 'gpu-partial')
+GPU_BUSY = local_model.GPU_BUSY
 GPU_RETRY_S = (60, 180)     # a busy GPU is retried after 60 s, then 180 s more; after that, on the next push
 TIMEOUT_RETRIES = 1         # a timed-out meal is asked once more before the run gives up
-TRANSIENT = {'ollama-down', 'timeout', 'http-error'} | set(GPU_BUSY)
+TRANSIENT = local_model.TRANSIENT
 OK_RESULTS = ('drafted', 'empty', 'nothing-ready', 'nothing-usable')   # DRAFT_OK in app/config.js minus 'running' (pinned: tests/test_shared_constants.py)
 # The guard (draft_hold): drafts kept but not counted when they look like Qwen's known misses.
 DRAFT_PLACEHOLDER_KCAL = 1000   # its flat "I don't know" answer (bake-off 2026-10-18)
@@ -149,108 +145,12 @@ def encode_photo(path):
 
 
 def _post(path, body, timeout):
-    req = urllib.request.Request(DRAFT_HOST + path, json.dumps(body).encode(), {'Content-Type': 'application/json'})
-    return json.load(urllib.request.urlopen(req, timeout=timeout))
+    return local_model.post_json(DRAFT_HOST + path, body, timeout)
 
 
-def parse_answer(txt):
-    """The model's JSON object (it may wrap it in prose/fences). None if there is none."""
-    txt = (txt or '').strip()
-    for cand in (txt, txt[txt.find('{'):txt.rfind('}') + 1] if '{' in txt else ''):
-        try:
-            obj = json.loads(cand)
-            if isinstance(obj, dict):
-                return obj
-        except ValueError:
-            pass
-    return None
-
-
-MODEL_USED = False   # set once this run sends a chat request
-
-
-def chat_body(msg, num_gpu):
-    return {'model': DRAFT_MODEL, 'messages': [msg], 'stream': False, 'think': False, 'keep_alive': KEEP_ALIVE_CHAT,
-            'options': {'temperature': 0, 'num_ctx': DRAFT_NUM_CTX, 'num_predict': DRAFT_NUM_PREDICT, 'num_gpu': num_gpu}}
-
-
-def unload_body():
-    return {'model': DRAFT_MODEL, 'keep_alive': 0}
-
-
-def unload_model():
-    """Free the model now (Ollama: /api/generate with keep_alive 0). Never raises: the drafts are already
-    saved, and the per-request keep_alive / keeper backstop unloads it anyway if this fails."""
-    try:
-        _post('/api/generate', unload_body(), UNLOAD_TIMEOUT_S)
-        log('unloaded %s' % DRAFT_MODEL)
-        return True
-    except Exception as ex:
-        log('unload failed (keep_alive %s will free it): %r' % (KEEP_ALIVE_CHAT, ex))
-        return False
-
-
-def _get(path, timeout=API_TIMEOUT_S):
-    return json.load(urllib.request.urlopen(DRAFT_HOST + path, timeout=timeout))
-
-
-def model_gpu_layers():
-    """All of the draft model's layers (num_gpu for a full offload), read from the model itself."""
-    info = _post('/api/show', {'model': DRAFT_MODEL}, API_TIMEOUT_S).get('model_info') or {}
-    blocks = [v for k, v in info.items() if k.endswith('.block_count') and isinstance(v, int) and v > 0]
-    if len(blocks) != 1:
-        raise ValueError('model_info has no single <arch>.block_count: %r' % sorted(k for k in info if 'block' in k))
-    return blocks[0] + OUTPUT_LAYER
-
-
-def loaded_draft_model():
-    """The /api/ps entry for the draft model, or None when it is not loaded."""
-    for m in _get('/api/ps').get('models') or []:
-        if (m.get('name') or m.get('model')) in (DRAFT_MODEL, DRAFT_MODEL + ':latest'):
-            return m
-    return None
-
-
-def fully_in_vram(m):
-    """Pure: an /api/ps entry with the whole model in VRAM (Ollama reports size and size_vram in bytes)."""
-    return isinstance(m, dict) and isinstance(m.get('size'), int) and m['size'] > 0 and m.get('size_vram') == m['size']
-
-
-def gpu_free_mib(gpu):
-    """Free VRAM on the configured card right now (nvidia-smi). Raises GpuConfigError if it is gone."""
-    row = next((g for g in nvidia_gpus() if g['uuid'] == gpu['uuid']), None)
-    if row is None:
-        raise GpuConfigError('draft GPU %s not found by nvidia-smi' % gpu['uuid'])
-    return row['freeMiB']
-
-
-def gpu_gate(gpu):
-    """Before a meal: None when the model may run, else the transient skip reason. An already loaded,
-    fully resident model needs no VRAM check (it is what holds the VRAM); a partially resident one is
-    unloaded (never left to run half on the CPU)."""
-    m = loaded_draft_model()
-    if m is not None:
-        if fully_in_vram(m):
-            return None
-        log('model loaded only partly in VRAM (%s of %s bytes): unloading' % (m.get('size_vram'), m.get('size')))
-        unload_model()
-        return 'gpu-partial'
-    free = gpu_free_mib(gpu)
-    if free < gpu['minFreeMiB']:
-        log('gpu-busy: %d MiB free on %s, need %d' % (free, gpu['name'], gpu['minFreeMiB']))
-        return 'gpu-busy'
-    return None
-
-
-def placement_after_answer():
-    """After an answer: None when the model ran wholly in VRAM, else 'gpu-partial' (model unloaded)."""
-    m = loaded_draft_model()
-    if fully_in_vram(m):
-        return None
-    log('answer discarded: model not fully in VRAM after load (%s)' % (
-        'not loaded' if m is None else '%s of %s bytes' % (m.get('size_vram'), m.get('size'))))
-    unload_model()
-    return 'gpu-partial'
+# The client looks _post and nvidia_gpus up in this module at call time, so a test can stand in for either.
+MODEL = local_model.LocalModel(DRAFT_HOST, DRAFT_MODEL, log, post=lambda *a: _post(*a), gpus=lambda: nvidia_gpus())
+model_gpu_layers, unload_body, gpu_gate = MODEL.gpu_layers, MODEL.unload_body, MODEL.gate
 
 
 def ask_model(prompt, img_b64=None, num_gpu=None):
@@ -258,23 +158,11 @@ def ask_model(prompt, img_b64=None, num_gpu=None):
     msg = {'role': 'user', 'content': prompt}
     if img_b64:
         msg['images'] = [img_b64]
-    body = chat_body(msg, num_gpu)
-    global MODEL_USED
-    MODEL_USED = True   # from here on the model may be loaded: main() unloads it after the last meal
-    t = time.time()
-    try:
-        r = _post('/api/chat', body, DRAFT_HTTP_TIMEOUT_S)
-    except urllib.error.HTTPError as ex:
-        return None, 'http-error', {'total': round((time.time() - t) * 1000)}
-    except urllib.error.URLError as ex:
-        refused = isinstance(ex.reason, ConnectionRefusedError) or 'refused' in str(ex.reason).lower()
-        return None, 'ollama-down' if refused else 'http-error', {'total': round((time.time() - t) * 1000)}
-    except (TimeoutError, OSError):
-        return None, 'timeout', {'total': round((time.time() - t) * 1000)}
-    ms = {'total': round((time.time() - t) * 1000), 'load': round((r.get('load_duration') or 0) / 1e6),
-          'eval': round((r.get('eval_duration') or 0) / 1e6), 'tokens': r.get('eval_count')}
-    obj = parse_answer((r.get('message') or {}).get('content'))
-    return (obj, None if obj is not None else 'parse-error', ms)
+    text, reason, ms = MODEL.chat(msg, num_gpu)
+    if reason:
+        return None, reason, ms
+    obj = local_model.parse_object(text)
+    return obj, None if obj is not None else 'parse-error', ms
 
 
 def validate_draft(obj, nutrients):
@@ -441,8 +329,7 @@ def one_pass(st, defaults, nutrients, gpu):
         except GpuConfigError as ex:
             return 'config-error', str(ex), snapshot_at
         except urllib.error.URLError as ex:
-            refused = isinstance(ex.reason, ConnectionRefusedError) or 'refused' in str(ex.reason).lower()
-            reason = 'ollama-down' if refused else 'http-error'
+            reason = local_model.url_error_reason(ex)
         except (OSError, ValueError) as ex:
             log('ERROR: GPU/model check failed: %r' % (ex,))
             reason = 'http-error'
@@ -456,7 +343,7 @@ def one_pass(st, defaults, nutrients, gpu):
                 LOCKER.refresh()
             if reason is None:
                 try:
-                    reason = placement_after_answer()
+                    reason = MODEL.placement()
                 except (OSError, ValueError) as ex:
                     log('ERROR: placement check failed: %r' % (ex,))
                     reason = 'http-error'
@@ -525,8 +412,8 @@ def main():
             time.sleep(wait)
             continue
         if err or not os.path.exists(POKE):
-            if MODEL_USED:   # the run is over: give the VRAM back now
-                unload_model()
+            if MODEL.used:   # the run is over: give the VRAM back now
+                MODEL.unload()
             return 1 if err else 0
         log('poke: rescanning')
 

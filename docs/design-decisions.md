@@ -321,7 +321,7 @@ why it is also a setting.
 
 ## Light and dark, following the phone; three blues (v207, reverses v169's "light only")
 
-**Decision.** Both modes, chosen by the phone's own setting, with an override (`dj-ui`, the Settings sheet in v209). Each
+**Decision.** Both modes, chosen by the phone's own setting, with an override (`dj-ui`, the Settings sheet in v212). Each
 token holds both values side by side with `light-dark()`, so there is one definition per token and no second theme file.
 The accent is one of three blues (Deep, the default; Bright; Ice): each is a small set (`--accent` as text,
 `--accent-fill` as a fill, `--on-accent`, press, tint, line), because one colour cannot do every job on a see-through card.

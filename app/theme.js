@@ -2,7 +2,7 @@
    app/config.js and app/store.js, so <html> carries data-theme / data-glass / data-accent before the first paint;
    styles.css turns those three into colours (its token blocks) and nothing else reads them.
    The owner's choices live in dj-ui {theme, glass, accent}; each list's first value is the default and any other value
-   falls back to it. Read with readCache: a bad value must not stop the page from painting (the Settings sheet, v209,
+   falls back to it. Read with readCache: a bad value must not stop the page from painting (the Settings sheet, v212,
    is the one writer). */
 const UI_KEY=LS_NS+'ui',UI_PREFS={theme:['auto','light','dark'],glass:['regular','solid'],accent:['deep','bright','ice']};
 function uiPrefs(raw){const o=isPlainObj(raw)?raw:{};return Object.fromEntries(Object.entries(UI_PREFS).map(([k,v])=>[k,v.includes(o[k])?o[k]:v[0]]))}

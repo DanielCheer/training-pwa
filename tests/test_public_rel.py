@@ -28,7 +28,7 @@ REFUSED = [
     # folder listings
     '/app/', '/app', '/data/', '/icons/', '/food-photos/', '/videos/', '/private/', '/harness/',
     # sources and logs
-    '/serve.py', '/food_common.py', '/draft-food.py', '/autofill-food.py', '/server-keeper.py',
+    '/serve.py', '/food_common.py', '/local_model.py', '/draft-food.py', '/autofill-food.py', '/server-keeper.py',
     '/serve-access.log', '/draft.log', '/server-keeper.log', '/autofill.lock',
     '/workout-summary.py', '/summary_common.py', '/summary.log', '/summary.lock',
     '/car-log.py', '/car_common.py', '/car.log', '/car.lock', '/car.poke', '/car.off',

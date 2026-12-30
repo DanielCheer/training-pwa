@@ -21,7 +21,7 @@ CSS = PAGE[PAGE.index('<style>') + 7:PAGE.index('</style>')]
 
 
 def root_tokens():
-    """The tokens with a plain colour in light mode (v207: light-dark(light, dark); the page is light only until v218)."""
+    """The tokens with a plain colour in light mode (v207: light-dark(light, dark); the page is light only until v221)."""
     css = (REPO / 'styles.css').read_text(encoding='utf-8')
     root = css[css.index(':root{'):css.index('\n}', css.index(':root{'))]
     return {m.group(1): m.group(2).upper() for m in re.finditer(r'--([a-z0-9-]+):\s*(?:light-dark\()?(#[0-9A-Fa-f]{6})\b', root)}
