@@ -232,6 +232,20 @@ def valid_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v < 20000
 
 
+def first_object_array(text):
+    """The first JSON array of objects in a model's answer, or None. Prose around it is ignored, brackets included:
+    after a web search Claude appends "Sources:" with [markdown](links), so "first [ to last ]" is not the array."""
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r'\[', text or ''):
+        try:
+            value, _ = decoder.raw_decode(text, m.start())
+        except ValueError:
+            continue
+        if isinstance(value, list) and all(isinstance(x, dict) for x in value):
+            return value
+    return None
+
+
 def pending_food_entries(ls):
     """Every pending meal in a phone snapshot's localStorage map, all dates: [(date, entry)]."""
     out = []

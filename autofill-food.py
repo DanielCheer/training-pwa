@@ -31,7 +31,7 @@
 # claude CLI default); the AUTOFILL_MODEL env var overrides it.
 # Pause with an `autofill.off` file in the app dir.
 
-import json, os, re, sys, time, subprocess   # subprocess: tests stand in subprocess.run (food_common.run_claude uses it)
+import json, os, sys, time, subprocess   # subprocess: tests stand in subprocess.run (food_common.run_claude uses it)
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -257,7 +257,7 @@ def build_prompt(defaults, nutrients, items, counted=(), groups_of=None, bound=N
         "- \"n\" is optional: return it only to replace DJ's shorthand with a clear name (e.g. expanding \"gom\").\n"
         + (GROUP_RULES if groups else "") + day_rule(bound, bool(groups)) +
         "- If an item cannot be estimated at all, return {\"id\":\"...\",\"skip\":true,\"reason\":\"short reason\"} - never guess zeros.\n"
-        "- Output ONLY a raw JSON array, one object per id listed, no markdown fences, no prose:\n"
+        "- Output ONLY a raw JSON array, one object per id listed, no markdown fences, no prose, no \"Sources\" list:\n"
         "  [" + example + "]\n"
     )
 
@@ -395,13 +395,10 @@ def count_once():
                     pending_ids=pending_ids, backoff=bo)
         wake_draft_fallback(ls)
         return 1
-    mm = re.search(r'\[.*\]', text, re.DOTALL)
-    try:
-        results = json.loads(mm.group(0)) if mm else None
-    except ValueError:
-        results = None
-    if not isinstance(results, list):
-        log('ERROR: no JSON array in result: ' + text[:200].replace('\n', ' '))
+    results = food_common.first_object_array(text)
+    if results is None:
+        shown = text if len(text) <= 1200 else text[:600] + ' [...] ' + text[-600:]   # both ends: the fault may be in either
+        log('ERROR: no JSON array in result: ' + shown.replace('\n', ' '))
         write_state('parse-error', skipped=skipped, pending=len(pending), snapshot_at=snapshot_at, error='estimator returned no JSON array', pending_ids=pending_ids, backoff=backoff_after_error(read_json(STATE, retries=0), 'estimator returned no JSON array')); wake_draft_fallback(ls); return 1
 
     updates, answered, answers = [], set(), {}

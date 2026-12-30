@@ -71,6 +71,35 @@ def test_prompt_has_the_dedupe_section_and_never_a_draft_number(af, tmp_path, mo
     assert st['skipped'] == [{'id': 'f-text', 'reason': 'estimator-skip: duplicate', 'duplicateOf': 'f-muffin'}]
 
 
+@pytest.mark.parametrize('wrap', [
+    '%s\n\nSources:\n- [Burger place nutrition](https://example.com/a)\n- [Drinks](https://example.com/b)\n',
+    'I looked these up [1] and [here](https://example.com):\n%s',
+    '```json\n%s\n```'], ids=['sources-after', 'links-before', 'fenced'])
+def test_prose_with_brackets_around_the_answer_does_not_lose_the_count(af, tmp_path, monkeypatch, wrap):
+    """12/30: a web search made Claude append a "Sources:" list of links; the count was read as a parse error."""
+    write_app(tmp_path, MEALS)
+    (tmp_path / 'food-photos').mkdir()
+    (tmp_path / 'food-photos' / 'x.jpg').write_bytes(b'x')
+    answer = json.dumps([{'id': 'f-text', 'kcal': 500, 'p': 10, 'c': 60, 'f': 20, 'n': 'Burger [est.: menu]'},
+                         {'id': 'f-photo', 'kcal': 300, 'p': 5, 'c': 30, 'f': 9}])
+    monkeypatch.setattr(af, 'run_claude', lambda prompt: (wrap % answer, None))
+    assert af.main() == 0
+    st = json.loads((tmp_path / 'autofill-state.json').read_text(encoding='utf-8'))
+    assert sorted(st['filled']) == ['f-photo', 'f-text']
+
+
+@pytest.mark.parametrize('text', ['', 'Sorry, no numbers [see here](https://example.com).', '[{"id":"f-text","kcal":'])
+def test_an_answer_with_no_whole_array_is_still_a_parse_error(af, tmp_path, monkeypatch, text):
+    write_app(tmp_path, MEALS, INBOX)
+    (tmp_path / 'food-photos').mkdir()
+    (tmp_path / 'food-photos' / 'x.jpg').write_bytes(b'x')
+    before = (tmp_path / 'shared-log.json').read_bytes()
+    monkeypatch.setattr(af, 'run_claude', lambda prompt: (text, None))
+    assert af.main() == 1
+    assert json.loads((tmp_path / 'autofill-state.json').read_text(encoding='utf-8'))['lastResult'] == 'parse-error'
+    assert (tmp_path / 'shared-log.json').read_bytes() == before
+
+
 def test_a_duplicate_of_an_id_that_is_not_counted_is_not_recorded_as_one(af, tmp_path, monkeypatch):
     write_app(tmp_path, MEALS)
     (tmp_path / 'food-photos').mkdir()
