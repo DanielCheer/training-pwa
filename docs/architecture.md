@@ -7,7 +7,7 @@ The app has two halves that share no code and talk only through files and three 
   (plus IndexedDB for meal photos waiting to upload). It works with no network. The theme is the token
   blocks at the top of `styles.css` and nothing else: every colour anywhere (CSS, markup, JS templates, data files) is
   a `var(--token)` defined there (v168; harness section 62 enforces it). v207: every token has a light and a dark value
-  (`light-dark()`, following the phone), three accents (`data-accent`) and a Solid theme (`data-glass`) re-value the
+  (`light-dark()`, following the phone), three accents (`data-accent`) and two more glass strengths (`data-glass`: Clear, v212, and Solid) re-value the
   same tokens, and `app/theme.js` sets those attributes on `<html>` before the first paint. Cards are see-through over
   a ground made of four token colours; section 62 holds the contrast matrix for every mode, accent and glass setting and
   keeps the theme-color metas, both manifests and `--ground` in step, and section 91 checks on the rendered markup that
@@ -159,7 +159,7 @@ All keys start with `dj-` (a contract with the PC side, see `docs/data-contract.
 | `dj-dayedit-<date>` | that date's day edits `{v:1, add:[{sec, n, at, src?}], rm:[{slot, n, sess, at, src?}]}` (v147): exercises added to a programmed day and cards removed from it, for that date only; removed when both lists are empty; never pruned. Sets logged on a removed card stay in the log, history, CSV and Sheet |
 | `dj-swap-<date>` | that date's exercise swaps `[{slot, from, to, sess, at, src?, srcId?}]` (v137; v157 `srcId` = the inbox entry that added the row), applied by `dayObj` only while the slot still resolves to `from`; never pruned |
 | `dj-home-open` | which collapsed Home sections are open `{fuel, scan, why, sheet}` (v141); a malformed value is quarantined (v174) |
-| `dj-ui` | v207: how the app looks `{theme: auto\|light\|dark, glass: regular\|solid, accent: deep\|bright\|ice}`; absent or unknown = the first of each. Read before the first paint with `readCache` (`app/theme.js`); nothing writes it until the Settings sheet (v212) |
+| `dj-ui` | v207: how the app looks `{theme: auto\|light\|dark, glass: regular\|clear\|solid (v212: clear), accent: deep\|bright\|ice}`; absent or unknown = the first of each. Read before the first paint with `readCache` (`app/theme.js`); nothing writes it until the Settings sheet (v213) |
 | `dj-corrupt-<key>-<ms>` | v174: the raw string of a stored value that could not be read, copied once before its key was quarantined (`app/store.js`); kept until the owner deletes it |
 | `dj-plate-base`, `dj-load-mode` | per exercise: a changed bar/machine base (it wins over the program's `BASE_BY_NAME` and the load type's `base`: `baseFor`, v193), and whether a plate lift is entered with the plate picker or as a typed total (`loadModeFor`; default = the load type's `entry`, else plates) |
 | `dj-shared-imported-ids` | the inbox ledger (v185: the Sheet sync's `dj-workout-log-synced` and `dj-food-synced-ids` are retired, with `dj-sheet-url`, by the `v185-retire-sheet-keys` migration; v157: the inbox ledger is saved after each entry's data; an unreadable one stops the import; v175: the inbox ledger is `{id: day}`, compacted after `INBOX_LEDGER_KEEP_DAYS` once the entry left the inbox) |

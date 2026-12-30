@@ -4,23 +4,28 @@
      in styles.css, index.html, app/*.js and data/*.js is a var() of a token below (rule 2). Names are roles, so a
      re-theme changes values only.
      v207 (plan-v206): "glass everywhere". Light and dark side by side with light-dark(); the phone picks (color-scheme),
-     data-theme overrides. A CARD IS A SEE-THROUGH FILL WITH NO BLUR, and it stays readable because of one invariant: a
-     card only ever sits on the ground, and the ground is ours — a soft mix of the four --ground* colours and nothing
-     else (body::before). So every ink's worst case is the card over one of those four, and section 62 rule 3 tests all of
-     them, for both modes, the three accents and the Solid theme. Straight on the ground: only --tx and --mu.
+     data-theme overrides. A CARD IS A SEE-THROUGH FILL WITH NO BLUR (half see-through since v212), and it stays readable
+     because of one invariant: a card only ever sits on the ground, and the ground is ours — a soft mix of the four
+     --ground* colours and nothing else (body::before). So every ink's worst case is the card, with and without its
+     highlights, over one of those four or over the darkest or lightest blend of them, and section 62 rule 3 tests all of
+     those, for both modes, the three accents and every glass setting. Straight on the ground: only --tx and --mu.
      app/theme.js sets data-theme / data-glass / data-accent before the first paint. */
   color-scheme:light dark;
-  /* the ground: the base colour and three soft "plates" (blue, coral, sand); it does not follow the accent */
-  --ground:light-dark(#E8EDF3,#0A0D13); --ground-1:light-dark(#B1CAF4,#1C3C74); --ground-2:light-dark(#EFC4B6,#663023); --ground-3:light-dark(#ECDCB4,#584419);
+  /* the ground: the base colour and three plate colours (blue, coral, sand); it does not follow the accent */
+  --ground:light-dark(#E8EDF3,#0A0D13); --ground-1:light-dark(#A9C6FF,#173F90); --ground-2:light-dark(#FFC2B2,#6C2C1C); --ground-3:light-dark(#FFE3A8,#55410F);
   /* surfaces: card = see-through, only on the ground; well = a second light fill, only inside a card, always away from
-     the ink; raised = solid (inputs, controls) */
-  --card:light-dark(rgba(255,255,255,.72),rgba(27,32,43,.72)); --card-line:light-dark(rgba(255,255,255,.75),rgba(255,255,255,.12)); --card-hi:light-dark(rgba(255,255,255,.95),rgba(255,255,255,.10));
-  --well:light-dark(rgba(255,255,255,.50),rgba(10,13,19,.35)); --raised:light-dark(#FFFFFF,#232936);
+     the ink; ctl = the same idea for a control (a picked segment, a quiet button), on the ground, a card or a well; raised =
+     solid (inputs, and anything that must hide what is under it) */
+  --card:light-dark(rgba(255,255,255,.50),rgba(22,26,36,.50)); --card-line:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.13));
+  /* a card's glass edge: bright toward the light (hi: top left), dimmer opposite (lo); the sheen across it and the glow
+     just inside it. The last two lie under text, so in dark they are nearly or fully off: a white wash works against light text */
+  --card-hi:light-dark(rgba(255,255,255,.95),rgba(255,255,255,.38)); --card-lo:light-dark(rgba(255,255,255,.45),rgba(255,255,255,.12)); --card-sheen:light-dark(rgba(255,255,255,.30),rgba(255,255,255,.03)); --card-glow:light-dark(rgba(255,255,255,.30),transparent);
+  --ctl:light-dark(rgba(255,255,255,.62),rgba(40,47,62,.62)); --well:light-dark(rgba(255,255,255,.42),rgba(10,13,19,.32)); --raised:light-dark(#FFFFFF,#232936);
   /* text */
   --tx:light-dark(#0F131A,#F2F4F8); --mu:light-dark(#3D4654,#BAC4D4); --dim:light-dark(#4A5361,#A6B0C0); /* --dim: faint text, on a card only */
   /* lines */
-  --bd:light-dark(rgba(15,19,26,.12),rgba(255,255,255,.12)); --bd-strong:light-dark(#7A8494,#7A8596); /* control outlines, >= 3:1 on a card */
-  --track:light-dark(rgba(15,19,26,.16),rgba(255,255,255,.16)); /* empty bar/timeline track (not text) */
+  --bd:light-dark(rgba(15,19,26,.12),rgba(255,255,255,.12)); --bd-strong:light-dark(#6B7585,#8C97A8); /* control outlines, >= 3:1 on a card */
+  --track:light-dark(rgba(15,19,26,.08),rgba(0,0,0,.34)); /* empty bar/timeline track (not text) */
   /* status inks: text on a card AND fills under --on-accent; never straight on the ground */
   --gr:light-dark(#1F6B3A,#6FD08C); --or:light-dark(#A8340F,#FF9B73); --ye:light-dark(#655500,#E2C65A); --pu:light-dark(#7B3F8C,#D5A6E6); --rd:light-dark(#A3193B,#FF8FA3); --info:light-dark(#3A5878,#9DBBE0);
   /* the three optional-nutrient series (bar fills with a label) */
@@ -45,11 +50,12 @@
   --xp-from:0%; /* v197: where the XP bar's grow animation starts (set inline per render; not a colour) */
   /* v208 real glass, for the few things that float over the page (.glass, .glass-thick, .glass-clear, .lens): the tint over
      the blur. Whatever scrolls under it lies between black and white, so those two bound the contrast (section 92). Regular
-     carries --tx only; thick carries every ink. The floors: regular needs at least .49 (light) / .63 (dark) for 4.5:1 */
-  --glass:light-dark(rgba(255,255,255,.62),rgba(22,26,35,.78)); --glass-thick:light-dark(rgba(255,255,255,.90),rgba(22,26,35,.90)); --glass-clear:rgba(0,0,0,.55);
-  --glass-line:light-dark(rgba(255,255,255,.70),rgba(255,255,255,.14)); --glass-hi:light-dark(rgba(255,255,255,.95),rgba(255,255,255,.30)); --glass-lo:light-dark(rgba(15,19,26,.06),rgba(0,0,0,.35));
-  --glass-shadow:light-dark(rgba(20,30,50,.16),rgba(0,0,0,.50)); /* the one shadow; never under a see-through card (it would show through) */
-  --lens:light-dark(rgba(255,255,255,.90),rgba(255,255,255,.10)); /* the selected thing on glass: a fill, not a second glass */
+     carries --tx only; thick carries every ink. The floors: regular needs at least .49 (light) / .63 (dark) for 4.5:1; v212 went
+     down to .52 / .74, so there is little left to give */
+  --glass:light-dark(rgba(255,255,255,.52),rgba(22,26,35,.74)); --glass-thick:light-dark(rgba(255,255,255,.90),rgba(22,26,35,.90)); --glass-clear:rgba(0,0,0,.55);
+  --glass-line:light-dark(rgba(255,255,255,.70),rgba(255,255,255,.14)); --glass-hi:light-dark(rgba(255,255,255,.95),rgba(255,255,255,.30));
+  --glass-shadow:light-dark(rgba(20,30,50,.16),rgba(0,0,0,.50)); /* the one shadow; never on a card (it would darken the ground the contrast is proven against) */
+  --lens:light-dark(rgba(255,255,255,.62),rgba(255,255,255,.10)); /* the selected thing on glass: a fill, not a second glass */
   /* the media lightbox (dark on purpose, in every theme) */
   --scrim:rgba(0,0,0,.93); --scrim-line:rgba(255,255,255,.33); --on-scrim:#FFFFFF;
   /* type: the system font stack only, nothing bundled */
@@ -72,10 +78,14 @@
   --accent:light-dark(#0D62AA,#9AD4FF); --accent-fill:light-dark(#1273C4,#9AD4FF); --accent-press:light-dark(#0D5E9F,#74BDEE); --on-accent:light-dark(#FFFFFF,#04202E);
   --accent-tint:light-dark(#E2ECF5,#2D3B4A); --accent-line:light-dark(#A3C3DF,#4D687F);
 }
+/* Clear: the same glass, thinner. Tokens only. The light card is near its floor: Ice text on it is 4.58:1, and at .34 it fails */
+:root[data-glass="clear"]{
+  --card:light-dark(rgba(255,255,255,.40),rgba(22,26,36,.40)); --well:light-dark(rgba(255,255,255,.36),rgba(10,13,19,.30)); --ctl:light-dark(rgba(255,255,255,.54),rgba(40,47,62,.54));
+}
 /* Solid: a complete plain theme (opaque cards on a plain ground), made by re-valuing tokens only. The Glass setting,
    Increase Contrast and Reduce Transparency all arrive here: app/theme.js sets data-glass="solid" for each. */
 :root[data-glass="solid"]{
-  --card:light-dark(#FFFFFF,#151922); --card-line:light-dark(#DCE2EA,#262C38); --card-hi:transparent; --well:light-dark(#F2F4F8,#1D222D);
+  --card:light-dark(#FFFFFF,#151922); --card-line:light-dark(#DCE2EA,#262C38); --card-hi:transparent; --card-lo:transparent; --card-sheen:transparent; --card-glow:transparent; --ctl:var(--raised); --well:light-dark(#F2F4F8,#1D222D);
   --ground-1:var(--ground); --ground-2:var(--ground); --ground-3:var(--ground);
   --glass:var(--raised); --glass-thick:var(--raised); --glass-line:var(--card-line); --lens:light-dark(#E2E8F1,#3A4356);
 }
@@ -87,15 +97,20 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--ground)}/* the base colour shows in any gap: the safe areas, before the first paint */
 html,body{color:var(--tx);font-family:var(--sans);overscroll-behavior:none;touch-action:pan-x pan-y;-webkit-font-smoothing:antialiased}
-/* v207 the ground art: three soft, out-of-focus weight plates, one fixed element on its own layer, so scrolling moves the
-   cards over it and it is never repainted. Gradients of the four --ground* tokens only (section 62 rule 10: the cards'
-   contrast is proven against exactly those four). No image, no filter, no background-attachment (iOS ignores or janks it).
-   100lvh: the keyboard and the browser bars do not resize it. */
+/* v207 the ground art; v212: five soft, out-of-focus discs (three large, two small) over one diagonal wash, so every card
+   has colour behind it. One fixed element on its own layer: scrolling moves the cards over it and it is never repainted.
+   Gradients of the --ground-1/2/3 tokens only (section 91 rule 10: the cards' contrast is proven against those and the base
+   colour). A disc is filled to its centre: a hole there shows through the cards as a stray dot behind the text. The wash is
+   clear at both ends, where the page fades into the base colour. No image, no filter, no background-attachment (iOS ignores
+   or janks it). 100lvh: the keyboard and the browser bars do not resize it. */
 body::before{content:"";position:fixed;z-index:-1;pointer-events:none;top:0;left:0;width:100vw;height:100vh;height:100lvh;
   background:
-    radial-gradient(circle 224px at 100% 10px,transparent 9%,var(--ground-1) 26%,var(--ground-1) 62%,color-mix(in srgb,var(--ground-1) 74%,transparent) 76%,color-mix(in srgb,var(--ground-1) 26%,transparent) 90%,transparent 100%),
-    radial-gradient(circle 134px at calc(100% - 38px) 84%,transparent 9%,var(--ground-3) 30%,var(--ground-3) 72%,color-mix(in srgb,var(--ground-3) 40%,transparent) 88%,transparent 100%),
-    radial-gradient(circle 204px at 8px 60%,transparent 9%,var(--ground-2) 26%,var(--ground-2) 62%,color-mix(in srgb,var(--ground-2) 74%,transparent) 76%,color-mix(in srgb,var(--ground-2) 26%,transparent) 90%,transparent 100%);
+    radial-gradient(circle 250px at calc(100% + 20px) 200px,var(--ground-1) 70%,color-mix(in srgb,var(--ground-1) 70%,transparent) 80%,color-mix(in srgb,var(--ground-1) 24%,transparent) 91%,transparent 100%),
+    radial-gradient(circle 225px at -30px 57%,var(--ground-2) 70%,color-mix(in srgb,var(--ground-2) 70%,transparent) 80%,color-mix(in srgb,var(--ground-2) 24%,transparent) 91%,transparent 100%),
+    radial-gradient(circle 185px at calc(100% - 30px) 88%,var(--ground-3) 70%,color-mix(in srgb,var(--ground-3) 70%,transparent) 80%,color-mix(in srgb,var(--ground-3) 24%,transparent) 91%,transparent 100%),
+    radial-gradient(circle 130px at 30% 22%,var(--ground-3) 70%,color-mix(in srgb,var(--ground-3) 70%,transparent) 80%,color-mix(in srgb,var(--ground-3) 24%,transparent) 91%,transparent 100%),
+    radial-gradient(circle 110px at 58% 70%,var(--ground-1) 70%,color-mix(in srgb,var(--ground-1) 70%,transparent) 80%,color-mix(in srgb,var(--ground-1) 24%,transparent) 91%,transparent 100%),
+    linear-gradient(165deg,transparent 6%,color-mix(in srgb,var(--ground-1) 50%,transparent) 30%,color-mix(in srgb,var(--ground-2) 42%,transparent) 62%,color-mix(in srgb,var(--ground-3) 50%,transparent) 90%,transparent 98%);
   transform:translateZ(0)}
 /* v191/v192: touch-action is not inherited and iOS decides zoom per touched element, so every element allows only
    panning: no double-tap zoom (v191) and no pinch zoom (v192, owner's call) */
@@ -114,10 +129,12 @@ input,select,textarea{font-size:16px}
 h1{font-size:30px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
 .eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--mu)}/* often straight on the ground: --mu, never the accent */
 .sub{font-size:13.5px;color:var(--mu);line-height:1.45}
-/* v207 surfaces. CARD GLASS: everything that stands on the ground — a see-through fill, a bright hairline and top edge, no
-   blur and no drop shadow. A panel that can stand on the page or inside a card (.exlog, .swbox) is a card on the page and a
+/* v207 surfaces. CARD GLASS: everything that stands on the ground — a see-through fill, a hairline, a rim that is bright at the
+   top left and dim at the bottom right, a faint sheen and an inner glow. No blur, and no drop shadow (it would darken the
+   ground beside it, under the next card and under ground text, past what the contrast is proven against). `background` stays its own declaration, before the image: harness/dom.js
+   reads its token. A panel that can stand on the page or inside a card (.exlog, .swbox) is a card on the page and a
    WELL inside one, so two see-through cards never stack (section 62 rule 12 walks the rendered tree). */
-.card,.ex,.exlog,.swbox,.custbar,.row,.seg,.lictext,details.hsec>summary{background:var(--card);border:1px solid var(--card-line);box-shadow:inset 0 1px 0 var(--card-hi)}
+.card,.pban,.ex,.exlog,.swbox,.custbar,.row,.seg,.lictext,details.hsec>summary{background:var(--card);background-image:linear-gradient(135deg,var(--card-sheen),transparent 34%,transparent 70%,var(--card-sheen));border:1px solid var(--card-line);box-shadow:inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo),inset 0 0 14px var(--card-glow)}
 .card .exlog,.ex .exlog,.ex .swbox,.stage,.mini,.li,.f3dv{background:var(--well);border:1px solid var(--bd);box-shadow:none}
 .card .exlog,.ex .exlog,.ex .swbox{border-radius:var(--r-md)}
 .card{border-radius:var(--r-card);padding:17px;margin-bottom:12px}
@@ -134,12 +151,15 @@ a{color:var(--accent);font-weight:700;text-decoration:underline;text-underline-o
 .btn.grow{flex:1}
 .btn.pri,.efok,.stage-add,.exlog .savebtn,.toast .toastgo{background:var(--accent-fill);color:var(--on-accent);border:1px solid var(--accent-fill)}
 .btn.pri:active,.efok:active,.stage-add:active,.exlog .savebtn:active,.toast .toastgo:active{background:var(--accent-press);border-color:var(--accent-press)}
-.btn.sec,.efno,.stage-x,.stage-add.sec{background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx)}
+/* v212 CONTROL GLASS: every quiet control is a second light fill with the card's rim, never a solid block. Its border and
+   ink are its own rule's. Inputs stay solid (--raised) */
+.btn.sec,.efno,.stage-x,.stage-add.sec,.shakechip,.iconbtn,.mvbtn,.swapbtn,.swopt,.vbtn,.bwm,.uxchk,.f3dchip{background:var(--ctl);box-shadow:inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo)}
+.btn.sec,.efno,.stage-x,.stage-add.sec{border:1px solid var(--bd-strong);color:var(--tx)}
 .btn.sec:active,.efno:active,.stage-x:active{background:var(--track)}
 .btn.hl{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* an emphasised choice (the 45 lb plate): tint AND border */
 .btn.ghost,.linkbtn{background:transparent;border:0;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .btn[disabled],.efok[disabled],.efno[disabled]{opacity:.5}
-.iconbtn{flex:none;width:44px;height:44px;padding:0;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--mu);font-size:17px;display:inline-flex;align-items:center;justify-content:center}
+.iconbtn{flex:none;width:44px;height:44px;padding:0;border-radius:var(--r-sm);border:1px solid var(--bd);color:var(--mu);font-size:17px;display:inline-flex;align-items:center;justify-content:center}
 /* v170 inputs: solid (never see-through), a strong outline, 16 px (iOS no-zoom) */
 .inp,.exlog textarea,.stage textarea,.ef input,.mealday,.wuk{min-height:46px;min-width:0;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-sm);padding:0 12px;color:var(--tx);font-family:inherit;font-weight:600}
 textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize:vertical;font-weight:500;line-height:1.45}
@@ -161,12 +181,12 @@ textarea.inp,.exlog textarea,.stage textarea{width:100%;padding:11px 12px;resize
    var() inside -webkit-backdrop-filter stops working in Safari 18). It costs a pass per element per frame, so: only on
    things that float over the page, at most three at once in normal use, never on a card or anything that scrolls, never
    animated (no transition or animation on a blur or on a glass element's opacity). */
-.glass{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}/* regular: the bars. Text on it is --tx only */
-.glass-thick{background:var(--glass-thick);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}/* thick: toasts (and sheets, v212), any ink */
+.glass{background:var(--glass);background-image:linear-gradient(135deg,var(--card-sheen),transparent 34%,transparent 70%,var(--card-sheen));-webkit-backdrop-filter:blur(18px) saturate(190%);backdrop-filter:blur(18px) saturate(190%)}/* regular: the bars. Text on it is --tx only */
+.glass-thick{background:var(--glass-thick);-webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}/* thick: toasts (and sheets, v213), any ink */
 .glass-clear{background:var(--glass-clear);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--on-scrim);border:1px solid var(--scrim-line)}/* clear: only over a photo, a video or the 3D canvas; the same in both modes */
-.glass,.glass-thick{color:var(--tx);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-lo),0 8px 28px var(--glass-shadow)}
+.glass,.glass-thick{color:var(--tx);border:1px solid var(--glass-line);box-shadow:inset 1px 1px 0 var(--glass-hi),inset -1px -1px 0 var(--card-lo),0 8px 28px var(--glass-shadow)}
 :root[data-glass="solid"] .glass,:root[data-glass="solid"] .glass-thick,:root[data-glass="solid"] .glass-clear{-webkit-backdrop-filter:none;backdrop-filter:none}
-.lens{background:var(--lens);box-shadow:inset 0 1px 0 var(--glass-hi),0 2px 8px var(--glass-shadow)}
+.lens{background:var(--lens);box-shadow:inset 1px 1px 0 var(--glass-hi),inset -1px -1px 0 var(--card-lo),0 2px 8px var(--glass-shadow)}
 
 /* the tab bar: a floating glass capsule. translateZ + will-change keep it on its own GPU layer, so iOS momentum scroll
    cannot leave it floating mid-screen (v75) */
@@ -217,7 +237,7 @@ details.hsec[open]>summary::after{transform:rotate(90deg)}
 .f3dcv{display:block;width:100%;max-width:340px;aspect-ratio:1/1;margin:0 auto;touch-action:none}
 .f3dctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .f3dchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.f3dchip{min-height:40px;padding:0 12px;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx);font-size:13px;font-weight:700}
+.f3dchip{min-height:40px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--bd-strong);color:var(--tx);font-size:13px;font-weight:700}
 .f3dchip[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* the chosen chip: tint AND border AND its text says what shows */
 .f3dnow{color:var(--mu);margin-top:6px}
 .f3dnow:empty{display:none}
@@ -258,14 +278,14 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 /* pills / selectors */
 .row{display:flex;gap:4px;margin-bottom:10px;border-radius:16px;padding:4px}
 .row button{flex:1;min-height:44px;padding:6px 2px;border-radius:12px;font-weight:700;font-size:13px;background:transparent;color:var(--mu);transition:background .15s}
-.row button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:0 1px 4px var(--glass-shadow),inset 0 -2px 0 var(--or)}/* v171: the picked day / session: raised + an edge + weight, not a fill */
-.row.ph button.on{box-shadow:0 1px 4px var(--glass-shadow),inset 0 -2px 0 var(--accent)}
+.row button.on{background:var(--ctl);color:var(--tx);font-weight:800;box-shadow:inset 0 -2px 0 var(--or),inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo),0 1px 4px var(--glass-shadow)}/* v171: the picked day / session: a lighter pane (v212: glass) + a coloured edge, painted over the rim, + weight */
+.row.ph button.on{box-shadow:inset 0 -2px 0 var(--accent),inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo),0 1px 4px var(--glass-shadow)}
 /* v130: the session picker wraps three chips to a row once there are 7 or more (Base V4: 9 sessions + No gym); 6 or fewer stay one row */
 #sessRow:has(> button:nth-child(7)){flex-wrap:wrap}
 #sessRow:has(> button:nth-child(7)) > button{flex:1 0 calc((100% - 10px)/3)}
 .seg{display:flex;gap:4px;margin-bottom:10px;border-radius:16px;padding:4px}
 .seg button{flex:1;min-height:44px;padding:6px 2px;border-radius:12px;font-size:11.5px;font-weight:700;background:transparent;color:var(--mu);line-height:1.3}
-.seg button.on{background:var(--raised);color:var(--tx);font-weight:800;box-shadow:0 1px 4px var(--glass-shadow),inset 0 -2px 0 var(--dot,var(--accent))}/* the section's colour is the edge only; the word is the label */
+.seg button.on{background:var(--ctl);color:var(--tx);font-weight:800;box-shadow:inset 0 -2px 0 var(--dot,var(--accent)),inset 1px 1px 0 var(--card-hi),inset -1px -1px 0 var(--card-lo),0 1px 4px var(--glass-shadow)}/* the section's colour is the edge only; the word is the label */
 
 /* exercise rows */
 .ex{border-radius:var(--r-card);margin-bottom:10px;overflow:hidden}
@@ -278,7 +298,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .ex.rmd .n{font-size:14px;font-weight:600;color:var(--mu)}
 .ex.rmd .r{font-size:12px;color:var(--mu)}
 .mvbtns{display:flex;gap:4px;flex:none}
-.mvbtn{width:44px;height:44px;border-radius:var(--r-sm);background:var(--raised);border:1px solid var(--bd);color:var(--accent);font-size:15px;font-weight:800}
+.mvbtn{width:44px;height:44px;border-radius:var(--r-sm);border:1px solid var(--bd);color:var(--accent);font-size:15px;font-weight:800}
 .chk{position:relative;flex:none;width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;border:2px solid var(--bd-strong);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:var(--on-accent);background:transparent}
 .chk::after{content:"";position:absolute;inset:-10px}/* v170: a 46 px hit area around the 26 px circle */
 .chk.on{background:var(--accent-fill);border-color:var(--accent-fill)}/* v169: the done circle uses the accent; no button is green */
@@ -300,7 +320,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .dia .trc{stroke:var(--dia-trc);stroke-dasharray:2 4;stroke-width:1.3}
 .smb{position:absolute;top:6px;right:8px;font-size:9.5px;font-weight:800;letter-spacing:1px;color:var(--dim);border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
 .dia.slow .smb{color:var(--accent);border-color:var(--accent)}
-.vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;min-height:46px;padding:0 12px;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--tx);font-size:14px;font-weight:700;text-decoration:none}/* a link styled as a button: its border is the cue */
+.vbtn{display:flex;align-items:center;justify-content:center;gap:7px;margin:2px 0 10px;min-height:46px;padding:0 12px;border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--tx);font-size:14px;font-weight:700;text-decoration:none}/* a link styled as a button: its border is the cue */
 .vbtn b{color:var(--rd)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 .chip{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:var(--r-xs);background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent)}/* a static muscle tag (not interactive) */
@@ -308,7 +328,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .cue{font-size:13.5px;color:var(--tx);line-height:1.6;background:var(--ye-tint);border:1px solid var(--ye-line);border-left:3px solid var(--ye);border-radius:var(--r-sm);padding:10px 12px}
 .li{border-radius:var(--r-md);padding:12px 14px;margin-bottom:7px;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.5}
 .note{background:var(--ye-tint);border:1px solid var(--ye-line);border-left:3px solid var(--ye);border-radius:var(--r-sm);padding:12px 14px;font-size:13.5px;color:var(--tx);line-height:1.6;margin:10px 0}
-.pban{border-radius:var(--r-sm);padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border:1px solid;border-left-width:3px}/* the phase's tint and edge come from PHASES; v172: a 3 px left rule like the other call-outs */
+.pban{border-radius:var(--r-md);padding:12px 15px;font-size:13px;line-height:1.6;margin-bottom:10px;border-left-width:4px}/* v212: information, not a warning, so card glass like its neighbours; the left edge is the phase's colour (PHASES) */
 /* v163: the banner's line while a phase chip other than the programme's is shown */
 .pprev{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd);color:var(--mu);font-size:12px}
 .pprevb{background:none;border:1px solid var(--bd-strong);border-radius:var(--r-sm);color:var(--accent);font-family:inherit;font-size:12.5px;font-weight:700;padding:0 12px;margin-left:4px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
@@ -349,7 +369,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 /* v139 one-tap shake presets above the meal box */
 .shakechips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .shakechips:empty{display:none}
-.shakechip{min-height:44px;padding:0 16px;border-radius:var(--r-pill);background:var(--raised);border:1px solid var(--bd-strong);color:var(--tx);font-weight:700;font-size:14px}
+.shakechip{min-height:44px;padding:0 16px;border-radius:var(--r-pill);border:1px solid var(--bd-strong);color:var(--tx);font-weight:700;font-size:14px}
 /* v138 staged meal photos: thumbnails, an optional description, Add / cancel */
 .stage{margin-top:8px;padding:9px;border-radius:var(--r-md)}
 .stage-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
@@ -359,9 +379,9 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .stage-add{flex:1;min-height:46px;border-radius:var(--r-sm);font-weight:700;font-size:14px}
 .stage-x{min-width:46px;min-height:46px;border-radius:var(--r-sm);font-weight:800;font-size:15px}
 /* v137 exercise swap: ⇄ in the card header, the picker under it */
-.swapbtn{flex:none;align-self:center;background:var(--raised);border:1px solid var(--bd);color:var(--accent);border-radius:var(--r-sm);min-width:44px;min-height:44px;font-size:15px;font-weight:800;margin-right:4px}
+.swapbtn{flex:none;align-self:center;border:1px solid var(--bd);color:var(--accent);border-radius:var(--r-sm);min-width:44px;min-height:44px;font-size:15px;font-weight:800;margin-right:4px}
 .swbox{border-radius:var(--r-card);padding:9px 10px;margin:0 10px 8px}
-.swopt{display:flex;align-items:center;min-height:44px;justify-content:space-between;gap:8px;width:100%;text-align:left;background:var(--raised);border:1px solid var(--bd);color:var(--tx);border-radius:var(--r-sm);padding:9px 10px;margin-top:5px;font-size:13px;font-weight:700}
+.swopt{display:flex;align-items:center;min-height:44px;justify-content:space-between;gap:8px;width:100%;text-align:left;border:1px solid var(--bd);color:var(--tx);border-radius:var(--r-sm);padding:9px 10px;margin-top:5px;font-size:13px;font-weight:700}
 .swopt[disabled]{opacity:.45}
 .swlast{color:var(--mu);font-weight:600;font-size:11.5px;white-space:nowrap}
 /* v153: one of DJ's own exercises in a picker list, with its Edit beside it */
@@ -381,7 +401,7 @@ details.lic>summary{min-height:44px;display:flex;align-items:center;font-size:12
 .eferr:empty{display:none}
 /* v153: "Also works" muscle checkboxes in the new / edit exercise form */
 .uxs{display:flex;flex-wrap:wrap;gap:5px 6px}
-.uxchk{display:inline-flex;align-items:center;gap:6px;background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 12px;min-height:44px;font-size:13px;font-weight:600;color:var(--tx)}
+.uxchk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 12px;min-height:44px;font-size:13px;font-weight:600;color:var(--tx)}
 .ef .uxchk input{width:auto;padding:0;margin:0;accent-color:var(--gr)}
 /* appBanner(): persistent alerts stacked at the top (storage full, notes archive trimmed) */
 .banners{position:fixed;top:0;left:0;right:0;z-index:998}
@@ -441,7 +461,7 @@ nav button.navdot::after{content:'';position:absolute;top:5px;left:calc(50% + 9p
 /* v152 warm-up set: the toggle under a card's set input (yellow while on), the reps/seconds select, a warm-up row in the set list */
 /* v162: the bodyweight load mode ("+ add load" / "− assist"): a two-state control, the picked one marked */
 .bwmode{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.bwm{background:var(--raised);border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 14px;min-height:44px;font-family:inherit;font-size:13px;font-weight:700;color:var(--tx);cursor:pointer}
+.bwm{border:1px solid var(--bd-strong);border-radius:var(--r-pill);padding:0 14px;min-height:44px;font-family:inherit;font-size:13px;font-weight:700;color:var(--tx);cursor:pointer}
 .bwm.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent)}/* the picked mode: tint AND border, plus aria-pressed */
 .wurow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-2px 0 7px;font-size:12px;color:var(--mu)}
 .wul{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}

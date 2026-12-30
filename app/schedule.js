@@ -707,7 +707,7 @@ function nav(p,btn){if(!PAGES.includes(p)){p='home';btn=null}
  window.scrollTo(0,_scroll['pg-'+p]||0)}
 
 function renderPhaseRow(){$("phrow").innerHTML=PHASES.map((p,i)=>`<button class="${i==viewPhase?'on':''}" onclick="setPhase(${i})">${p.n.split(" · ")[0]}</button>`).join("");
- const p=PHASES[viewPhase];$("pban").style.background=p.bg;$("pban").style.borderColor=p.bd;$("pban").innerHTML=`<b style="color:${p.c}">${p.n}</b> <span style="color:var(--mu)">· ${p.d}</span><br>${p.t}`+phasePreviewHtml()}
+ const p=PHASES[viewPhase];$("pban").style.borderLeftColor=p.c;$("pban").innerHTML=`<b style="color:${p.c}">${p.n}</b> <span style="color:var(--mu)">· ${p.d}</span><br>${p.t}`+phasePreviewHtml()}
 /* v163: while the chip shows another phase than the programme's, the banner says it is a preview. */
 function phasePreviewHtml(){if(viewPhase===progPhase)return '';const P=PHASES[progPhase];
  return `<div class="pprev" role="status">Preview — the programme is in <b>${P.n}</b>; the 🎯 targets follow it. <button type="button" class="pprevb" onclick="setPhase(progPhase)">Back to ${P.n.split(" · ")[0]}</button></div>`}

@@ -10,10 +10,10 @@ const fmtMD=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const SEASON_STR=fmtMD(SEASON);
 
 const PHASES=[
-{n:"P1 · Foundation",d:"",c:"var(--accent)",bg:"var(--accent-tint)",bd:"var(--accent-line)",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
-{n:"P2 · Build",role:"build",d:"",c:"var(--info)",bg:"var(--info-tint)",bd:"var(--info-line)",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
-{n:"P3 · Peak",d:"",heavy:true,c:"var(--or)",bg:"var(--or-tint)",bd:"var(--or-line)",t:"Heavier sets of fewer reps on the main lifts; accessories hold steady. Recovery is the limiter now — protect sleep and don't add volume."},
-{n:"P4 · Deload",d:"",heavy:true,c:"var(--ye)",bg:"var(--ye-tint)",bd:"var(--ye-line)",t:"Cut volume roughly in half and keep the weights moderate. You finish on "+SEASON_STR+" fresh, ready to test new 5-rep maxes."}];
+{n:"P1 · Foundation",d:"",c:"var(--accent)",bd:"var(--accent-line)",t:"Learn the lifts and find honest working weights. Leave 2–3 reps in the tank on every set; the goal is clean, repeatable technique, not heavy numbers."},
+{n:"P2 · Build",role:"build",d:"",c:"var(--info)",bd:"var(--info-line)",t:"The overload phase. Add weight when every set hits the top of the rep range with clean form; the 🎯 numbers are your working weights and your logged sets are the real progression. Toward "+GOAL_STR+": eat the surplus, sleep 7–8 h."},
+{n:"P3 · Peak",d:"",heavy:true,c:"var(--or)",bd:"var(--or-line)",t:"Heavier sets of fewer reps on the main lifts; accessories hold steady. Recovery is the limiter now — protect sleep and don't add volume."},
+{n:"P4 · Deload",d:"",heavy:true,c:"var(--ye)",bd:"var(--ye-line)",t:"Cut volume roughly in half and keep the weights moderate. You finish on "+SEASON_STR+" fresh, ready to test new 5-rep maxes."}];
 const PHW=[2,4,4,2]; // weeks per phase
 /* The phase the programme holds in until the goal is met, by role (null = follow the calendar through every phase).
    TOTAL_WEEKS, BUILD_PHASE (the phase with role "build"), BUILD_START, the hold and each phase's date range are

@@ -6,11 +6,13 @@
         data/*.js and in the private overlay's data files;
      2. every var(--name) used anywhere, and every token a script names, is defined in the first :root block; the other
         token blocks only re-value its tokens;
-     3. contrast (WCAG), the whole matrix for 2 modes x 3 accents x 3 glass settings (Regular, Solid, Increase Contrast).
-        A see-through card only ever sits on the ground, and the ground is a mix of four token colours (rule 10, section
-        91), so an ink's worst case is the card laid over each of the four: every text ink >= 4.5:1 there, on a well in
-        that card, on --raised and on every tint; --on-accent >= 4.5:1 on every fill; --tx and --mu >= 4.5:1 straight on
-        the ground; bars, control outlines and the focus ring >= 3:1. In Regular a well never makes text worse;
+     3. contrast (WCAG), the whole matrix for 2 modes x 3 accents x 4 glass settings (Regular, Clear, Solid, Increase
+        Contrast). A see-through card only ever sits on the ground, and the ground is a mix of four token colours (rule
+        10, section 91), so an ink's worst case is the card, with and without its highlights, laid over each of the four
+        and over the darkest and the lightest blend of them (v212): every text ink >= 4.5:1 there, on a well in that card,
+        on control glass (--ctl over a ground, a card or a well), on --raised and on every tint; --on-accent >= 4.5:1 on
+        every fill; --tx and --mu >= 4.5:1 straight on the ground; bars, control outlines and the focus ring >= 3:1. In
+        Regular and Clear a well never makes text worse;
      4. the chrome colours are in step: the light theme-color meta and both manifests = the light --ground, the dark one =
         the dark --ground;
      5. color-scheme "light dark"; no black-translucent status bar;
@@ -20,7 +22,7 @@
         (a word inside a class attribute, className or classList); classes built by concatenation are listed in BUILT, with
         the code that builds them.
    (Rule 7, "the v168 second shades are gone", is in section 64; rules 10-12, the ground and what sits on it, in 91.) */
-const {loadTheme,parseColor,resolver,cr,over,hex}=require('../theme.js');
+const {loadTheme,parseColor,resolver,cr,over,hex,lum,blendEnds}=require('../theme.js');
 module.exports=({run,ok,fs,path,DIR,PRIV,OVERLAY,MOD})=>{
 console.log('\n=== P62. Theme tokens ===');
 const read=f=>fs.readFileSync(f,'utf8');
@@ -49,22 +51,25 @@ ok(!undef.length&&!stray.length,'rule 2: every var() is defined in :root ('+uses
 // rule 3: the contrast matrix, one function run once per environment
 const INKS=['tx','mu','dim','accent','gr','or','ye','pu','rd','info','pk','lm','am'],FILLS=['accent-fill','accent-press','gr','or','ye','pu','rd','info'],TINTS=['accent-tint','gr-tint','or-tint','ye-tint','info-tint'];
 const lowest=[];
-function matrix(E){const c=E.c,all=['ground','ground-1','ground-2','ground-3','card','well','raised','track','on-accent','bd-strong','focus',...INKS,...FILLS,...TINTS],none=all.filter(k=>!c(k)),solid=[...INKS,...FILLS,...TINTS,'raised','on-accent','bd-strong','focus'].filter(k=>c(k)&&c(k)[3]!==1);
+function matrix(E){const c=E.c,all=['ground','ground-1','ground-2','ground-3','card','well','ctl','raised','track','on-accent','bd-strong','focus',...INKS,...FILLS,...TINTS],none=all.filter(k=>!c(k)),solid=[...INKS,...FILLS,...TINTS,'raised','on-accent','bd-strong','focus'].filter(k=>c(k)&&c(k)[3]!==1);
  if(none.length||solid.length)return ['not a colour: '+none.join(', ')+(solid.length?' · not opaque: '+solid.join(', '):'')];
  const low=[];let min=[99,''];
  const chk=(ink,surf,need)=>{const r=E.worst(ink,surf),t='--'+ink+' on '+surf+' '+r.toFixed(2);if(r<need-0.005)low.push(t+' (needs '+need+')');if(need===4.5&&r<min[0])min=[r,t]};
- INKS.forEach(i=>['card','well','raised',...TINTS].forEach(s=>chk(i,s,4.5)));
+ INKS.forEach(i=>['card','well','ctl','raised',...TINTS].forEach(s=>chk(i,s,4.5)));
  FILLS.forEach(f=>chk('on-accent',f,4.5));
  ['tx','mu'].forEach(i=>chk(i,'page',4.5));
- ['page','card'].forEach(s=>chk('focus',s,3));['card','raised'].forEach(s=>chk('bd-strong',s,3));
+ ['page','card'].forEach(s=>chk('focus',s,3));['card','ctl','raised'].forEach(s=>chk('bd-strong',s,3));
  ['accent-fill','accent','gr','or','ye','pu','rd','info'].forEach(f=>{const r=Math.min(...E.cards.map(x=>cr(c(f),over(c('track'),x))));if(r<3)low.push('--'+f+' bar on its track '+r.toFixed(2)+' (needs 3)')});
- if(E.glass==='regular')E.cards.forEach((x,i)=>{if(cr(c('dim'),E.wells[i])<cr(c('dim'),x))low.push('a well makes --dim worse than the card (ground '+i+')')});
+ if(E.glass==='regular'||E.glass==='clear')E.cards.forEach((x,i)=>{if(cr(c('dim'),E.wells[i])<cr(c('dim'),x))low.push('a well makes --dim worse than the card (ground '+i+')')});
  lowest.push([min[0],E.name+': '+min[1]]);
  return low}
-for(const E of T.envs){const low=matrix(E);ok(!low.length,'rule 3 ('+E.name+'): '+INKS.length+' inks on card, well, raised and '+TINTS.length+' tints, --on-accent on '+FILLS.length+' fills, ground text, outlines, bars'+(low.length?' — '+low.slice(0,8).join(' | '):lowest.length?' — lowest text '+lowest[lowest.length-1][1].split(': ')[1]:''))}
+for(const E of T.envs){const low=matrix(E);ok(!low.length,'rule 3 ('+E.name+'): '+INKS.length+' inks on card, well, control glass, raised and '+TINTS.length+' tints, --on-accent on '+FILLS.length+' fills, ground text, outlines, bars'+(low.length?' — '+low.slice(0,8).join(' | '):lowest.length?' — lowest text '+lowest[lowest.length-1][1].split(': ')[1]:''))}
 if(lowest.length)console.log('    lowest text pair of all: '+lowest.sort((a,b)=>a[0]-b[0])[0][1]);
-{const E=T.envs[0],near=(a,b)=>Math.abs(a-b)<0.015; // the plan's figures (plan-v206 §1.4, §1.6)
- ok(cr([255,255,255,1],[0,0,0,1])>20.9&&near(E.worst('accent','card'),5.77)&&near(cr(E.c('mu'),E.c('ground-1')),5.72),'rule 3 formula: white/black 21:1; the plan\'s figures: Deep on the worst light card 5.77, --mu on the light blue plate 5.72')}
+{const E=T.envs[0],near=(a,b)=>Math.abs(a-b)<0.015,ice=T.envs.find(x=>x.name==='light ice clear'); // the plan's figures (plan-v212 §4)
+ ok(cr([255,255,255,1],[0,0,0,1])>20.9&&near(E.worst('accent','card'),5.09)&&near(cr(E.c('mu'),E.c('ground-1')),5.54)&&!!ice&&near(ice.worst('accent','card'),4.58),'rule 3 formula: white/black 21:1; the plan\'s figures: Deep on the worst light card 5.09, --mu on the light blue plate 5.54, Ice on the worst light Clear card 4.58');
+ ok(T.envs.length===24&&T.envs.every(x=>x.grounds.length===6&&x.cards.length===12&&x.ctls.length===30),'rule 3 bound: '+T.envs.length+' environments; each has the four ground colours and the two ends of their blends, a card with and without its highlights, control glass on all three');
+ const p=[[255,0,0,1],[0,255,0,1]],[lo,hi]=blendEnds(p);
+ ok(lum(lo)<Math.min(...p.map(lum))-0.02&&hex(hi)==='#00FF00','rule 3 bound: the darkest blend of two colours can be darker than both ('+hex(lo)+' between red and green), and it is the one that counts')}
 // rule 4: chrome colours in step
 const G=['light','dark'].map(m=>hex(resolver(TOK,m)('ground')));
 const meta=['light','dark'].map(m=>(html.match(new RegExp('<meta name="theme-color" media="\\(prefers-color-scheme: '+m+'\\)" content="(#[0-9A-Fa-f]{6})">'))||[])[1]);

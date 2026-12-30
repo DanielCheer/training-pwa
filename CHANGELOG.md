@@ -2,6 +2,17 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v212
+
+- **More glass.** Cards are now half see-through (they were 72% white), with a bright rim toward the light, a dimmer one opposite, a faint sheen and a soft glow inside the edge. Behind them the ground has colour everywhere: five soft discs over one wash, in stronger blue, coral and sand. Light and dark.
+- **The buttons are glass too**: the picked day, session and section, secondary and icon buttons, the shake chips, swap options, the video link and the other quiet controls are a light pane instead of a solid block. Text boxes and selects stay solid, so typing is as readable as before.
+- **The phase banner on the Workout tab is a glass card** with the phase's colour on its left edge (`PHASES[].bg` is gone from the data). Warnings, tips, warm-up and drop rows keep their solid tint on purpose.
+- The tab bar and the timer are a little clearer, with the same rim. **No new blur**: the same three floating things blur what is behind them, nothing on the page does, and nothing is animated.
+- A third glass strength, **Clear**, exists next to Regular (the default) and Solid. The switch comes with the Settings sheet, which is v213 now; the other planned glass versions moved up by one as well.
+- The contrast floors are unchanged (4.5:1 text, 3:1 bars and outlines). Lowest text pair: 4.84 in Regular, 4.58 in Clear. The control outlines, the empty bar track and the ground colours were re-valued to keep them.
+- Design decision: "More see-through: half-clear cards, a fuller ground, a rim instead of a blur".
+- Tests: P62 runs 24 environments (Clear added) with a stricter bound (the darkest and lightest blend of the ground colours; a card with and without its highlights; control glass). P91 adds: no hole in a disc, no drop shadow under a card, every quiet control on control glass, the banner a card in every phase. All fail on v211. Snapshots unchanged. Evidence: `docs/verification/v212-v212.md`.
+
 ## v211
 
 - Money tab: a second view, **Statements**, behind a switch at the top. For one month at a time: what you spent, income, savings rate, spending by category beside the sheet's budget ("over" in words), fixed and variable, a typical month with a suggested budget, and the savings plan. It opens on the newest finished month; an unfinished one says "partial" and is left out of every average.

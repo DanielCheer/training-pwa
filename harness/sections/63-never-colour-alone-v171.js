@@ -3,7 +3,7 @@
    - every flag renders a word, in a bordered pill; every bar has a text label and a text value;
    - a warm-up row has its tint AND a dashed edge AND a left rule AND the words "Warm-up" and "not counted";
    - a drop row is indented under a rule and says "↘ Drop";
-   - a picked day / session / section tab is raised with an edge and weight, not a fill. */
+   - a picked day / session / section tab is a lighter pane (v212: control glass) with an edge and weight, not a colour. */
 module.exports=({run,ok,MOD,fs,path,DIR})=>{
 console.log('\n=== P63. Never colour alone (v171) ===');
 const css=fs.readFileSync(path.join(DIR,'styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
@@ -27,5 +27,5 @@ ok(/background:var\(--ye-tint\)/.test(wu)&&/dashed/.test(wu)&&/border-left:3px s
 const plan=fs.readFileSync(path.join(DIR,'app','plan.js'),'utf8');
 ok(/'Warm-up'/.test(plan)&&/<span class="wunc">· not counted<\/span>/.test(plan),'warm-up row: the words "Warm-up" and "not counted" (rendered: section P52)');
 ok(/margin:[^;]*10px/.test(rule('.dropline'))&&/border-left:2px solid/.test(rule('.dropline'))&&/<span class="droptag">↘ Drop<\/span>/.test(plan),'drop row: indented, under a rule, and says "↘ Drop" (rendered: section P27)');
-for(const sel of ['.row button.on','.seg button.on'])ok(/background:var\(--raised\)/.test(rule(sel))&&/inset 0 -2px 0/.test(rule(sel))&&/font-weight:800/.test(rule(sel)),sel+': raised, an edge and weight (not a fill)');
+for(const sel of ['.row button.on','.seg button.on'])ok(/background:var\(--ctl\)/.test(rule(sel))&&/inset 0 -2px 0/.test(rule(sel))&&/font-weight:800/.test(rule(sel)),sel+': raised, an edge and weight (not a fill)');
 };

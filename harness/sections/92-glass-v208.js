@@ -20,7 +20,7 @@ for(const E of T.envs){if(!['glass','glass-thick','glass-clear','lens'].every(k=
  for(const [ink,s] of [['tx','glass'],['tx','lens'],['on-scrim','glass-clear'],...INKS.map(i=>[i,'glass-thick'])]){const r=E.worst(ink,s);if(r<min[0])min=[r,'--'+ink+' on '+s+' ('+E.name+')'];if(r<4.5)low.push(E.name+': --'+ink+' on '+s+' '+r.toFixed(2))}}
 ok(!low.length,'over black and over white: --tx on regular glass and on the lens, '+INKS.length+' inks on thick, --on-scrim on clear, all >= 4.5:1 in '+T.envs.length+' environments (lowest '+min[0].toFixed(2)+' '+min[1]+')'+(low.length?' — '+low.slice(0,6).join(' | '):''));
 {const w=[255,255,255],D=T.envs.find(E=>E.name==='dark deep regular'),L=T.envs[0];
- ok(near(cr([15,19,26,1],over([...w,.62],[0,0,0,1])),6.95)&&near(L.worst('tx','lens'),17.12)&&near(D.worst('tx','glass'),7.77)&&near(D.worst('tx','lens'),5.88),'the maths, against the plan\'s figures: white .62 over black under #0F131A 6.95; the lens 17.12; dark 7.77 and 5.88');
+ ok(near(cr([15,19,26,1],over([...w,.62],[0,0,0,1])),6.95)&&near(L.worst('tx','glass'),5.02)&&near(L.worst('tx','lens'),12.13)&&near(D.worst('tx','glass'),6.21)&&near(D.worst('tx','lens'),4.84),'the maths, against the plan\'s figures: white .62 over black under #0F131A 6.95; the light bar 5.02 and its lens 12.13; dark 6.21 and 4.84');
  ok(near(cr([16,20,27,1],over([...w,.42],[0,0,0,1])),3.47),'and the first mockup\'s bar (white .42) is 3.47: clearer than .49 cannot be read');}
 // 2. where a blur may be
 const blur=rules.flatMap(r=>{const d=declsOf(r.body);return ['backdrop-filter','-webkit-backdrop-filter','filter'].filter(p=>p in d).map(p=>({sel:r.sels.join(','),p,v:d[p],d}))});
@@ -37,7 +37,7 @@ ok(is('glass')==='tmr,nav'&&is('glass-thick')==='gameToast'&&all.filter(n=>n.cls
 {const wrap=all.filter(n=>n.cls.has('glass')||n.cls.has('glass-thick')).filter(n=>{for(let p=n.parent;p&&p.tag!=='#root';p=p.parent)if(p.cls.has('pg')||p.cls.has('card')||p.cls.has('ex'))return true;return false});
  ok(!wrap.length,'no glass inside a page, a card or an exercise: nothing that scrolls has a blur');}
 // 4. the ways out
-{const solid=T.envs.filter(E=>E.glass!=='regular');
+{const solid=T.envs.filter(E=>E.glass==='solid'||E.glass==='contrast');
  ok(solid.length===12&&solid.every(E=>E.c('glass')[3]===1&&E.c('glass-thick')[3]===1&&E.c('lens')[3]===1)&&solid.every(E=>cr(E.c('lens'),E.c('glass'))>1.15),'Solid and Increase Contrast: opaque bars, and a lens that can still be seen on them');
  const sol=off.filter(b=>/^:root\[data-glass="solid"\] \.glass,/.test(b.sel)).map(b=>b.p).sort().join(),run_=off.filter(b=>b.sel==='#tmr.run').map(b=>b.p).sort().join();
  ok(sol==='-webkit-backdrop-filter,backdrop-filter'&&['.glass','.glass-thick','.glass-clear'].every(k=>off.some(b=>b.sel.includes('[data-glass="solid"] '+k)))&&run_===sol,'Solid turns every blur off; so does the running timer (a solid fill)');

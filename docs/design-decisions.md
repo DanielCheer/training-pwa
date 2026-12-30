@@ -321,7 +321,7 @@ why it is also a setting.
 
 ## Light and dark, following the phone; three blues (v207, reverses v169's "light only")
 
-**Decision.** Both modes, chosen by the phone's own setting, with an override (`dj-ui`, the Settings sheet in v212). Each
+**Decision.** Both modes, chosen by the phone's own setting, with an override (`dj-ui`, the Settings sheet in v213). Each
 token holds both values side by side with `light-dark()`, so there is one definition per token and no second theme file.
 The accent is one of three blues (Deep, the default; Bright; Ice): each is a small set (`--accent` as text,
 `--accent-fill` as a fill, `--on-accent`, press, tint, line), because one colour cannot do every job on a see-through card.
@@ -338,7 +338,7 @@ because the paper look had no dark form; this one does.
 **Decision.** A backdrop blur is on the tab bar, the rest timer, the toasts and the media viewer's close button, and nowhere
 else: three CSS classes hold every `backdrop-filter` in the app, and the harness fails on a fourth. Text on the bars is the
 strongest ink only; the selected tab is a fill (the lens), weight and a filled icon. The tint has an opacity floor
-(62% white, 78% slate): whatever scrolls under a bar lies between black and white, so those two bound the contrast, and
+(52% white, 74% slate since v212): whatever scrolls under a bar lies between black and white, so those two bound the contrast, and
 below 49% / 63% the labels could not be read over the worst of them. No refraction: Safari cannot bend what is behind an
 element, and faking it means filtering live content on every frame.
 
@@ -348,3 +348,31 @@ is not. The blur values are written out in each rule because Safari 18 stopped a
 
 **If it stutters on the owner's phone** the fallbacks go in this order: a pre-rendered ground image, blur on the tab bar
 only, no blur at all (the cards and the ground carry the look), Solid as the default.
+
+## More see-through: half-clear cards, a fuller ground, a rim instead of a blur (v212, owner's call 2026-12-30)
+
+**Context.** The owner found v208 not glassy enough. Rendered, the reasons were plain: a card 72% white over a mostly plain
+ground cannot be told from a solid one, its white hairline was invisible on it, and the picked segments and quiet buttons
+were solid white blocks.
+
+**Decision.** More behind the glass, a clearer pane, and an edge that reads as glass:
+- the ground is five soft discs over one diagonal wash, in stronger colours, so every card has colour behind it;
+- a card is 50% (was 72%), with a rim that is bright at the top left and dim at the bottom right, a faint sheen and an inner
+  glow; no drop shadow, which would darken the ground under its neighbours;
+- quiet controls (picked segments, secondary and icon buttons, chips) are a second light fill, `--ctl`, never a solid
+  block. Inputs stay solid;
+- the phase banner is a card with its coloured left edge: it is information. Warnings, call-outs, warm-up and drop rows stay
+  opaque, because a tint that shifts with the disc behind it changes its meaning;
+- a third strength, **Clear** (40%), is one token block. Regular stays the default.
+
+**Still no blur on the cards.** It was tried: over a ground that is already soft it is almost invisible, and it costs one
+GPU pass per card per frame. The three floating things keep the only blurs, at the same radius.
+
+**The discs are filled to the centre.** v207's plates had a hub, like a weight plate. Through a clearer card a hub is a
+stray dot behind the text, so the harness fails on one.
+
+**What it costs.** Contrast margin: the lowest text pair went from 4.91 to 4.84 (Regular) and 4.58 (Clear), so the bound got
+stricter: a card is tested with and without its highlights, over the four ground colours and over the darkest and lightest
+blend of them. The light accent text is the thinnest place, which is why the light card stops at 50% and 40%.
+
+**If it stutters on the phone**, in this order, each one token: `--card-glow` off in light, `--card-sheen` off, then v208's list.
