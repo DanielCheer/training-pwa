@@ -995,12 +995,42 @@ def append_inbox(app_dir, new_entries, now=None, validate=None, lock_timeout=10.
         return 'write-error', []
 
 
+def _phone_meal_ids(ls):
+    """Pure: the id of every meal on the phone, on any food day (a meal can have been moved to another day)."""
+    out = set()
+    for k, v in (ls or {}).items():
+        if not k.startswith('dj-foodlog-'):
+            continue
+        try:
+            entries = json.loads(v)
+        except (ValueError, TypeError):
+            continue
+        out.update(e['id'] for e in (entries if isinstance(entries, list) else [])
+                   if isinstance(e, dict) and isinstance(e.get('id'), str))
+    return out
+
+
+def _phone_imported_ids(ls):
+    """Pure: the inbox ids the phone has already taken in (its ledger: {id: day}, or a plain list before v175)."""
+    try:
+        v = json.loads((ls or {}).get('dj-shared-imported-ids') or '{}')
+    except (ValueError, TypeError):
+        return set()
+    return {i for i in v if isinstance(i, str)} if isinstance(v, (dict, list)) else set()
+
+
 def counted_meals(ls, shared_entries, dates):
     """Pure: the meals COUNTED on the given food days, with every number they carry -> [{date, id, n, at, kcal, p,
     c, f, <nutrients>}] in date order: the phone's counted meals, the inbox's plain food entries, and a pending
     meal whose full food-update is waiting in the inbox (counted with those numbers, its own `at`). One row per
-    id. Final numbers only: a pending meal's local draft is never part of it."""
+    id. Final numbers only: a pending meal's local draft is never part of it.
+    A meal deleted on the phone is not counted, though the inbox still holds its entry or its food-update: else the
+    same meal logged again would be called a duplicate of the deleted one and never counted."""
     rows, seen, pend = [], set(), {}
+    on_phone, imported = _phone_meal_ids(ls), _phone_imported_ids(ls)
+    waiting = {x['id'] for x in shared_entries or [] if isinstance(x, dict) and x.get('type') is None
+               and isinstance(x.get('id'), str) and x['id'] not in imported}   # inbox meals the phone has not taken in yet
+    alive = on_phone | waiting
     for date in sorted(dates):
         try:
             log = json.loads((ls or {}).get('dj-foodlog-' + date) or '[]')
@@ -1016,9 +1046,9 @@ def counted_meals(ls, shared_entries, dates):
     for x in shared_entries or []:
         if not (isinstance(x, dict) and x.get('date') in dates and valid_num(x.get('kcal'))):
             continue
-        if x.get('type') is None and isinstance(x.get('id'), str) and x['id'] not in seen:   # a plain inbox meal
+        if x.get('type') is None and isinstance(x.get('id'), str) and x['id'] in alive and x['id'] not in seen:   # a plain inbox meal
             seen.add(x['id']); rows.append(_meal_row(x['date'], x['id'], x, x))
-        elif (x.get('type') == 'food-update' and isinstance(x.get('target'), str) and x['target'] not in seen
+        elif (x.get('type') == 'food-update' and isinstance(x.get('target'), str) and x['target'] in alive and x['target'] not in seen
                 and all(valid_num(x.get(k)) for k in MACROS)):   # a final the phone has not merged yet
             src = pend.get(x['target'], (None, {}))[1]
             seen.add(x['target']); rows.append(_meal_row(x['date'], x['target'], dict(src, **x), src))

@@ -42,10 +42,25 @@ INBOX = [{'id': 'c-1', 'date': D, 'n': 'Coffee with cream', 'kcal': 60, 'p': 1, 
 
 
 def test_counted_context_lists_counted_meals_and_inbox_food_for_those_days(af):
-    ls = {'dj-foodlog-' + D: json.dumps(MEALS)}
+    oats = {'id': 'f-oats', 'n': 'oats', 'pending': True, 'kcal': 0}   # its count is in the inbox, not on the phone yet
+    ls = {'dj-foodlog-' + D: json.dumps(MEALS + [oats])}
     rows = af.counted_context(ls, INBOX + [dict(INBOX[0])], {D})
     assert rows == [(D, 'f-muffin', 'Blueberry muffin from tims', 420), (D, 'c-1', 'Coffee with cream', 60),
                     (D, 'f-oats', 'Oats', 380)], 'one row per id; other days and pending meals left out'
+
+
+def test_a_meal_deleted_on_the_phone_is_not_already_counted(af):
+    """A meal was logged, counted, deleted, then logged again with photos. The count of the deleted one was still
+    in the inbox, so the new one was skipped as its duplicate and stayed uncounted."""
+    again = {'id': 'f-again', 'n': 'Noodles', 'pending': True, 'kcal': 0}
+    late = {'id': 'u-9', 'type': 'food-update', 'date': D, 'target': 'f-gone', 'n': 'Noodles', 'kcal': 900, 'p': 40, 'c': 100, 'f': 30}
+    meal = {'id': 'c-9', 'date': D, 'n': 'Toast', 'kcal': 90, 'p': 3, 'c': 17, 'f': 1}
+    ls = {'dj-foodlog-' + D: json.dumps([again]), 'dj-shared-imported-ids': json.dumps({'c-9': D})}
+    assert af.counted_context(ls, [late, meal], {D}) == [], 'neither the deleted meal nor the deleted inbox meal'
+    ls['dj-shared-imported-ids'] = json.dumps({})
+    assert af.counted_context(ls, [late, meal], {D}) == [(D, 'c-9', 'Toast', 90)], 'an inbox meal still on its way counts'
+    ls['dj-foodlog-2026-01-01'] = json.dumps([{'id': 'f-gone', 'n': 'Noodles', 'pending': True, 'kcal': 0}])
+    assert ('f-gone' in [r[1] for r in af.counted_context(ls, [late], {D})]), 'a meal moved to another day still exists'
 
 
 def test_prompt_has_the_dedupe_section_and_never_a_draft_number(af, tmp_path, monkeypatch):
