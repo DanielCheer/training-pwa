@@ -47,6 +47,20 @@ def server_with_origins(tmp_path):
     srv.server_close()
 
 
+def test_a_burst_of_connections_waits_instead_of_being_refused(tmp_path):
+    """Opening a 3D demo asks for many files at once. Nothing accepts here, so only the queue can hold them."""
+    srv = serve.make_server(str(assert_tmp(tmp_path)), 0)
+    held = []
+    try:
+        for _ in range(40):
+            held.append(socket.create_connection(srv.server_address, timeout=5))
+    finally:
+        for s in held:
+            s.close()
+        srv.server_close()
+    assert len(held) == 40
+
+
 def post(srv, path, body=b'', headers=None):
     c = http.client.HTTPConnection('127.0.0.1', srv.port, timeout=10)
     c.request('POST', path, body=body, headers=headers or {})

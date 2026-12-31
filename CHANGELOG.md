@@ -2,6 +2,12 @@
 
 Release notes for each `sw.js` VERSION.
 
+## v214
+
+- **The drop set boxes are readable.** The form shared a row with the set's ↘ and × buttons, so the weight was cut off after two digits and Add sat against the reps box. It now has the full width under its set: both boxes grow to fit, with even gaps.
+- **3D demos no longer fail with "502".** A demo loads about eight files at once and the PC's server could only hold five waiting connections, so one was sometimes refused. It now holds 128.
+- The bar weight editor (Save, Default, Cancel) had the same squeeze and uses the same row.
+
 ## v213
 
 - **Settings.** A gear button at the top right of every tab opens a sheet from the bottom of the screen: **Theme** (Auto, Light, Dark), **Glass** (Clear, Regular, Solid) and **Blue** (Deep, Bright, Ice, each with a swatch and its name). A pick shows at once and stays after a restart. The defaults are unchanged: Auto, Regular, Deep.

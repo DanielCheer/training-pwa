@@ -1053,12 +1053,18 @@ def maybe_spawn_car(ls, trigger='push', popen=None):
     except Exception as ex:
         car_log('ERROR: car spawn failed: %r' % ex); return 'error'
 
+class AppServer(ThreadingHTTPServer):
+    """The standard queue holds 5 waiting connections. A 3D demo opens more than that at once, and Windows
+    refuses the rest, which the phone sees as a 502 from Tailscale."""
+    request_queue_size = 128
+
+
 def make_server(app_dir=None, port=8000):
     """The app server for app_dir on 127.0.0.1:port. Loopback only, always: Tailscale Serve proxies
     to it, so binding every interface would only expose the unauthenticated app to the LAN."""
     if app_dir is not None:
         set_app_dir(app_dir)
-    return ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, directory=APP_DIR))
+    return AppServer(('127.0.0.1', port), partial(Handler, directory=APP_DIR))
 
 if __name__ == '__main__':
     import argparse

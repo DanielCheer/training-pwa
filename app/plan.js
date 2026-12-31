@@ -661,7 +661,7 @@ function lastLine(id){
 function setListHtml(id){let k=0; // v152: only working sets are numbered; a warm-up reads "Warm-up"
  const prIds=gamePrIds(); // v197: the set that set a PR carries the word "PR"
  return alsoInSlotHtml(id)+todaySets(id).map(x=>{const e=x.e,eid=e.id||'',lbl=isWorkSet(e)?'Set '+(++k):'Warm-up';
-  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b class="setlbl">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${prIds.has(eid)?' <span class="prbadge">PR</span>':''}${isWorkSet(e)?'':' <span class="wunc">· not counted</span>'}${plateSub(e)}${dropLinesHtml(id,e)}${_dropForm[eid]?dropFormHtml(id,e):''}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>`}).join("")}
+  return `<div class="logentry${isWorkSet(e)?'':' wuset'}" style="padding:6px 10px"><div style="flex:1" class="small"><b class="setlbl">${lbl}:</b> ${fmtSetWeight(e)}${fmtEffort(e)}${prIds.has(eid)?' <span class="prbadge">PR</span>':''}${isWorkSet(e)?'':' <span class="wunc">· not counted</span>'}${plateSub(e)}${dropLinesHtml(id,e)}</div>${canDrop(e)?`<button class="del" aria-label="Add a drop set" onclick="openDrop('${id}','${eid}')">↘</button>`:''}<button class="del" aria-label="Delete set" onclick="delSet('${id}','${eid}')">×</button></div>${_dropForm[eid]?dropFormHtml(id,e):''}`}).join("")}
 /* ── Drop sets (v136) ──────────────────────────────────────────────────────
    A drop is a lighter run straight after a working set, stored on that set as drops:[{weight,reps}]. Its
    unit and load type are the parent's. Only the parent is ever read for the top set, the "last" line and
@@ -689,9 +689,9 @@ const _dropMode={}; // set id -> 'add' | 'assist' while its drop form is open
 function dropModeOf(e){return _dropMode[e.id]||(e.weight!=null&&e.weight<0?'assist':'add')}
 function dropFormHtml(id,e){const eid=e.id,last=(e.drops||[]).slice(-1)[0],bw=!!(LOAD_TYPES[e.ld]||{}).optionalLoad,m=bw?dropModeOf(e):null;
  const lw=last&&last.weight!=null?(bw?Math.abs(last.weight):last.weight):'';
- return `<form class="ef ef-inline" onsubmit="event.preventDefault();addDrop('${id}','${eid}')" style="margin-top:5px">
+ return `<form class="ef ef-inline" onsubmit="event.preventDefault();addDrop('${id}','${eid}')" style="padding:0 10px 10px">
   <label class="efl" for="dw-${eid}">Drop set — ${bw?(m==='assist'?'assist':'added load')+' × reps':'weight × reps'}</label>
-  ${bw?`<div class="bwmode" role="group" aria-label="Drop set load" style="margin-bottom:4px">${bwModeBtns(eid,m,k=>`dropMode('${id}','${eid}'${k==='assist'?',1':''})`)}</div>`:''}<div style="display:flex;gap:5px;align-items:center"><input id="dw-${eid}" type="text" inputmode="decimal" placeholder="${bw?BW_MODES[m].ph:(LOAD_TYPES[e.ld]||{}).perHand?'lb/hand':'lb'}" value="${lw}" autocomplete="off"><span>×</span><input id="dr-${eid}" type="text" inputmode="numeric" placeholder="reps" autocomplete="off">
+  ${bw?`<div class="bwmode" role="group" aria-label="Drop set load" style="margin-bottom:4px">${bwModeBtns(eid,m,k=>`dropMode('${id}','${eid}'${k==='assist'?',1':''})`)}</div>`:''}<div class="efline"><input id="dw-${eid}" type="text" inputmode="decimal" placeholder="${bw?BW_MODES[m].ph:(LOAD_TYPES[e.ld]||{}).perHand?'lb/hand':'lb'}" value="${lw}" autocomplete="off"><span>×</span><input id="dr-${eid}" type="text" inputmode="numeric" placeholder="reps" autocomplete="off">
   <button type="submit" class="efok">Add</button><button type="button" class="efno" onclick="closeDrop('${id}','${eid}')">Cancel</button></div>
   <div class="eferr" id="dw-err-${eid}" role="alert"></div></form>`}
 function openDrop(id,eid){_dropForm[eid]=true;renderSetList(id);const el=$("dw-"+eid);if(el&&el.focus)el.focus()}
@@ -850,7 +850,7 @@ function platePanelInner(id,name){
   ? `${base} ${c.lbl} ${c.dbl?'+ 2×'+rnd1(sum)+'/side':'+ '+rnd1(sum)} = <b style="color:var(--gr)">${rnd1(total)} lb</b>`
   : (c.dbl?'tap the plates on <b style="color:var(--tx)">ONE side</b> — ×2 loads the other for you':`${base} + plates`);
  return `<div style="border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:7px">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">
    ${_baseEdit[id]?baseEditForm(id,name,c,base):`<span onclick="editBase('${id}')" style="font-size:11px;color:var(--mu);cursor:pointer;white-space:nowrap">${c.lbl}: <b style="color:var(--tx)">${base}</b> lb ✎</span>`}
    <span style="font-size:10px;color:var(--dim);white-space:nowrap">${c.dbl?'load 1 side · ×2':'single load'}</span>
    <span style="font-size:14px;font-weight:800;color:var(--gr);white-space:nowrap">${rnd1(total)} lb</span>
@@ -870,9 +870,9 @@ function renderPanel(id){const el=$("pl-"+id);if(el)el.innerHTML=platePanelInner
    answer silently reset the base). Invalid input keeps the old base and says why; "Default" is explicit. */
 const _baseEdit={}; // plate-panel id -> true while its base editor is open
 function baseEditForm(id,name,c,base){
- return `<form class="ef ef-inline" onsubmit="event.preventDefault();saveBase('${id}')" style="flex:1">
+ return `<form class="ef ef-inline" onsubmit="event.preventDefault();saveBase('${id}')" style="flex:1 0 100%">
   <label class="efl" for="be-${id}">${c.lbl} base (lb) for ${escHtml(name)}</label>
-  <div style="display:flex;gap:5px;align-items:center"><input id="be-${id}" type="text" inputmode="decimal" value="${base}" autocomplete="off">
+  <div class="efline"><input id="be-${id}" type="text" inputmode="decimal" value="${base}" autocomplete="off">
   <button type="submit" class="efok">Save</button><button type="button" class="efno" onclick="resetBase('${id}')">Default</button><button type="button" class="efno" onclick="closeBase('${id}')">Cancel</button></div>
   <div class="eferr" id="be-err-${id}" role="alert"></div></form>`}
 function editBase(id){if(!exName(id))return;_baseEdit[id]=true;renderPanel(id);const el=$("be-"+id);if(el&&el.focus)el.focus()}

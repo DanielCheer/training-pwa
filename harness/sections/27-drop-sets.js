@@ -47,6 +47,7 @@ const probe=`(function(){var R={};
  addSet(id);var s=loadWorkoutLog().slice(-1)[0];R.setLogged=s.exercise===R.name&&s.date===T;
  R.btn=setListHtml(id).indexOf("openDrop('"+id+"','"+s.id+"')")>=0;
  openDrop(id,s.id);R.form=document.getElementById('setlist-'+id).innerHTML.indexOf('id="dw-'+s.id+'"')>=0;
+ R.ownRow=(function(){var h=document.getElementById('setlist-'+id).innerHTML,f=h.indexOf('<form'),b=h.lastIndexOf("delSet('"+id+"','"+s.id+"')",f);return f>0&&b>0&&h.slice(b,f).trim().endsWith('</button></div>')&&h.slice(f).indexOf('class="efline"')>0})();
  document.getElementById('dw-'+s.id).value='42.5';document.getElementById('dr-'+s.id).value='six';addDrop(id,s.id);
  R.badErr=document.getElementById('dw-err-'+s.id).textContent;R.badKept=g(s.id).drops===undefined;
  document.getElementById('dr-'+s.id).value='6';addDrop(id,s.id);R.added=g(s.id).drops;
@@ -70,6 +71,7 @@ const di=R.head.indexOf('Drops'); // v152: a Kind column follows it
 ok(di===R.head.indexOf('Flag')+1&&R.row2&&R.row2[di]==='42.5×6','the workout CSV has a Drops column after Flag ("'+(R.row2&&R.row2[di])+'")');
 ok(R.timed===false&&R.timedDrops===undefined,'a timed set takes no drops (card or inbox)');
 ok(R.setLogged&&R.btn&&R.form,'each set today has a ↘ button that opens the drop form');
+ok(R.ownRow,'the drop form has a row of its own under the set, not a share of the row with its ↘ and × buttons');
 ok(/isn't a whole number of reps/.test(R.badErr)&&R.badKept,'bad reps are refused with a reason, nothing saved ("'+R.badErr+'")');
 ok(J(R.added)===J([{weight:42.5,reps:6}])&&R.formClosed&&/<span class="droptag">↘ Drop<\/span> 42\.5 lb(\/hand)? × 6 reps/.test(R.line)&&/class="dropline"/.test(R.line)&&R.line.indexOf('aria-label="Delete drop"')>=0,'a valid drop saves, the form closes, and it shows as an indented "↘ Drop 42.5 … × 6 reps" line with its own delete');
 ok(R.afterDel===undefined,'deleting the only drop removes the drops field');
